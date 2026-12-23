@@ -1,0 +1,59 @@
+"""Domain enums (ADR-0004/0005)."""
+
+from __future__ import annotations
+
+from enum import StrEnum
+
+
+class Exchange(StrEnum):
+    SH = "SH"
+    SZ = "SZ"
+    BJ = "BJ"
+
+
+class SecurityType(StrEnum):
+    STOCK = "stock"
+    INDEX = "index"
+    FUND = "fund"
+    BOND = "bond"
+    OTHER = "other"
+
+
+class ListingStatus(StrEnum):
+    LISTED = "listed"
+    SUSPENDED = "suspended"
+    DELISTED = "delisted"
+    PRE_LISTING = "pre_listing"
+
+
+class AdjustType(StrEnum):
+    NONE = "none"
+    QFQ = "qfq"
+    HFQ = "hfq"
+
+
+class QualityStatus(StrEnum):
+    OK = "ok"
+    MISSING = "missing"
+    PARTIAL = "partial"
+    STALE = "stale"
+    SUSPICIOUS = "suspicious"
+    CONFLICT = "conflict"
+    DISCLOSED_AT_MISSING = "disclosed_at_missing"
+
+
+class SessionType(StrEnum):
+    """Trading session type on a calendar day."""
+
+    FULL_DAY = "full_day"
+    HALF_DAY = "half_day"
+    CLOSED = "closed"
+
+
+class JobStatus(StrEnum):
+    PENDING = "pending"
+    RUNNING = "running"
+    SUCCESS = "success"
+    FAILED = "failed"
+    TIMEOUT = "timeout"
+    SKIPPED = "skipped"

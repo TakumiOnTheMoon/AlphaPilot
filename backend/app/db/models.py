@@ -1,0 +1,157 @@
+"""ORM models for Phase A data foundation.
+
+Aligned with ADR-0004 (temporal semantics), ADR-0005 (market data model:
+internal security_id, raw/normalized layers, multi-source conflict
+preservation, revision tracking, quality status), ADR-0007 (job runs).
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db.base import Base, TimestampMixin
+
+
+class SecurityMaster(Base, TimestampMixin):
+    """Unified security identity (ADR-0005: internal security_id; not stock code alone)."""
+
+    __tablename__ = "security_master"
+
+    security_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    exchange: Mapped[str] = mapped_column(String(8), nullable=False)
+    market: Mapped[str] = mapped_column(String(16), nullable=False, default="CN")
+    code: Mapped[str] = mapped_column(String(16), nullable=False)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    security_type: Mapped[str] = mapped_column(String(16), nullable=False, default="stock")
+    listing_status: Mapped[str] = mapped_column(String(16), nullable=False, default="listed")
+    listing_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    delisting_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    currency: Mapped[str] = mapped_column(String(8), nullable=False, default="CNY")
+    source: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    source_identifiers: Mapped[str | None] = mapped_column(Text, nullable=True)
+    effective_from: Mapped[date | None] = mapped_column(Date, nullable=True)
+    effective_to: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint("code", "exchange", name="uq_security_master_code_exchange"),
+    )
+
+
+class TradingCalendar(Base, TimestampMixin):
+    """Exchange-specific trading calendar (ADR-0004)."""
+
+    __tablename__ = "trading_calendar"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    exchange: Mapped[str] = mapped_column(String(8), nullable=False, default="SH")
+    calendar_date: Mapped[date] = mapped_column(Date, nullable=False)
+    is_trading_day: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    session_type: Mapped[str] = mapped_column(String(16), nullable=False, default="closed")
+    source: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    source_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    captured_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("exchange", "calendar_date", name="uq_trading_calendar_exchange_date"),
+    )
+
+
+class RawMarketData(Base, TimestampMixin):
+    """Raw provider records, preserved as-is (ADR-0005 raw layer)."""
+
+    __tablename__ = "raw_market_data"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    provider: Mapped[str] = mapped_column(String(64), nullable=False)
+    security_id: Mapped[int | None] = mapped_column(
+        ForeignKey("security_master.security_id"), nullable=True
+    )
+    raw_security_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    payload: Mapped[str] = mapped_column(Text, nullable=False)  # raw JSON
+    source: Mapped[str] = mapped_column(String(64), nullable=False)
+    source_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    captured_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    ingestion_run_id: Mapped[int | None] = mapped_column(ForeignKey("job_runs.id"), nullable=True)
+
+
+class MarketBar(Base, TimestampMixin):
+    """Normalized daily bars (ADR-0004/0005). Multi-source + revision preserved."""
+
+    __tablename__ = "market_bars"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    security_id: Mapped[int] = mapped_column(
+        ForeignKey("security_master.security_id"), nullable=False
+    )
+    trade_date: Mapped[date] = mapped_column(Date, nullable=False)
+    open: Mapped[float] = mapped_column(Float, nullable=False)
+    high: Mapped[float] = mapped_column(Float, nullable=False)
+    low: Mapped[float] = mapped_column(Float, nullable=False)
+    close: Mapped[float] = mapped_column(Float, nullable=False)
+    volume: Mapped[float] = mapped_column(Float, nullable=False)
+    amount: Mapped[float] = mapped_column(Float, nullable=False)
+    adjust_type: Mapped[str] = mapped_column(String(8), nullable=False, default="none")
+
+    # Temporal semantics (ADR-0004)
+    business_time: Mapped[date] = mapped_column(Date, nullable=False)
+    disclosed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    captured_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    # Provenance / source (ADR-0005)
+    source: Mapped[str] = mapped_column(String(64), nullable=False)
+    source_version: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    # Quality / conflict
+    quality_status: Mapped[str] = mapped_column(String(24), nullable=False, default="ok")
+    is_conflict: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    ingestion_run_id: Mapped[int | None] = mapped_column(ForeignKey("job_runs.id"), nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint(
+            "security_id",
+            "trade_date",
+            "adjust_type",
+            "source",
+            "revision",
+            name="uq_market_bars_natural_key",
+        ),
+    )
+
+
+class JobRun(Base, TimestampMixin):
+    """Scheduler/job execution records: idempotency, lock, status (ADR-0007)."""
+
+    __tablename__ = "job_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    job_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(256), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    attempt: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    rows_processed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    __table_args__ = (UniqueConstraint("idempotency_key", name="uq_job_runs_idempotency_key"),)

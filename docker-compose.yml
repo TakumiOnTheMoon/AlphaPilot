@@ -1,0 +1,22 @@
+# Local PostgreSQL for development only (ADR-0003: PostgreSQL is the target DB).
+# Usage: docker compose up -d   (requires Docker; not required for CI, which uses a service container)
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: alphapilot-postgres
+    environment:
+      POSTGRES_DB: alphapilot
+      POSTGRES_USER: alphapilot
+      POSTGRES_PASSWORD: alphapilot
+    ports:
+      - "5432:5432"
+    volumes:
+      - alphapilot_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U alphapilot -d alphapilot"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  alphapilot_pgdata:
