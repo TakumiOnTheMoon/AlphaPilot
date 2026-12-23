@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { use, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { EvidenceBriefCard } from "@/components/EvidenceBriefCard";
 import { PriceChart } from "@/components/PriceChart";
 import { ErrorState, LoadingState, QualityBadge } from "@/components/StateViews";
@@ -19,13 +19,8 @@ import { changeColorClass, formatDateTime, formatPercent, formatPrice } from "@/
 
 type LoadState = "loading" | "ok" | "error";
 
-export default function SecurityDetailPage({
-  params,
-}: {
-  params: Promise<{ securityId: string }>;
-}) {
-  const { securityId } = use(params);
-  const sid = Number(securityId);
+export default function SecurityDetailPage({ params }: { params: { securityId: string } }) {
+  const sid = Number(params.securityId);
 
   const [state, setState] = useState<LoadState>("loading");
   const [detail, setDetail] = useState<SecurityDetail | null>(null);
