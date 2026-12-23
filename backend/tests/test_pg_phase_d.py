@@ -159,6 +159,7 @@ def test_mcp_tools_and_jsonrpc_readonly():
         "get_portfolio_positions",
         "build_evidence_brief",
         "get_alert_events",
+        "get_backtest_runs",
     }
     assert all(t["read_only"] and t["side_effects"] == "none" for t in tbody["tools"])
 
@@ -179,6 +180,7 @@ def test_mcp_tools_and_jsonrpc_readonly():
         ("get_portfolio_positions", {}),
         ("build_evidence_brief", {"security_id": sid, "as_of": "2026-06-30T17:00:00+08:00"}),
         ("get_alert_events", {}),
+        ("get_backtest_runs", {}),
     ]
 
     # No MCP call may write to any table (compare counts before/after).
@@ -196,7 +198,7 @@ def test_mcp_tools_and_jsonrpc_readonly():
         assert res.status_code == 200, (name, res.text)
         assert "error" not in res.json(), (name, res.text)
         payload = res.json()["result"]["content"][0]["json"]
-        assert isinstance(payload, dict)
+        assert isinstance(payload, (dict, list))
 
     for forbidden in (
         "create_ledger_transaction",

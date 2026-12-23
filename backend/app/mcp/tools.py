@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api import alerts, ledger, research
+from app.api import alerts, backtest, ledger, research
 from app.core.logging import get_logger
 from app.db.enums import TransactionType
 from app.db.models import LedgerTransaction, MarketBar, SecurityMaster
@@ -137,7 +137,7 @@ def _dump(model: Any) -> dict[str, Any]:
     return model.model_dump(mode="json")
 
 
-def dispatch_tool(name: str, arguments: dict[str, Any] | None, db: Session) -> dict[str, Any]:
+def dispatch_tool(name: str, arguments: dict[str, Any] | None, db: Session) -> Any:
     """Execute a whitelisted read-only tool; log every allow/deny decision."""
     try:
         validate_tool_call(name, arguments)
@@ -145,6 +145,7 @@ def dispatch_tool(name: str, arguments: dict[str, Any] | None, db: Session) -> d
         logger.warning("mcp_tool_denied name=%s reason=%s", name, exc)
         raise
     args = arguments or {}
+    result: Any
     logger.info("mcp_tool_call name=%s as_of=%s status=start", name, args.get("as_of"))
     try:
         if name == "get_market_overview":
@@ -195,6 +196,17 @@ def dispatch_tool(name: str, arguments: dict[str, Any] | None, db: Session) -> d
                     db=db,
                 )
             )
+        elif name == "get_backtest_runs":
+            result = [
+                _dump(item)
+                for item in backtest.list_backtest_runs(
+                    security_id=args.get("security_id"),
+                    strategy_name=args.get("strategy_name"),
+                    limit=args.get("limit", 20),
+                    offset=args.get("offset", 0),
+                    db=db,
+                )
+            ]
         else:  # pragma: no cover - guarded by validate_tool_call
             raise MCPWhitelistError(f"tool '{name}' is not in the read-only whitelist")
     except Exception as exc:

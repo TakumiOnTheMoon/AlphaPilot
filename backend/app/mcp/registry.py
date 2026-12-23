@@ -113,6 +113,20 @@ READ_ONLY_TOOLS: dict[str, MCPToolDefinition] = {
             "additionalProperties": False,
         },
     ),
+    "get_backtest_runs": MCPToolDefinition(
+        name="get_backtest_runs",
+        description="查询历史模拟回测记录（只读；不提供触发回测写入或交易工具）。",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "security_id": {"type": "integer", "minimum": 1},
+                "strategy_name": {"type": "string", "enum": ["MA_CROSS", "MOMENTUM"]},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20},
+                "offset": {"type": "integer", "minimum": 0, "default": 0},
+            },
+            "additionalProperties": False,
+        },
+    ),
 }
 
 ALLOWED_TOOL_NAMES: frozenset[str] = frozenset(READ_ONLY_TOOLS)

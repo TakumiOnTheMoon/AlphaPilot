@@ -38,7 +38,7 @@ def test_migration_0005_roundtrip():
     from app.db.session import get_engine
 
     cfg = Config("alembic.ini")
-    command.downgrade(cfg, "-1")
+    command.downgrade(cfg, "0004_ai_evidence")
     tables = set(inspect(get_engine()).get_table_names())
     assert "alert_rules" not in tables and "alert_events" not in tables
 
