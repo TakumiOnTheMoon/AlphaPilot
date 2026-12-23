@@ -780,3 +780,53 @@ export function runBacktestGridSearch(payload: GridSearchPayload): Promise<GridS
   return postJson<GridSearchResponse>("/api/v1/backtest/grid-search", payload);
 }
 
+// ---- Phase K: data source status and manual sync (AKShare opt-in, personal research) ----
+
+export interface SyncErrorOut {
+  target: string;
+  error: string;
+}
+
+export interface SyncRunOut {
+  id: number;
+  provider: string;
+  trigger: string;
+  status: string;
+  started_at: string;
+  finished_at: string | null;
+  duration_ms: number | null;
+  targets_count: number;
+  bars_written: number;
+  errors: SyncErrorOut[];
+}
+
+export interface DataSourceResponse {
+  provider: string;
+  is_mock: boolean;
+  usage_boundary: string | null;
+  akshare_installed: boolean;
+  provider_healthy: boolean;
+  provider_message: string;
+  sync_enabled: boolean;
+  scheduler_enabled: boolean;
+  sync_cron: string;
+  request_interval_sec: number;
+  adjust: string;
+  lookback_days: number;
+  cooldown_sec: number;
+  last_sync: SyncRunOut | null;
+}
+
+export interface SyncNowResponse {
+  message: string;
+  sync: SyncRunOut;
+}
+
+export function fetchDataSource(): Promise<DataSourceResponse> {
+  return getJson<DataSourceResponse>("/api/v1/system/data-source");
+}
+
+export function triggerSyncNow(): Promise<SyncNowResponse> {
+  return request<SyncNowResponse>("/api/v1/system/sync-now", { method: "POST" });
+}
+

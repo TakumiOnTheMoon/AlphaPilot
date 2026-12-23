@@ -126,7 +126,7 @@ describe("BacktestPage", () => {
     const createSpy = stubFetch();
     render(<BacktestPage />);
     await waitFor(() => expect(screen.getByTestId("backtest-form")).toBeInTheDocument());
-    expect(screen.getByText("Simulation / Mock Data")).toBeInTheDocument();
+    expect(screen.getByText("Simulation / Mock 离线数据")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "执行回测" }));
     await waitFor(() => expect(screen.getByTestId("backtest-result")).toBeInTheDocument());
     expect(createSpy).toHaveBeenCalled();

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { DataSourceBanner } from "@/components/DataSourceBanner";
 import { ErrorState, LoadingState } from "@/components/StateViews";
 import { ApiError, fetchDataHealth, fetchMcpTools, type DataHealthResponse, type MCPToolsResponse } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
@@ -34,6 +35,7 @@ export default function SystemHealthPage() {
   return (
     <main className="mx-auto max-w-6xl p-4 sm:p-6">
       <h1 className="mb-4 text-xl font-semibold">数据健康</h1>
+      <DataSourceBanner onSynced={() => void load()} />
 
       {state === "loading" && <LoadingState />}
       {state === "error" && <ErrorState message={error ?? "unknown"} onRetry={() => void load()} />}

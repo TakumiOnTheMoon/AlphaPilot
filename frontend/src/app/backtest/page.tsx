@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { DataSourceBanner } from "@/components/DataSourceBanner";
 import { EquityCurveChart } from "@/components/EquityCurveChart";
 import { EmptyState, ErrorState, LoadingState } from "@/components/StateViews";
 import {
@@ -163,9 +164,10 @@ export default function BacktestPage() {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-semibold">策略回测</h1>
         <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-200">
-          Simulation / {mode === "mock" ? "Mock Data" : mode}
+          Simulation / {mode === "mock" ? "Mock 离线数据" : "AKShare 实盘研究"}
         </span>
       </div>
+      <DataSourceBanner compact onSynced={() => void load()} />
       <p className="mb-4 text-xs text-slate-500">
         T 日收盘产生信号、T+1 日开盘价成交，计入手续费与滑点；按 disclosed_at 防未来函数，跳过质量异常 bar。仅历史模拟，不构成投资建议，不写真实账本、不接入券商交易。
       </p>

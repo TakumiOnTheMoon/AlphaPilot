@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { DataSourceBanner } from "@/components/DataSourceBanner";
 import { ErrorState, LoadingState } from "@/components/StateViews";
 import {
   ApiError,
@@ -54,6 +55,8 @@ export default function MarketOverviewPage() {
         </span>
       </div>
 
+      <DataSourceBanner onSynced={() => void load()} />
+
       {state === "loading" && <LoadingState />}
       {state === "error" && <ErrorState message={error ?? "unknown"} onRetry={() => void load()} />}
 
@@ -69,8 +72,8 @@ export default function MarketOverviewPage() {
             />
           </section>
           <div className="mb-4 text-xs text-slate-500">
-            数据源: <span className="font-medium">mock</span>（演示数据，非真实行情） · 最近任务:{" "}
-            {overview.last_job_status ?? "--"} · {overview.mock_data ? "Mock Data" : ""}
+            最近任务: {overview.last_job_status ?? "--"} · 行情数据来源以上方徽章为准（Mock 为演示数据，
+            非真实行情）。
           </div>
 
 

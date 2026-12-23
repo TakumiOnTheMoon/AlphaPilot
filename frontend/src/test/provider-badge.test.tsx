@@ -9,6 +9,25 @@ function jsonResponse(body: unknown) {
   return new Response(JSON.stringify(body), { status: 200 });
 }
 
+function dataSource(mode: string, lastSync: Record<string, unknown> | null = null) {
+  return {
+    provider: mode,
+    is_mock: mode === "mock",
+    usage_boundary: mode === "mock" ? null : "Personal research / non-commercial only",
+    akshare_installed: mode !== "mock",
+    provider_healthy: true,
+    provider_message: "ok",
+    sync_enabled: mode !== "mock",
+    scheduler_enabled: mode !== "mock",
+    sync_cron: "30 16 * * 1-5",
+    request_interval_sec: 2,
+    adjust: "none",
+    lookback_days: 30,
+    cooldown_sec: 60,
+    last_sync: lastSync,
+  };
+}
+
 function stub(provider: Record<string, unknown>, mode: string) {
   vi.stubGlobal(
     "fetch",
@@ -19,6 +38,9 @@ function stub(provider: Record<string, unknown>, mode: string) {
           read_only: true, no_trading: true, no_shell: true, safety_boundary: "只读白名单",
           forbidden_capabilities: [], tools: [],
         });
+      }
+      if (url.includes("/api/v1/system/data-source")) {
+        return jsonResponse(dataSource(mode));
       }
       if (url.includes("/api/v1/data-health")) {
         return jsonResponse({
@@ -42,13 +64,15 @@ afterEach(() => {
 });
 
 describe("dynamic data source indicator", () => {
-  it("shows Mock Data badge for mock provider", async () => {
+  it("shows Mock offline badge for mock provider", async () => {
     stub({ name: "mock", healthy: true, message: "mock provider", is_mock: true }, "mock");
     render(<Nav />);
-    await waitFor(() => expect(screen.getByTestId("provider-badge")).toHaveTextContent("Mock Data"));
+    await waitFor(() =>
+      expect(screen.getByTestId("provider-badge")).toHaveTextContent("Mock 离线数据"),
+    );
   });
 
-  it("shows AKShare Personal Research badge for opt-in provider", async () => {
+  it("shows AKShare real-research badge for opt-in provider", async () => {
     stub(
       {
         name: "akshare",
@@ -63,11 +87,11 @@ describe("dynamic data source indicator", () => {
     );
     render(<Nav />);
     await waitFor(() =>
-      expect(screen.getByTestId("provider-badge")).toHaveTextContent("akshare (Personal Research)"),
+      expect(screen.getByTestId("provider-badge")).toHaveTextContent("AKShare 实盘研究"),
     );
   });
 
-  it("renders capabilities and compliance risk notice on /system", async () => {
+  it("renders capabilities, risk notice and sync controls on /system", async () => {
     stub(
       {
         name: "akshare",
@@ -86,5 +110,9 @@ describe("dynamic data source indicator", () => {
     expect(screen.getAllByText(/Personal research \/ non-commercial only/).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/不覆盖已有记录、不伪造数据/)).toBeInTheDocument();
     expect(screen.getByText(/calls=2/)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByTestId("data-source-badge")).toHaveTextContent("AKShare 实盘研究"),
+    );
+    expect(screen.getByTestId("sync-now-button")).toBeInTheDocument();
   });
 });
