@@ -353,4 +353,6 @@ class BacktestRun(Base, TimestampMixin):
     benchmark_metrics: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     benchmark_curve: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     split_config: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    in_sample_metrics: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     oos_metrics: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    blocked_signals: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)

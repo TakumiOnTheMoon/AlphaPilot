@@ -48,13 +48,23 @@ def upgrade() -> None:
     )
     op.add_column(
         "backtest_runs",
+        sa.Column("in_sample_metrics", postgresql.JSONB(astext_type=sa.Text()), nullable=False, server_default="{}"),
+    )
+    op.add_column(
+        "backtest_runs",
         sa.Column("oos_metrics", postgresql.JSONB(astext_type=sa.Text()), nullable=False, server_default="{}"),
+    )
+    op.add_column(
+        "backtest_runs",
+        sa.Column("blocked_signals", postgresql.JSONB(astext_type=sa.Text()), nullable=False, server_default="[]"),
     )
 
 
 def downgrade() -> None:
     op.drop_constraint("fk_backtest_runs_benchmark_security_id_security_master", "backtest_runs", type_="foreignkey")
+    op.drop_column("backtest_runs", "blocked_signals")
     op.drop_column("backtest_runs", "oos_metrics")
+    op.drop_column("backtest_runs", "in_sample_metrics")
     op.drop_column("backtest_runs", "split_config")
     op.drop_column("backtest_runs", "benchmark_curve")
     op.drop_column("backtest_runs", "benchmark_metrics")

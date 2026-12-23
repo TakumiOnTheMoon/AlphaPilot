@@ -37,7 +37,7 @@ def test_migration_0006_roundtrip():
     from app.db.session import get_engine
 
     cfg = Config("alembic.ini")
-    command.downgrade(cfg, "-1")
+    command.downgrade(cfg, "0005_alerts_and_notifications")
     assert "backtest_runs" not in inspect(get_engine()).get_table_names()
 
     command.upgrade(cfg, "head")

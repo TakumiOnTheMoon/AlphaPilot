@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from datetime import date
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
@@ -32,6 +33,13 @@ def _error(status: int, code: str, message: str) -> HTTPException:
     return HTTPException(status_code=status, detail={"error": {"code": code, "message": message}})
 
 
+def _metrics_dict(m: Any) -> dict[str, Any]:
+    d = asdict(m)
+    d["start_date"] = str(d["start_date"]) if d.get("start_date") else None
+    d["end_date"] = str(d["end_date"]) if d.get("end_date") else None
+    return d
+
+
 def _run_out(run: BacktestRun, sec: SecurityMaster) -> BacktestRunOut:
     return BacktestRunOut(
         id=run.id,
@@ -51,6 +59,15 @@ def _run_out(run: BacktestRun, sec: SecurityMaster) -> BacktestRunOut:
         data_source=run.data_source,
         notice=SIMULATION_NOTICE,
         captured_at=run.captured_at,
+        market_rules=run.market_rules or {},
+        fee_model=run.fee_model or {},
+        benchmark_security_id=run.benchmark_security_id,
+        benchmark_metrics=run.benchmark_metrics or {},
+        benchmark_curve=run.benchmark_curve or [],
+        split_config=run.split_config or {},
+        in_sample_metrics=run.in_sample_metrics or {},
+        oos_metrics=run.oos_metrics or {},
+        blocked_signals=run.blocked_signals or [],
     )
 
 
@@ -76,51 +93,70 @@ def create_backtest_run(
     if payload.start_date and payload.end_date and payload.start_date > payload.end_date:
         raise _error(422, "validation_error", "start_date 不能晚于 end_date")
 
-    stmt = (
-        select(MarketBar)
-        .where(
-            MarketBar.security_id == payload.security_id,
-            MarketBar.adjust_type == "none",
-            MarketBar.is_conflict.is_(False),
-            MarketBar.disclosed_at.is_not(None),
+    def _load_bars(security_id: int, start: date | None, end: date | None) -> list[BacktestBar]:
+        stmt = (
+            select(MarketBar)
+            .where(
+                MarketBar.security_id == security_id,
+                MarketBar.adjust_type == "none",
+                MarketBar.is_conflict.is_(False),
+                MarketBar.disclosed_at.is_not(None),
+            )
+            .order_by(MarketBar.trade_date, MarketBar.id)
         )
-        .order_by(MarketBar.trade_date, MarketBar.id)
-    )
-    if payload.start_date:
-        stmt = stmt.where(MarketBar.trade_date >= payload.start_date)
-    if payload.end_date:
-        stmt = stmt.where(MarketBar.trade_date <= payload.end_date)
-    rows = db.execute(stmt).scalars().all()
-    bars = [
-        BacktestBar(
-            id=b.id,
-            trade_date=b.trade_date,
-            open=b.open,
-            high=b.high,
-            low=b.low,
-            close=b.close,
-            volume=b.volume,
-            business_time=b.business_time,
-            quality_status=b.quality_status,
-            is_conflict=b.is_conflict,
-            disclosed_at=b.disclosed_at,
-            source=b.source,
-            source_version=b.source_version,
-            revision=b.revision,
+        if start:
+            stmt = stmt.where(MarketBar.trade_date >= start)
+        if end:
+            stmt = stmt.where(MarketBar.trade_date <= end)
+        return [
+            BacktestBar(
+                id=b.id,
+                trade_date=b.trade_date,
+                open=b.open,
+                high=b.high,
+                low=b.low,
+                close=b.close,
+                volume=b.volume,
+                business_time=b.business_time,
+                quality_status=b.quality_status,
+                is_conflict=b.is_conflict,
+                disclosed_at=b.disclosed_at,
+                source=b.source,
+                source_version=b.source_version,
+                revision=b.revision,
+            )
+            for b in db.execute(stmt).scalars().all()
+        ]
+
+    bars = _load_bars(payload.security_id, payload.start_date, payload.end_date)
+    bench_bars = None
+    if payload.benchmark_security_id is not None:
+        if db.get(SecurityMaster, payload.benchmark_security_id) is None:
+            raise _error(
+                404, "not_found", f"benchmark security {payload.benchmark_security_id} not found"
+            )
+        bench_bars = _load_bars(payload.benchmark_security_id, payload.start_date, payload.end_date)
+    try:
+        result = run_backtest(
+            bars,
+            strategy=payload.strategy.value,
+            params=params,
+            initial_cash=payload.initial_cash,
+            fee_rate=payload.fee_rate,
+            slippage_bps=payload.slippage_bps,
+            start=payload.start_date,
+            end=payload.end_date,
+            data_source=get_settings().market_data_provider,
+            market_rules=payload.market_rules,
+            fee_model=payload.fee_model,
+            benchmark_bars=bench_bars,
+            benchmark_security_id=payload.benchmark_security_id,
+            split_date=payload.split_date,
+            in_sample_ratio=payload.in_sample_ratio,
         )
-        for b in rows
-    ]
-    result = run_backtest(
-        bars,
-        strategy=payload.strategy.value,
-        params=params,
-        initial_cash=payload.initial_cash,
-        fee_rate=payload.fee_rate,
-        slippage_bps=payload.slippage_bps,
-        start=payload.start_date,
-        end=payload.end_date,
-        data_source=get_settings().market_data_provider,
-    )
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
+
     m = result.metrics
     run = BacktestRun(
         strategy_name=result.strategy,
@@ -131,13 +167,27 @@ def create_backtest_run(
         initial_cash=payload.initial_cash,
         fee_rate=payload.fee_rate,
         slippage_bps=payload.slippage_bps,
-        metrics=asdict(m) | {"start_date": str(m.start_date), "end_date": str(m.end_date)},
+        metrics=_metrics_dict(m),
         equity_curve=result.equity_curve,
         trades=[
             asdict(t) | {"signal_date": str(t.signal_date), "fill_date": str(t.fill_date)}
             for t in result.trades
         ],
         data_source=result.data_source,
+        market_rules=result.market_rules,
+        fee_model=result.fee_model,
+        benchmark_security_id=payload.benchmark_security_id,
+        benchmark_metrics=asdict(result.benchmark) | {"curve": []} if result.benchmark else {},
+        benchmark_curve=result.benchmark.curve if result.benchmark else [],
+        split_config=result.split_config,
+        in_sample_metrics=_metrics_dict(result.in_sample_metrics)
+        if result.in_sample_metrics
+        else {},
+        oos_metrics=_metrics_dict(result.oos_metrics) if result.oos_metrics else {},
+        blocked_signals=[
+            asdict(b) | {"signal_date": str(b.signal_date), "fill_date": str(b.fill_date)}
+            for b in result.blocked_signals
+        ],
     )
     db.add(run)
     db.commit()

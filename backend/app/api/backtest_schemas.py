@@ -25,6 +25,12 @@ class BacktestRunCreate(BaseModel):
     initial_cash: float = Field(default=100000.0, gt=0, le=100000000.0)
     fee_rate: float = Field(default=0.0003, ge=0, le=0.05)
     slippage_bps: float = Field(default=5.0, ge=0, le=500)
+    # Phase H (backward compatible defaults)
+    market_rules: dict[str, Any] = Field(default_factory=dict)
+    fee_model: dict[str, Any] = Field(default_factory=dict)
+    benchmark_security_id: int | None = Field(default=None, ge=1)
+    split_date: date | None = None
+    in_sample_ratio: float | None = Field(default=None, gt=0, lt=1)
 
 
 class BacktestRunOut(BaseModel):
@@ -45,3 +51,13 @@ class BacktestRunOut(BaseModel):
     data_source: str
     notice: str
     captured_at: datetime
+    # Phase H fields
+    market_rules: dict[str, Any] = Field(default_factory=dict)
+    fee_model: dict[str, Any] = Field(default_factory=dict)
+    benchmark_security_id: int | None = None
+    benchmark_metrics: dict[str, Any] = Field(default_factory=dict)
+    benchmark_curve: list[dict[str, Any]] = Field(default_factory=list)
+    split_config: dict[str, Any] = Field(default_factory=dict)
+    in_sample_metrics: dict[str, Any] = Field(default_factory=dict)
+    oos_metrics: dict[str, Any] = Field(default_factory=dict)
+    blocked_signals: list[dict[str, Any]] = Field(default_factory=list)
