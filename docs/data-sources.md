@@ -57,3 +57,60 @@
 - `pytest -q` 与 CI 永远只走 Mock + 本地固定 fixture，不发起外网请求。
 - 采集结果写入 `raw_market_data` 与 `market_bars` 时保留 `source="akshare"`、`source_version`、`revision`、`business_time`/`disclosed_at`/`captured_at`，经 `DataQualityValidator` 过滤；与 Mock 同日同标的共存时以 `is_conflict` 标记，不覆盖既有记录。
 
+## 6. 线上启用步骤（Phase K，2026-12-23）
+
+> 目标：在不破坏 Mock 默认基线的前提下，允许单用户**显式 opt-in** 启用 AKShare 个人研究日线同步
+> （手动 + 每日收盘后定时）。所有开关默认关闭；未启用时系统行为与 Phase J 完全一致。
+
+### 6.1 双开关（缺一不生效）
+1. 构建镜像时安装可选依赖：`INSTALL_AKSHARE=true`（`backend/Dockerfile` 构建参数）。
+2. 运行时环境变量：
+   - `MARKET_DATA_PROVIDER=akshare`
+   - `AKSHARE_SYNC_ENABLED=true`（仅控制**定时**同步注册；手动同步仍要求 provider=akshare 且依赖已安装）
+   - `SCHEDULER_ENABLED=true`（APScheduler 单调度器；否则只支持 `/system/sync-now` 手动同步）
+
+推荐 `.env.production` 追加（脱敏示例见 `.env.production.example`）：
+```bash
+INSTALL_AKSHARE=true
+MARKET_DATA_PROVIDER=akshare
+AKSHARE_SYNC_ENABLED=true
+SCHEDULER_ENABLED=true
+AKSHARE_SYNC_CRON=30 16 * * 1-5            # 默认工作日 16:30 Asia/Shanghai（收盘后）
+AKSHARE_REQUEST_INTERVAL_SEC=2.0           # 请求最小间隔（反爬/限流，默认 2 秒）
+AKSHARE_ADJUST=none                        # none→AKShare ""；可选 qfq / hfq（须与前端查询口径一致）
+AKSHARE_SYNC_LOOKBACK_DAYS=30              # 无历史时的首次回看窗口
+AKSHARE_SYNC_COOLDOWN_SEC=60               # 手动同步冷却秒数（防重复点击）
+AKSHARE_SYNC_INDICES=000001.SH,000300.SH,399006.SZ
+```
+然后重建后端：`docker compose -p alphapilot -f docker-compose.prod.yml up -d --build backend`。
+
+### 6.2 同步范围与行为
+- 标的：**默认自选股中的股票**（`watchlist_items` ∩ `security_master.security_type=stock`）+ `AKSHARE_SYNC_INDICES` 配置的核心指数（自动创建 `security_type=index` 主数据，不改动已有 Mock 标的）。
+- 增量：按 `(security_id, source=akshare, adjust_type)` 取已有最大交易日，回看 3 天重叠补齐缺口，并受 `AKSHARE_SYNC_LOOKBACK_DAYS` 下限约束。
+- 写入：`raw_market_data` + `market_bars`（`source=akshare`），沿用 ADR-0004 时间语义（`disclosed_at` 保守取交易日 17:00 Asia/Shanghai）与 ADR-0005 多源冲突规则（同日同标的与 Mock 冲突时双向标记 `is_conflict`，**绝不覆盖 Mock 种子数据**）。
+- 审计：每次手动/定时执行写入 `market_sync_runs`（`trigger`、`status=success|partial|failed|skipped`、`duration_ms`、`targets_count`、`bars_written`、`errors` JSON、`job_run_id` 关联 `job_runs`）。
+- 边界：**绝不写 `ledger_transactions`、绝不接券商/自动交易**；失败仅记录结构化错误并按标的隔离（部分失败 `partial`）。
+
+### 6.3 手动同步与状态接口
+- `GET /api/v1/system/data-source`：返回 provider/是否 Mock、依赖是否安装、health、定时与冷却配置、`last_sync` 摘要。
+- `POST /api/v1/system/sync-now`：
+  - Mock 模式 → `400 mock_mode`；
+  - 依赖缺失/不可用 → `400 akshare_unavailable`；
+  - 冷却期内 → `429 sync_cooldown`（message 含剩余秒数）；
+  - 并发重复 → `409 sync_duplicate`；
+  - 成功 → `200`，返回本次 `sync`（含 `status`/`bars_written`/`errors`）与提示。
+- 前端：顶栏徽章（`Mock 离线数据` / `AKShare 实盘研究 · 最近同步时间`，异常时 `⚠`）、市场总览/回测页/系统页数据源横幅与「立即同步」按钮（含 loading 与冷却倒计时）、部分失败温和告警。
+
+### 6.4 回滚到 Mock
+将 `MARKET_DATA_PROVIDER=mock`、`AKSHARE_SYNC_ENABLED=false`（可保留 `SCHEDULER_ENABLED` 原状）并重启后端即可；已写入的 `source=akshare` 记录保留为审计事实且不覆盖 Mock，如需彻底回退可由用户手动清理（须经确认，不在自动流程中执行）。
+
+### 6.5 验证命令（本地/离线）
+```bash
+cd backend
+.venv/bin/ruff check app tests && .venv/bin/mypy app
+# 全量测试要求 PostgreSQL；CI 使用全新库，本地可用临时 schema 隔离
+.venv/bin/pytest -q
+cd ../frontend && npm run typecheck && npm run test && npm run build
+```
+
+

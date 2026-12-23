@@ -129,3 +129,13 @@ cd ..\frontend; npm run dev   # http://localhost:3000
 - 参数网格：`POST /api/v1/backtest/grid-search`（只读计算，`persist` 可选落库）；白名单策略、单次最多 25 组、必须提供 `split_date`/`in_sample_ratio`、严格按样本内总收益排序并标注 `oos_degradation`（IS−OOS）。
 - 前端 `/backtest` 新增「参数网格扫描」区（IS/OOS 对比表 + 一键回填参数）与「自动识别板块涨跌停」开关；仍不写 `ledger_transactions`、不接券商。
 
+
+
+## 14. Phase K AKShare 合规启用与每日行情同步（个人研究/非商用）
+
+- 迁移增加到 `0008_market_sync_runs`（`market_sync_runs` 同步审计表，关联 `job_runs`）；CI 的 `downgrade -1` 覆盖 `0008↔0007`。
+- 双开关默认关闭：构建参数 `INSTALL_AKSHARE=true` 才安装可选依赖；运行时 `MARKET_DATA_PROVIDER=akshare` 且 `AKSHARE_SYNC_ENABLED=true` 才注册定时同步（默认 `30 16 * * 1-5` Asia/Shanghai，需 `SCHEDULER_ENABLED=true`）。
+- 同步范围：默认为**自选股中的股票 + `AKSHARE_SYNC_INDICES` 配置指数**，增量回看 3 天重叠；写入 `raw_market_data`/`market_bars(source=akshare)`，与 Mock 冲突时仅标记 `is_conflict` 不覆盖；每标的错误隔离并审计 `market_sync_runs`。
+- API：`GET /api/v1/system/data-source`、`POST /api/v1/system/sync-now`（Mock/不可用/冷却/并发重复返回结构化错误）；前端顶栏徽章（`Mock 离线数据` / `AKShare 实盘研究`）与总览/回测/系统页横幅、「立即同步」（loading/冷却倒计时/部分失败告警）。
+- 仍不写 `ledger_transactions`、不接券商；`pytest` 与 CI 全部使用离线 fixture，不调用真实 AKShare。完整启用步骤见 `docs/data-sources.md` §6。
+

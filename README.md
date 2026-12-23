@@ -11,11 +11,10 @@
 
 | 阶段 | 内容 | 状态 |
 |------|------|------|
-| **Phase 0** | 仓库审计与方案设计（文档体系 + ADR） | ✅ 进行中（仓库为空，greenfield） |
-| Phase 1 | 项目基础设施（结构/配置/DB/登录/CI） | ⏳ 待用户确认 Phase 0 后启动 |
-| Phase 2–6 | 行情与自选股 / 规则与通知 / AI 助手 / 持仓复盘 / 优化 | ⏳ 计划中 |
+| Phase 0–J | 部分 | ✅ 已完成（数据基础 / 研究工作台 / 账本 / AI 证据链与 MCP / 提醒 / AKShare 适配器 / 回测与拟真度 / 板块规则与参数网格） |
+| **Phase K** | **AKShare 合规启用与每日行情同步（个人研究/非商用，默认关闭）** | ✅ 已完成（本地质量门禁通过；默认仍为 Mock 离线模式） |
 
-> ⚠️ 当前仓库**尚无业务代码**；本阶段仅产出方案与设计文档。
+> 当前系统默认为**单用户本地 Mock 模式**；AKShare 为**可选 opt-in 个人研究/非商用数据源**（需显式安装与双开关启用，详见 `docs/data-sources.md` §5–§6）。系统不接入券商交易接口、不自动下单。
 
 ## 核心原则
 
@@ -58,6 +57,7 @@ AlphaPilot/
 | [docs/adr/README.md](docs/adr/README.md) | ADR 统一目录（ADR-0001～0009 + 0100 模板）索引与状态 |
 | [docs/reports/PHASE_A_PREFLIGHT_REPORT.md](docs/reports/PHASE_A_PREFLIGHT_REPORT.md) | Phase A 预检报告（阻塞项：ADR-0001 未批准） |
 | [docs/reports/PHASE_A_COMPLETION_REPORT.md](docs/reports/PHASE_A_COMPLETION_REPORT.md) | Phase A 状态报告（完成范围/阻塞/DoD 实际状态） |
+| [docs/reports/PHASE_K_COMPLETION_REPORT.md](docs/reports/PHASE_K_COMPLETION_REPORT.md) | **Phase K 完成报告（AKShare 合规启用与每日行情同步）** |
 
 ## 环境配置与敏感信息隔离
 

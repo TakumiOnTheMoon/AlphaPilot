@@ -8,7 +8,8 @@
 > 本仓库已完成 Phase A（数据基础）、Phase B（MVP 研究工作台）、Phase C（投资账本与持仓派生层）、
 > **Phase D（AI 证据链与只读 MCP 服务）**、**Phase E（观察规则与站内提醒引擎）**、
 > **Phase F（真实数据源 AKShare 合规核实与可插拔适配器）**、**Phase G（确定性策略与最小回测引擎）**、
-> **Phase H（回测拟真度增强）** 与 **Phase J（板块规则自动识别与参数网格防过拟合）**；
+> **Phase H（回测拟真度增强）**、**Phase J（板块规则自动识别与参数网格防过拟合）**
+> 与 **Phase K（AKShare 合规启用与每日行情同步）**；
 > 当前默认为单用户本地 Mock 模式，AKShare 仅可选个人研究/非商用，等待下一阶段授权。规范与红线持续有效。
 
 ---
@@ -134,6 +135,7 @@
 
 | 日期 | 记录 |
 |------|------|
+| 2026-12-23 | **Phase K AKShare 合规启用与每日行情同步完成**：适配器加固（`none→""` 复权映射、默认 2s 请求节流、`stock_zh_index_daily` 指数日线、退避配置）；新增迁移 `0008_market_sync_runs` 与 `app/worker/market_sync.py`（默认仅自选股+配置指数、增量 3 天重叠、按标的错误隔离、`market_sync_runs` 审计 + `job_runs` 幂等，冲突标记不覆盖 Mock）；`register_akshare_sync_job` 双开关（provider=akshare 且 `AKSHARE_SYNC_ENABLED`）+ `SCHEDULER_ENABLED` lifespan 启动单调度器 + leader 锁回收修复；API `GET /api/v1/system/data-source`、`POST /api/v1/system/sync-now`（mock/unavailable/cooldown/duplicate 结构化错误）；Docker `INSTALL_AKSHARE` 构建参数与 compose/env 模板；前端顶栏与总览/回测/系统页数据源徽章 + 「立即同步」（loading/冷却倒计时/部分失败告警）。本地验证：ruff/mypy 通过、Alembic 0008 升降级通过、`pytest` 全量（PG16 临时 schema）通过、`tsc/vitest(48)/build` 通过；不写 `ledger_transactions`、不接券商。详见 `docs/reports/PHASE_K_COMPLETION_REPORT.md`。 |
 | 2026-12-23 | **Phase J 板块规则自动识别与参数网格防过拟合完成**：新增纯函数 `app/domain/market_rules.py`（主板10%/科创创业20%/北交所30%/未知回退）并接入引擎（请求显式阈值优先，返回 `board_type` 快照）；新增 `run_parameter_grid`（白名单策略、最多 25 组、过滤非法组合、必须 IS/OOS 切分、**严格按样本内总收益排序**、标注 `oos_degradation`）、`POST /api/v1/backtest/grid-search`（默认只读，`persist` 可选落库，不写账本）；前端 `/backtest` 新增参数网格扫描面板（IS/OOS 对比表 + 一键回填参数）与「自动识别板块涨跌停」开关。本地验证：`pytest 94 passed/0 skipped`、ruff/mypy 通过、`tsc/vitest(40)/build` 通过；无新迁移。详见 `docs/reports/PHASE_J_COMPLETION_REPORT.md`。 |
 | 2026-12-23 | **Phase H 回测拟真度增强完成**：新增迁移 `0007_backtest_realism`（`market_rules`/`fee_model`/`benchmark_*`/`split_config`/`in_sample_metrics`/`oos_metrics`/`blocked_signals`）；引擎升级加入 A 股 T+1、涨跌停（`LIMIT_UP_BLOCKED`/`LIMIT_DOWN_BLOCKED`）、停牌跳过（`SUSPENDED_SKIPPED`）、完整费用（最低佣金 5 元、卖出单边印花税、双向过户费、费用拆解）、基准超额收益与 IS/OOS 切分；API 向后兼容扩展；前端 `/backtest` 双曲线 SVG（策略 vs 基准 + 切分线）、费用拆解与被拦截信号展示。本地验证：`pytest 83 passed/0 skipped`、ruff/mypy 通过、`tsc/vitest(35)/build` 通过、0007 升降级通过；不写 `ledger_transactions`、不接券商。详见 `docs/reports/PHASE_H_COMPLETION_REPORT.md`。 |
 | 2026-12-23 | **Phase G 确定性策略与最小回测引擎完成**：新增 `backtest_runs`（迁移 `0006_backtest_runs`）、纯函数 `app/domain/backtest.py`（白名单 `MA_CROSS`/`MOMENTUM`，无 eval/exec；严格 `is_point_in_time_available` 防未来函数、T 日收盘信号 T+1 开盘成交、手续费/滑点/整手、质量异常跳过，输出总收益/年化/最大回撤/胜率/净值曲线/模拟成交）、API（`/api/v1/backtest/strategies`、`/backtest/runs*`）、MCP 只读新增 `get_backtest_runs`；前端 `/backtest` 工作台 + 原生 SVG 净值曲线。本地验证：`pytest 76 passed/0 skipped`、ruff/mypy 通过、`tsc/vitest(35)/build` 通过、0006 升降级通过；不写 `ledger_transactions`、不接券商。详见 `docs/reports/PHASE_G_COMPLETION_REPORT.md`。 |
