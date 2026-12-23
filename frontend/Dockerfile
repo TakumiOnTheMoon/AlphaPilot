@@ -19,7 +19,9 @@ RUN mkdir -p public && npm run build
 FROM ${NODE_IMAGE} AS runner
 WORKDIR /app
 ENV NODE_ENV=production \
-    NEXT_TELEMETRY_DISABLED=1
+    NEXT_TELEMETRY_DISABLED=1 \
+    HOSTNAME=0.0.0.0 \
+    PORT=3000
 RUN addgroup -S app && adduser -S app -G app
 # `public/` is optional in this repo; the builder guarantees it exists (mkdir -p fallback).
 COPY --from=builder /app/public ./public
