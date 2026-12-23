@@ -1,0 +1,429 @@
+"""Phase B read-only research API: market overview, securities, bars, watchlists, data health.
+
+Single-user local mode (no auth). Mock data only. All endpoints under `/api/v1`.
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_db
+from app.api.schemas import (
+    BarPoint,
+    BarsResponse,
+    DataHealthResponse,
+    JobRunOut,
+    MarketOverview,
+    ProviderHealthOut,
+    SecurityDetail,
+    SecurityListResponse,
+    SecuritySummary,
+    WatchlistItemCreate,
+    WatchlistItemOut,
+    WatchlistOut,
+)
+from app.db.models import (
+    JobRun,
+    MarketBar,
+    SecurityMaster,
+    Watchlist,
+    WatchlistItem,
+)
+from app.providers.mock import MockMarketDataProvider
+
+router = APIRouter(tags=["research"])
+
+MOCK_FLAG = True  # Phase B serves mock/demo data only (see AGENTS.md / ADR-0006)
+
+
+# ---------- helpers ----------
+
+
+def _expect(security_id: int, db: Session) -> SecurityMaster:
+    sec = db.get(SecurityMaster, security_id)
+    if sec is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"error": {"code": "not_found", "message": f"security {security_id} not found"}},
+        )
+    return sec
+
+
+def _latest_bar(db: Session, security_id: int, as_of: datetime | None = None) -> MarketBar | None:
+    """Latest normalized bar for a security. Respects as_of (point-in-time, ADR-0004)."""
+    from app.domain.quality import is_point_in_time_available
+
+    stmt = (
+        select(MarketBar)
+        .where(
+            MarketBar.security_id == security_id,
+            MarketBar.adjust_type == "none",
+            MarketBar.is_conflict.is_(False),
+        )
+        .order_by(MarketBar.trade_date.desc())
+    )
+    rows = db.execute(stmt).scalars().all()
+    if as_of is None:
+        return rows[0] if rows else None
+    for bar in rows:
+        if is_point_in_time_available(bar.disclosed_at, bar.business_time, as_of):
+            return bar
+    return None
+
+
+def _prev_bar(db: Session, security_id: int, before: date) -> MarketBar | None:
+    stmt = (
+        select(MarketBar)
+        .where(
+            MarketBar.security_id == security_id,
+            MarketBar.adjust_type == "none",
+            MarketBar.is_conflict.is_(False),
+            MarketBar.trade_date < before,
+        )
+        .order_by(MarketBar.trade_date.desc())
+        .limit(1)
+    )
+    return db.execute(stmt).scalars().first()
+
+
+def _summary(sec: SecurityMaster, db: Session) -> SecuritySummary:
+    latest = _latest_bar(db, sec.security_id)
+    change_pct = None
+    if latest is not None:
+        prev = _prev_bar(db, sec.security_id, latest.trade_date)
+        if prev is not None and prev.close > 0:
+            change_pct = round((latest.close - prev.close) / prev.close * 100, 2)
+    return SecuritySummary(
+        security_id=sec.security_id,
+        code=sec.code,
+        exchange=sec.exchange,
+        name=sec.name,
+        security_type=sec.security_type,
+        listing_status=sec.listing_status,
+        industry=sec.industry,
+        latest_close=latest.close if latest else None,
+        latest_trade_date=latest.trade_date if latest else None,
+        change_pct=change_pct,
+        quality_status=latest.quality_status if latest else None,
+        source=latest.source if latest else None,
+    )
+
+
+def _bar_point(bar: MarketBar) -> BarPoint:
+    return BarPoint(
+        trade_date=bar.trade_date,
+        open=bar.open,
+        high=bar.high,
+        low=bar.low,
+        close=bar.close,
+        volume=bar.volume,
+        amount=bar.amount,
+        adjust_type=bar.adjust_type,
+        business_time=bar.business_time,
+        disclosed_at=bar.disclosed_at,
+        captured_at=bar.captured_at,
+        source=bar.source,
+        source_version=bar.source_version,
+        revision=bar.revision,
+        quality_status=bar.quality_status,
+        is_conflict=bar.is_conflict,
+    )
+
+
+# ---------- market overview ----------
+
+
+@router.get("/market/overview", response_model=MarketOverview)
+def market_overview(db: Session = Depends(get_db)) -> MarketOverview:
+    securities = db.execute(select(SecurityMaster)).scalars().all()
+    indices = [s for s in securities if s.security_type == "index"]
+    stocks = [s for s in securities if s.security_type != "index"]
+    stock_summaries = [_summary(s, db) for s in stocks]
+    movers = sorted(
+        [s for s in stock_summaries if s.change_pct is not None],
+        key=lambda s: abs(s.change_pct or 0),
+        reverse=True,
+    )[:8]
+
+    latest_disclosed = db.execute(select(func.max(MarketBar.disclosed_at))).scalar()
+    latest_trade = db.execute(select(func.max(MarketBar.trade_date))).scalar()
+    quality_alert_count = (
+        db.execute(
+            select(func.count())
+            .select_from(MarketBar)
+            .where(MarketBar.quality_status != "ok", MarketBar.is_conflict.is_(False))
+        ).scalar()
+        or 0
+    )
+    conflict_count = (
+        db.execute(
+            select(func.count()).select_from(MarketBar).where(MarketBar.is_conflict.is_(True))
+        ).scalar()
+        or 0
+    )
+    last_job = db.execute(select(JobRun).order_by(JobRun.id.desc()).limit(1)).scalars().first()
+
+    return MarketOverview(
+        mock_data=MOCK_FLAG,
+        universe_size=len(securities),
+        index_count=len(indices),
+        latest_disclosed_at=latest_disclosed,
+        latest_trade_date=latest_trade,
+        quality_alert_count=quality_alert_count,
+        conflict_count=conflict_count,
+        last_job_status=last_job.status if last_job else None,
+        indices=[_summary(s, db) for s in indices],
+        top_movers=movers,
+    )
+
+
+# ---------- securities search/list ----------
+
+
+@router.get("/securities", response_model=SecurityListResponse)
+def list_securities(
+    q: str | None = Query(default=None, description="code or name fuzzy search"),
+    market: str | None = Query(default=None),
+    industry: str | None = Query(default=None),
+    status: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+) -> SecurityListResponse:
+    stmt = select(SecurityMaster)
+    if q:
+        like = f"%{q}%"
+        stmt = stmt.where((SecurityMaster.code.ilike(like)) | (SecurityMaster.name.ilike(like)))
+    if market:
+        stmt = stmt.where(SecurityMaster.market == market)
+    if industry:
+        stmt = stmt.where(SecurityMaster.industry == industry)
+    if status:
+        stmt = stmt.where(SecurityMaster.listing_status == status)
+    total = db.execute(select(func.count()).select_from(stmt.subquery())).scalar() or 0
+    rows = (
+        db.execute(stmt.order_by(SecurityMaster.security_id).limit(limit).offset(offset))
+        .scalars()
+        .all()
+    )
+    return SecurityListResponse(
+        items=[_summary(s, db) for s in rows], total=total, limit=limit, offset=offset
+    )
+
+
+# ---------- security detail ----------
+
+
+@router.get("/securities/{security_id}", response_model=SecurityDetail)
+def security_detail(security_id: int, db: Session = Depends(get_db)) -> SecurityDetail:
+    sec = _expect(security_id, db)
+    latest = _latest_bar(db, security_id)
+    return SecurityDetail(
+        security_id=sec.security_id,
+        code=sec.code,
+        exchange=sec.exchange,
+        name=sec.name,
+        security_type=sec.security_type,
+        listing_status=sec.listing_status,
+        industry=sec.industry,
+        currency=sec.currency,
+        listing_date=sec.listing_date,
+        source=sec.source,
+        latest=_bar_point(latest) if latest else None,
+        quality_status=latest.quality_status if latest else None,
+    )
+
+
+# ---------- security bars (with as_of point-in-time) ----------
+
+
+@router.get("/securities/{security_id}/bars", response_model=BarsResponse)
+def security_bars(
+    security_id: int,
+    start: date | None = Query(default=None),
+    end: date | None = Query(default=None),
+    adjust_type: str = Query(default="none"),
+    as_of: datetime | None = Query(default=None, description="point-in-time (ADR-0004)"),
+    limit: int = Query(default=500, ge=1, le=2000),
+    db: Session = Depends(get_db),
+) -> BarsResponse:
+    from app.domain.quality import is_point_in_time_available
+
+    _expect(security_id, db)
+    stmt = (
+        select(MarketBar)
+        .where(
+            MarketBar.security_id == security_id,
+            MarketBar.adjust_type == adjust_type,
+            MarketBar.is_conflict.is_(False),
+        )
+        .order_by(MarketBar.trade_date)
+    )
+    if start:
+        stmt = stmt.where(MarketBar.trade_date >= start)
+    if end:
+        stmt = stmt.where(MarketBar.trade_date <= end)
+    rows = db.execute(stmt).scalars().all()
+    if as_of is not None:
+        rows = [
+            b for b in rows if is_point_in_time_available(b.disclosed_at, b.business_time, as_of)
+        ]
+    rows = rows[:limit]
+    return BarsResponse(
+        security_id=security_id,
+        adjust_type=adjust_type,
+        as_of=as_of,
+        items=[_bar_point(b) for b in rows],
+        total=len(rows),
+    )
+
+
+# ---------- watchlists ----------
+
+
+def _default_watchlist(db: Session) -> Watchlist:
+    wl = db.execute(select(Watchlist).where(Watchlist.is_default.is_(True))).scalars().first()
+    if wl is None:
+        wl = db.execute(select(Watchlist).order_by(Watchlist.id)).scalars().first()
+    if wl is None:
+        wl = Watchlist(name="Default", is_default=True)
+        db.add(wl)
+        db.flush()
+    return wl
+
+
+def _watchlist_item_out(item: WatchlistItem, sec: SecurityMaster, db: Session) -> WatchlistItemOut:
+    summary = _summary(sec, db)
+    return WatchlistItemOut(
+        id=item.id,
+        security_id=item.security_id,
+        code=sec.code,
+        exchange=sec.exchange,
+        name=sec.name,
+        industry=sec.industry,
+        latest_close=summary.latest_close,
+        change_pct=summary.change_pct,
+        quality_status=summary.quality_status,
+        sort_order=item.sort_order,
+        note=item.note,
+        added_at=item.added_at,
+    )
+
+
+@router.get("/watchlists", response_model=list[WatchlistOut])
+def list_watchlists(db: Session = Depends(get_db)) -> list[WatchlistOut]:
+    wls = db.execute(select(Watchlist).order_by(Watchlist.id)).scalars().all()
+    out: list[WatchlistOut] = []
+    for wl in wls:
+        items = (
+            db.execute(
+                select(WatchlistItem)
+                .where(WatchlistItem.watchlist_id == wl.id)
+                .order_by(WatchlistItem.sort_order, WatchlistItem.id)
+            )
+            .scalars()
+            .all()
+        )
+        item_outs = []
+        for it in items:
+            sec = db.get(SecurityMaster, it.security_id)
+            if sec is not None:
+                item_outs.append(_watchlist_item_out(it, sec, db))
+        out.append(WatchlistOut(id=wl.id, name=wl.name, is_default=wl.is_default, items=item_outs))
+    return out
+
+
+@router.post("/watchlists/items", response_model=WatchlistItemOut, status_code=201)
+def add_watchlist_item(
+    payload: WatchlistItemCreate, db: Session = Depends(get_db)
+) -> WatchlistItemOut:
+    sec = _expect(payload.security_id, db)
+    wl = _default_watchlist(db)
+    existing = (
+        db.execute(
+            select(WatchlistItem).where(
+                WatchlistItem.watchlist_id == wl.id, WatchlistItem.security_id == sec.security_id
+            )
+        )
+        .scalars()
+        .first()
+    )
+    if existing is not None:
+        db.commit()
+        return _watchlist_item_out(existing, sec, db)
+    item = WatchlistItem(
+        watchlist_id=wl.id,
+        security_id=sec.security_id,
+        sort_order=payload.sort_order,
+        note=payload.note,
+    )
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return _watchlist_item_out(item, sec, db)
+
+
+@router.delete("/watchlists/items/{item_id}", status_code=200)
+def delete_watchlist_item(item_id: int, db: Session = Depends(get_db)) -> dict:
+    item = db.get(WatchlistItem, item_id)
+    if item is None:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "error": {"code": "not_found", "message": f"watchlist item {item_id} not found"}
+            },
+        )
+    db.delete(item)
+    db.commit()
+    return {"deleted": True, "id": item_id}
+
+
+# ---------- data health ----------
+
+
+@router.get("/data-health", response_model=DataHealthResponse)
+def data_health(db: Session = Depends(get_db)) -> DataHealthResponse:
+    provider = MockMarketDataProvider()
+    hs = provider.health_check()
+    runs = db.execute(select(JobRun).order_by(JobRun.id.desc()).limit(10)).scalars().all()
+    quality_alert_count = (
+        db.execute(
+            select(func.count())
+            .select_from(MarketBar)
+            .where(MarketBar.quality_status != "ok", MarketBar.is_conflict.is_(False))
+        ).scalar()
+        or 0
+    )
+    conflict_count = (
+        db.execute(
+            select(func.count()).select_from(MarketBar).where(MarketBar.is_conflict.is_(True))
+        ).scalar()
+        or 0
+    )
+    latest_disclosed = db.execute(select(func.max(MarketBar.disclosed_at))).scalar()
+    return DataHealthResponse(
+        mock_data=MOCK_FLAG,
+        provider=ProviderHealthOut(
+            name=provider.name, healthy=hs.healthy, message=hs.message, is_mock=True
+        ),
+        job_runs=[
+            JobRunOut(
+                id=r.id,
+                job_name=r.job_name,
+                status=r.status,
+                attempt=r.attempt,
+                started_at=r.started_at,
+                finished_at=r.finished_at,
+                rows_processed=r.rows_processed,
+                error=r.error,
+            )
+            for r in runs
+        ],
+        quality_alert_count=quality_alert_count,
+        conflict_count=conflict_count,
+        latest_disclosed_at=latest_disclosed,
+    )

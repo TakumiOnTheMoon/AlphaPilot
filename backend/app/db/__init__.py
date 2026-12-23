@@ -7,6 +7,8 @@ from app.db.models import (
     RawMarketData,
     SecurityMaster,
     TradingCalendar,
+    Watchlist,
+    WatchlistItem,
 )
 
 __all__ = [
@@ -16,4 +18,6 @@ __all__ = [
     "RawMarketData",
     "SecurityMaster",
     "TradingCalendar",
+    "Watchlist",
+    "WatchlistItem",
 ]

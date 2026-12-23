@@ -49,6 +49,8 @@ def test_migrations_schema_present():
         "raw_market_data",
         "market_bars",
         "job_runs",
+        "watchlists",
+        "watchlist_items",
         "alembic_version",
     } <= tables
 

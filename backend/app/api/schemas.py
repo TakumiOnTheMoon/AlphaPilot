@@ -1,0 +1,139 @@
+"""Pydantic v2 response schemas for Phase B API."""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+
+from pydantic import BaseModel
+
+
+class SecuritySummary(BaseModel):
+    security_id: int
+    code: str
+    exchange: str
+    name: str
+    security_type: str
+    listing_status: str
+    industry: str | None = None
+    latest_close: float | None = None
+    latest_trade_date: date | None = None
+    change_pct: float | None = None
+    quality_status: str | None = None
+    source: str | None = None
+
+
+class SecurityListResponse(BaseModel):
+    items: list[SecuritySummary]
+    total: int
+    limit: int
+    offset: int
+
+
+class BarPoint(BaseModel):
+    trade_date: date
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float
+    amount: float
+    adjust_type: str
+    business_time: date
+    disclosed_at: datetime | None
+    captured_at: datetime
+    source: str
+    source_version: str | None
+    revision: int
+    quality_status: str
+    is_conflict: bool
+
+
+class SecurityDetail(BaseModel):
+    security_id: int
+    code: str
+    exchange: str
+    name: str
+    security_type: str
+    listing_status: str
+    industry: str | None = None
+    currency: str
+    listing_date: date | None = None
+    source: str | None = None
+    latest: BarPoint | None = None
+    quality_status: str | None = None
+
+
+class BarsResponse(BaseModel):
+    security_id: int
+    adjust_type: str
+    as_of: datetime | None
+    items: list[BarPoint]
+    total: int
+
+
+class WatchlistItemOut(BaseModel):
+    id: int
+    security_id: int
+    code: str
+    exchange: str
+    name: str
+    industry: str | None = None
+    latest_close: float | None = None
+    change_pct: float | None = None
+    quality_status: str | None = None
+    sort_order: int
+    note: str | None = None
+    added_at: datetime
+
+
+class WatchlistOut(BaseModel):
+    id: int
+    name: str
+    is_default: bool
+    items: list[WatchlistItemOut]
+
+
+class WatchlistItemCreate(BaseModel):
+    security_id: int
+    note: str | None = None
+    sort_order: int = 0
+
+
+class MarketOverview(BaseModel):
+    mock_data: bool
+    universe_size: int
+    index_count: int
+    latest_disclosed_at: datetime | None
+    latest_trade_date: date | None
+    quality_alert_count: int
+    conflict_count: int
+    last_job_status: str | None
+    indices: list[SecuritySummary]
+    top_movers: list[SecuritySummary]
+
+
+class JobRunOut(BaseModel):
+    id: int
+    job_name: str
+    status: str
+    attempt: int
+    started_at: datetime | None
+    finished_at: datetime | None
+    rows_processed: int
+    error: str | None = None
+
+
+class ProviderHealthOut(BaseModel):
+    name: str
+    healthy: bool
+    message: str
+    is_mock: bool
+
+
+class DataHealthResponse(BaseModel):
+    mock_data: bool
+    provider: ProviderHealthOut
+    job_runs: list[JobRunOut]
+    quality_alert_count: int
+    conflict_count: int
+    latest_disclosed_at: datetime | None

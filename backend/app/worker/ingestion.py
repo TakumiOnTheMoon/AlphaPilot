@@ -40,6 +40,7 @@ def run_mock_ingestion(idempotency_key: str) -> JobResult:
                         name=inst.name,
                         security_type=inst.security_type,
                         listing_status=inst.listing_status,
+                        industry=inst.industry,
                         listing_date=inst.listing_date,
                         delisting_date=inst.delisting_date,
                         currency=inst.currency,
@@ -47,8 +48,24 @@ def run_mock_ingestion(idempotency_key: str) -> JobResult:
                     )
                     session.add(sec)
                     session.flush()
+                else:
+                    sec.industry = inst.industry
+                # Idempotency: skip bars already present for this natural key.
+                existing_dates = {
+                    row[0]
+                    for row in session.execute(
+                        select(MarketBar.trade_date).where(
+                            MarketBar.security_id == sec.security_id,
+                            MarketBar.adjust_type == "none",
+                            MarketBar.source == (inst.source or provider.name),
+                            MarketBar.revision == 0,
+                        )
+                    ).all()
+                }
                 bars = provider.get_daily_bars(inst.code, inst.exchange)
                 for bar in bars:
+                    if bar.trade_date in existing_dates:
+                        continue
                     # Raw layer (preserve original payload)
                     session.add(
                         RawMarketData(

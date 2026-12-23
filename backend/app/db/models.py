@@ -38,6 +38,7 @@ class SecurityMaster(Base, TimestampMixin):
     name: Mapped[str] = mapped_column(String(128), nullable=False)
     security_type: Mapped[str] = mapped_column(String(16), nullable=False, default="stock")
     listing_status: Mapped[str] = mapped_column(String(16), nullable=False, default="listed")
+    industry: Mapped[str | None] = mapped_column(String(64), nullable=True)
     listing_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     delisting_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     currency: Mapped[str] = mapped_column(String(8), nullable=False, default="CNY")
@@ -155,3 +156,36 @@ class JobRun(Base, TimestampMixin):
     rows_processed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
     __table_args__ = (UniqueConstraint("idempotency_key", name="uq_job_runs_idempotency_key"),)
+
+
+class Watchlist(Base, TimestampMixin):
+    """User watchlist group (Phase B; single-user local mode)."""
+
+    __tablename__ = "watchlists"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+    __table_args__ = (UniqueConstraint("name", name="uq_watchlists_name"),)
+
+
+class WatchlistItem(Base, TimestampMixin):
+    """A security in a watchlist (Phase B)."""
+
+    __tablename__ = "watchlist_items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    watchlist_id: Mapped[int] = mapped_column(ForeignKey("watchlists.id"), nullable=False)
+    security_id: Mapped[int] = mapped_column(
+        ForeignKey("security_master.security_id"), nullable=False
+    )
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    added_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("watchlist_id", "security_id", name="uq_watchlist_items_wl_sec"),
+    )

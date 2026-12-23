@@ -1,5 +1,3 @@
-from datetime import date
-
 import pytest
 
 from app.core.errors import ProviderError, ProviderTimeoutError
@@ -12,14 +10,15 @@ def test_mock_provider_capabilities_and_instruments():
     assert p.capabilities.daily_bars is True
     assert p.capabilities.name == "mock"
     insts = p.list_instruments()
-    assert len(insts) == 2
+    assert len(insts) >= 18  # Phase B: 15 stocks + 3 indices
     assert {i.exchange for i in insts} == {"SH", "SZ"}
 
 
 def test_mock_provider_deterministic_and_contains_anomalies():
     p = MockMarketDataProvider()
-    bars = p.get_daily_bars("600000", "SH", date(2026, 1, 2), date(2026, 1, 6))
-    assert len(bars) > 0
+    # Anomaly samples are on 600519 (ohlc_invalid) and 000001 (zero_volume).
+    bars = p.get_daily_bars("600519", "SH")
+    assert len(bars) >= 120
     flagged = [b for b in bars if b.quality_flags]
     assert flagged, "mock should include deliberate anomaly samples"
 

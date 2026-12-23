@@ -44,6 +44,7 @@ class InstrumentDTO:
     delisting_date: date | None = None
     currency: str = "CNY"
     source: str | None = None
+    industry: str | None = None
 
 
 @dataclass(frozen=True)
