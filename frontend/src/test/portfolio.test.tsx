@@ -1,0 +1,98 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import PortfolioPage from "@/app/portfolio/page";
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status });
+}
+
+const accounts = [{ id: 1, name: "默认账户", currency: "CNY", benchmark_note: null, is_default: true, created_at: "2026-01-01T00:00:00Z" }];
+const securities = [
+  { security_id: 1, code: "600000", exchange: "SH", name: "测试银行(MOCK)", security_type: "stock", listing_status: "listed", industry: "银行", latest_close: 12, latest_trade_date: "2026-06-30", change_pct: 0, quality_status: "ok", source: "mock" },
+];
+const positions = {
+  data_source: "mock",
+  cost_basis_method: "weighted_average",
+  fee_inclusive_cost: true,
+  cost_basis_note: "加权平均成本法",
+  valuation_note: "Mock Data 估值",
+  summary: {
+    total_market_value: 1200,
+    total_cost: 1005,
+    realized_pnl: 20,
+    unrealized_pnl: 195,
+    cash_flow: -1005,
+    dividends: 0,
+    fees: 5,
+    position_count: 1,
+    transaction_count: 1,
+    active_transaction_count: 1,
+  },
+  positions: [
+    {
+      security_id: 1, code: "600000", exchange: "SH", name: "测试银行(MOCK)", industry: "银行",
+      quantity: 100, avg_cost: 10.05, total_cost: 1005, latest_close: 12, latest_trade_date: "2026-06-30",
+      market_value: 1200, unrealized_pnl: 195, unrealized_pnl_pct: 19.4, realized_pnl: 0,
+      cash_flow: -1005, dividends: 0, fees: 5, quality_status: "ok",
+    },
+  ],
+};
+const transactions = {
+  items: [
+    {
+      id: 7, account_id: 1, security_id: 1, tx_type: "BUY", quantity: 100, price: 10, fee: 5,
+      tax: 0, other_fee: 0, business_time: "2026-01-10T09:30:00Z", captured_at: "2026-01-10T09:30:00Z",
+      idempotency_key: "k1", reverses_tx_id: null, note: "建仓", reason: null, is_reversed: false,
+    },
+  ],
+  total: 1, limit: 100, offset: 0,
+};
+
+function stubFetch(reverseSpy: ReturnType<typeof vi.fn>) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes("/api/v1/accounts")) return jsonResponse(accounts);
+      if (url.includes("/api/v1/securities?")) return jsonResponse({ items: securities, total: 1, limit: 200, offset: 0 });
+      if (url.includes("/api/v1/portfolio/positions")) return jsonResponse(positions);
+      if (url.includes("/reverse")) {
+        reverseSpy(url);
+        return jsonResponse({ ...transactions.items[0], id: 8, tx_type: "REVERSAL", reverses_tx_id: 7 }, 201);
+      }
+      if (url.includes("/api/v1/ledger/transactions") && (!init?.method || init.method === "GET")) {
+        return jsonResponse(transactions);
+      }
+      return jsonResponse({});
+    }),
+  );
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe("PortfolioPage", () => {
+  it("renders derived summary, positions, ledger and no delete button", async () => {
+    stubFetch(vi.fn());
+    render(<PortfolioPage />);
+    await waitFor(() => expect(screen.getByTestId("portfolio-summary")).toBeInTheDocument());
+    expect(screen.getAllByText("Mock Data 估值").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("1,200.00").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("测试银行(MOCK)")).toBeInTheDocument();
+    expect(screen.getByTestId("ledger-form")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "删除" })).toBeNull();
+    expect(screen.getByRole("button", { name: "冲正" })).toBeInTheDocument();
+  });
+
+  it("requires confirmation before reversal", async () => {
+    const reverseSpy = vi.fn();
+    stubFetch(reverseSpy);
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(<PortfolioPage />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "冲正" })).toBeInTheDocument());
+    screen.getByRole("button", { name: "冲正" }).click();
+    expect(confirmSpy).toHaveBeenCalled();
+    expect(reverseSpy).not.toHaveBeenCalled();
+  });
+});

@@ -81,3 +81,24 @@ export function qualityStatusMeta(status: string | null | undefined): QualityMet
       return { label: status ?? "未知", className: "bg-slate-200 text-slate-700" };
   }
 }
+
+// ---- Phase C: ledger amounts / PnL formatting ----
+
+export function formatMoney(value: number | null | undefined, withSign = false): string {
+  if (value === null || value === undefined || Number.isNaN(value)) return "--";
+  const sign = value > 0 && withSign ? "+" : value < 0 ? "-" : "";
+  const abs = Math.abs(value).toLocaleString("zh-CN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return `${sign}${abs}`;
+}
+
+export function formatQuantity(value: number | null | undefined): string {
+  if (value === null || value === undefined || Number.isNaN(value)) return "--";
+  return value.toLocaleString("zh-CN", { maximumFractionDigits: 4 });
+}
+
+export function pnlColorClass(value: number | null | undefined): string {
+  return changeColorClass(value);
+}

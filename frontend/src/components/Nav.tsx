@@ -7,6 +7,7 @@ const NAV_ITEMS = [
   { href: "/", label: "市场总览" },
   { href: "/securities", label: "标的搜索" },
   { href: "/watchlist", label: "自选股" },
+  { href: "/portfolio", label: "持仓与账本" },
   { href: "/system", label: "数据健康" },
 ];
 

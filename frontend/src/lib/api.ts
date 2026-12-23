@@ -262,3 +262,156 @@ export function fetchDataHealth(): Promise<DataHealthResponse> {
   return getJson<DataHealthResponse>("/api/v1/data-health");
 }
 
+
+// ---- Phase C: accounts, append-only ledger, derived positions ----
+
+export interface Account {
+  id: number;
+  name: string;
+  currency: string;
+  benchmark_note: string | null;
+  is_default: boolean;
+  created_at: string;
+}
+
+export type TransactionType =
+  | "BUY"
+  | "SELL"
+  | "DIVIDEND"
+  | "SPLIT"
+  | "RIGHTS"
+  | "FEE"
+  | "ADJUSTMENT"
+  | "REVERSAL";
+
+export interface LedgerTransaction {
+  id: number;
+  account_id: number;
+  security_id: number | null;
+  tx_type: TransactionType;
+  quantity: number | null;
+  price: number | null;
+  fee: number;
+  tax: number;
+  other_fee: number;
+  business_time: string;
+  captured_at: string;
+  idempotency_key: string;
+  reverses_tx_id: number | null;
+  note: string | null;
+  reason: string | null;
+  is_reversed: boolean;
+}
+
+export interface TransactionListResponse {
+  items: LedgerTransaction[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface TransactionCreatePayload {
+  account_id: number;
+  security_id?: number | null;
+  tx_type: Exclude<TransactionType, "REVERSAL">;
+  quantity?: number | null;
+  price?: number | null;
+  fee?: number;
+  tax?: number;
+  other_fee?: number;
+  business_time?: string;
+  idempotency_key?: string;
+  note?: string | null;
+  reason?: string | null;
+}
+
+export interface Position {
+  security_id: number;
+  code: string;
+  exchange: string;
+  name: string;
+  industry: string | null;
+  quantity: number;
+  avg_cost: number;
+  total_cost: number;
+  latest_close: number | null;
+  latest_trade_date: string | null;
+  market_value: number | null;
+  unrealized_pnl: number | null;
+  unrealized_pnl_pct: number | null;
+  realized_pnl: number;
+  cash_flow: number;
+  dividends: number;
+  fees: number;
+  quality_status: string | null;
+}
+
+export interface PortfolioSummary {
+  total_market_value: number;
+  total_cost: number;
+  realized_pnl: number;
+  unrealized_pnl: number | null;
+  cash_flow: number;
+  dividends: number;
+  fees: number;
+  position_count: number;
+  transaction_count: number;
+  active_transaction_count: number;
+}
+
+export interface PortfolioPositionsResponse {
+  data_source: string;
+  cost_basis_method: string;
+  fee_inclusive_cost: boolean;
+  cost_basis_note: string;
+  valuation_note: string;
+  summary: PortfolioSummary;
+  positions: Position[];
+}
+
+export function fetchAccounts(): Promise<Account[]> {
+  return getJson<Account[]>("/api/v1/accounts");
+}
+
+export function createAccount(payload: {
+  name: string;
+  currency?: string;
+  benchmark_note?: string | null;
+  is_default?: boolean;
+}): Promise<Account> {
+  return postJson<Account>("/api/v1/accounts", payload);
+}
+
+export function fetchLedgerTransactions(
+  query: {
+    account_id?: number;
+    security_id?: number;
+    tx_type?: TransactionType;
+    limit?: number;
+    offset?: number;
+  } = {},
+): Promise<TransactionListResponse> {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) {
+    if (v !== undefined && v !== null && String(v) !== "") params.set(k, String(v));
+  }
+  const qs = params.toString();
+  return getJson<TransactionListResponse>(`/api/v1/ledger/transactions${qs ? `?${qs}` : ""}`);
+}
+
+export function createLedgerTransaction(payload: TransactionCreatePayload): Promise<LedgerTransaction> {
+  return postJson<LedgerTransaction>("/api/v1/ledger/transactions", payload);
+}
+
+export function reverseLedgerTransaction(txId: number): Promise<LedgerTransaction> {
+  return request<LedgerTransaction>(`/api/v1/ledger/transactions/${txId}/reverse`, {
+    method: "POST",
+  });
+}
+
+export function fetchPortfolioPositions(accountId?: number): Promise<PortfolioPositionsResponse> {
+  const qs = accountId !== undefined ? `?account_id=${accountId}` : "";
+  return getJson<PortfolioPositionsResponse>(`/api/v1/portfolio/positions${qs}`);
+}
+
+

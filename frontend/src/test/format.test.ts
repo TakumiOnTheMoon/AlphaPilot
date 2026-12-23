@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   changeColorClass,
   formatDateTime,
+  formatMoney,
   formatPercent,
   formatPrice,
+  formatQuantity,
+  pnlColorClass,
   formatVolume,
   qualityStatusMeta,
 } from "@/lib/format";
@@ -39,4 +42,23 @@ describe("format helpers", () => {
     expect(qualityStatusMeta("suspicious").label).toBe("可疑");
     expect(qualityStatusMeta(undefined).label).toBe("未知");
   });
+
+
+describe("ledger formatting helpers", () => {
+  it("formats money with sign and thousand separators", () => {
+    expect(formatMoney(1234.5)).toBe("1,234.50");
+    expect(formatMoney(1234.5, true)).toBe("+1,234.50");
+    expect(formatMoney(-1234.5, true)).toBe("-1,234.50");
+    expect(formatMoney(0, true)).toBe("0.00");
+    expect(formatMoney(null)).toBe("--");
+  });
+
+  it("formats quantity and pnl color", () => {
+    expect(formatQuantity(1234.5678)).toBe("1,234.5678");
+    expect(formatQuantity(undefined)).toBe("--");
+    expect(pnlColorClass(10)).toContain("red");
+    expect(pnlColorClass(-10)).toContain("green");
+  });
+});
+
 });
