@@ -75,3 +75,47 @@
 3. 是否授权 Phase C（策略/规则引擎）或后续阶段。
 
 - 新增本报告；更新 `AGENTS.md`、`docs/README.md` 阶段状态。
+
+## 7. CI 验证操作清单（推送后核对）
+
+> 本机已安装 PostgreSQL 16 并实跑全部 PG 集成测试；本节供推送 GitHub 后在 Actions 中逐项核对。
+> CI 配置见 `.github/workflows/ci.yml`（backend job 带 `postgres:16-alpine` service，job 级
+> `DATABASE_URL=postgresql+psycopg://alphapilot:alphapilot@localhost:5432/alphapilot`，
+> 与 `backend/app/core/config.py` 默认值一致）。
+
+### 7.1 推送后核对步骤（GitHub Actions）
+
+1. 进入仓库 **Actions** → 最新 `main` 推送对应的 workflow run，确认 `backend` 与 `frontend` 两个 job 均为绿色。
+2. `backend` job 逐项确认：
+   - `Ruff lint` / `Ruff format check` / `Mypy type check` 通过；
+   - `Alembic migration (PostgreSQL: upgrade -> downgrade -1 -> upgrade)` 依次执行
+     `upgrade head` → `downgrade -1`（`0002_watchlist` 降级）→ `upgrade head`（`0002_watchlist` 再升级），无报错；
+   - `Pytest (unit + PostgreSQL integration; fail if any skipped)` 输出 **`28 passed` 且不包含 `skipped`**
+     （该步骤已内置 skip 门禁：一旦出现 skipped 会自动失败，避免集成测试被静默跳过）。
+3. `frontend` job 逐项确认：`npm ci` → `npm run typecheck`（`tsc --noEmit`）→ `npm run test`（`vitest run`，12 passed）→ `npm run build`（`next build`）。
+
+### 7.2 如何确认 PG 集成测试没有被 skip
+
+- 集成测试位于 `backend/tests/test_pg_integration.py` 与 `backend/tests/test_pg_phase_b.py`，共 **6 个用例**：
+  `test_migrations_schema_present`、`test_ingestion_idempotency`、`test_seed_mock_idempotent`、
+  `test_seed_covers_120_plus_trading_days`、`test_api_endpoints_with_pg`、`test_bars_as_of_point_in_time`。
+- 这两个文件通过 `os.environ.get("DATABASE_URL")` 判断是否为 `postgresql` 并尝试连接；连不上则 `skipif`。
+  CI 已通过 job 级 `env.DATABASE_URL` 与 PostgreSQL service 保证可达，且 pytest 步骤有 skip 门禁。
+- 若 CI 失败并提示 `Tests were skipped`，按顺序排查：① `postgres` service 是否健康；② job 级 `DATABASE_URL` 是否设置且指向该 service；③ `alembic upgrade head` 是否成功；④ 本地可用
+  `pytest --collect-only -q -m integration` 确认 6 个用例被收集。
+
+### 7.3 本地复现 CI 后端流程
+
+```bash
+cd backend
+export DATABASE_URL='postgresql+psycopg://alphapilot:alphapilot@localhost:5432/alphapilot'
+.venv/bin/python -m alembic -c alembic.ini upgrade head
+.venv/bin/python -m alembic -c alembic.ini downgrade -1
+.venv/bin/python -m alembic -c alembic.ini upgrade head
+.venv/bin/ruff check app tests && .venv/bin/ruff format --check app tests && .venv/bin/mypy app
+.venv/bin/pytest -q        # 预期 28 passed，无 skipped（需先确保是空库/已迁移，勿预跑 seed_mock）
+```
+
+> 注意：`test_seed_mock_idempotent` 与 `test_ingestion_idempotency` 假定空库（CI 每次全新 PG）。
+> 在同一本地库重复跑 pytest 前，先 `alembic downgrade base && alembic upgrade head` 重置，或直接复跑上述空库流程。
+
