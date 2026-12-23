@@ -43,10 +43,18 @@ jobs:
         run: ruff format --check app tests
       - name: Mypy type check
         run: mypy app
-      - name: Alembic migration (PostgreSQL)
-        run: alembic -c alembic.ini upgrade head
-      - name: Pytest (unit + PostgreSQL integration)
-        run: pytest -q
+      - name: "Alembic migration (PostgreSQL: upgrade -> downgrade -1 -> upgrade)"
+        run: |
+          alembic -c alembic.ini upgrade head
+          alembic -c alembic.ini downgrade -1
+          alembic -c alembic.ini upgrade head
+      - name: Pytest (unit + PostgreSQL integration; fail if any skipped)
+        run: |
+          pytest -q | tee /tmp/pytest.log
+          if grep -q "skipped" /tmp/pytest.log; then
+            echo "::error::Tests were skipped; PostgreSQL integration tests must run in CI"
+            exit 1
+          fi
 
   frontend:
     runs-on: ubuntu-latest
