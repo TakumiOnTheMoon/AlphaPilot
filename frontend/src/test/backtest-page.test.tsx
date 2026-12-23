@@ -37,8 +37,23 @@ const run = {
   trades: [
     {
       side: "BUY", signal_date: "2026-01-01", fill_date: "2026-01-02", fill_price: 10.05,
-      quantity: 10000, gross: 100500, fee: 30.15, slippage_cost: 50, cash_after: -530.15, realized_pnl: null,
+      quantity: 10000, gross: 100500, fee: 35.15, slippage_cost: 50, cash_after: -535.15, realized_pnl: null,
+      commission: 30.15, stamp_tax: 0, transfer_fee: 5,
     },
+  ],
+  market_rules: { enable_t_plus_one: true, enable_price_limits: true, limit_up_pct: 10, limit_down_pct: 10 },
+  fee_model: { commission_rate: 0.0003, min_commission: 5, stamp_tax_rate: 0.0005, transfer_fee_rate: 0.00001, slippage_bps: 5 },
+  benchmark_security_id: 16,
+  benchmark_metrics: { security_id: 16, total_return_pct: 2.1, excess_return_pct: 2.1 },
+  benchmark_curve: [
+    { date: "2026-01-01", equity: 100000, cash: 0, position: 10000, close: 3100 },
+    { date: "2026-01-02", equity: 102100, cash: 0, position: 10000, close: 3165 },
+  ],
+  split_config: { split_date: "2026-01-02" },
+  in_sample_metrics: { total_return_pct: 1.0, max_drawdown_pct: 0.5, win_rate_pct: 100, trade_count: 1 },
+  oos_metrics: { total_return_pct: 3.2, max_drawdown_pct: 1.0, win_rate_pct: 100, trade_count: 1 },
+  blocked_signals: [
+    { reason: "LIMIT_UP_BLOCKED", side: "BUY", signal_date: "2026-01-01", fill_date: "2026-01-02", detail: "开盘触及涨停" },
   ],
   data_source: "mock",
   notice: "历史模拟，不构成投资建议",
@@ -87,6 +102,12 @@ describe("BacktestPage", () => {
     expect(screen.getAllByText("+4.20%").length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText("-1.50%").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByRole("img", { name: "回测净值曲线" })).toBeInTheDocument();
+    expect(screen.getByText("基准净值")).toBeInTheDocument();
+    expect(screen.getByText("超额收益(相对基准)")).toBeInTheDocument();
+    expect(screen.getByTestId("is-oos-comparison")).toHaveTextContent("样本内 (IS)");
+    expect(screen.getByTestId("is-oos-comparison")).toHaveTextContent("样本外 (OOS)");
+    expect(screen.getByTestId("blocked-signals")).toHaveTextContent("LIMIT_UP_BLOCKED");
+    expect(screen.getByText(/30.15 \/ 0.00 \/ 5.00/)).toBeInTheDocument();
     expect(screen.getByText("BUY")).toBeInTheDocument();
     expect(screen.getAllByText(/历史模拟，不构成投资建议/).length).toBeGreaterThanOrEqual(1);
   });

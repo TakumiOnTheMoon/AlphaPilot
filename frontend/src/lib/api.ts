@@ -631,6 +631,8 @@ export interface BacktestMetrics {
   final_cash: number;
   bar_count: number;
   skipped_quality_bars: number;
+  blocked_count?: number;
+  blocked_by_reason?: Record<string, number>;
   start_date: string | null;
   end_date: string | null;
 }
@@ -646,6 +648,9 @@ export interface SimulatedTrade {
   slippage_cost: number;
   cash_after: number;
   realized_pnl: number | null;
+  commission?: number;
+  stamp_tax?: number;
+  transfer_fee?: number;
 }
 
 export interface EquityPoint {
@@ -674,6 +679,21 @@ export interface BacktestRun {
   data_source: string;
   notice: string;
   captured_at: string;
+  market_rules?: Record<string, unknown>;
+  fee_model?: Record<string, number>;
+  benchmark_security_id?: number | null;
+  benchmark_metrics?: Record<string, number>;
+  benchmark_curve?: EquityPoint[];
+  split_config?: Record<string, unknown>;
+  in_sample_metrics?: Record<string, number>;
+  oos_metrics?: Record<string, number>;
+  blocked_signals?: Array<{
+    reason: string;
+    side: string;
+    signal_date: string;
+    fill_date: string;
+    detail: string;
+  }>;
 }
 
 export interface BacktestRunCreatePayload {
@@ -685,6 +705,11 @@ export interface BacktestRunCreatePayload {
   initial_cash: number;
   fee_rate: number;
   slippage_bps: number;
+  market_rules?: Record<string, unknown>;
+  fee_model?: Record<string, number>;
+  benchmark_security_id?: number;
+  split_date?: string;
+  in_sample_ratio?: number;
 }
 
 export function fetchBacktestStrategies(): Promise<StrategyDefinition[]> {

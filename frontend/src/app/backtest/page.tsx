@@ -186,7 +186,56 @@ export default function BacktestPage() {
               <Field label="滑点(bps)" error={errors.slippage_bps}>
                 <input inputMode="decimal" value={form.slippage_bps} onChange={(e) => setField("slippage_bps", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
               </Field>
+              <Field label="基准指数(可选)">
+                <select
+                  value={form.benchmark_security_id}
+                  onChange={(e) => setField("benchmark_security_id", e.target.value)}
+                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+                >
+                  <option value="">不对比基准</option>
+                  {securities.filter((s) => s.security_type === "index").map((s) => (
+                    <option key={s.security_id} value={s.security_id}>
+                      {s.code} {s.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="样本外切分日期" error={errors.split_date}>
+                <input type="date" value={form.split_date} onChange={(e) => setField("split_date", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+              </Field>
             </div>
+
+            <details className="mt-3 rounded border border-slate-200 p-3 dark:border-slate-700">
+              <summary className="cursor-pointer text-xs font-medium">A 股规则与费用模型（默认主板口径）</summary>
+              <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <label className="flex items-center gap-2 text-xs">
+                  <input type="checkbox" checked={form.enable_t_plus_one} onChange={(e) => setField("enable_t_plus_one", e.target.checked)} />
+                  启用 T+1 卖出限制
+                </label>
+                <label className="flex items-center gap-2 text-xs">
+                  <input type="checkbox" checked={form.enable_price_limits} onChange={(e) => setField("enable_price_limits", e.target.checked)} />
+                  启用涨跌停约束
+                </label>
+                <Field label="涨停阈值(%)" error={errors.limit_up_pct}>
+                  <input inputMode="decimal" value={form.limit_up_pct} disabled={!form.enable_price_limits} onChange={(e) => setField("limit_up_pct", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800" />
+                </Field>
+                <Field label="跌停阈值(%)" error={errors.limit_down_pct}>
+                  <input inputMode="decimal" value={form.limit_down_pct} disabled={!form.enable_price_limits} onChange={(e) => setField("limit_down_pct", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800" />
+                </Field>
+                <Field label="最低佣金(元)" error={errors.min_commission}>
+                  <input inputMode="decimal" value={form.min_commission} onChange={(e) => setField("min_commission", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+                </Field>
+                <Field label="卖出印花税率" error={errors.stamp_tax_rate}>
+                  <input inputMode="decimal" value={form.stamp_tax_rate} onChange={(e) => setField("stamp_tax_rate", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+                </Field>
+                <Field label="双向过户费率" error={errors.transfer_fee_rate}>
+                  <input inputMode="decimal" value={form.transfer_fee_rate} onChange={(e) => setField("transfer_fee_rate", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+                </Field>
+              </div>
+              <p className="mt-2 text-[11px] text-slate-500">
+                佣金=max(成交额×佣金率, 最低佣金)；卖出另计印花税；双向过户费；滑点按 bps 计入成交价。涨跌停/停牌/T+1 违规将记入被拦截信号。
+              </p>
+            </details>
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <button
                 type="submit"
@@ -212,15 +261,59 @@ export default function BacktestPage() {
                 <MetricCard label="最大回撤" value={formatMetricPct(-Math.abs(current.metrics.max_drawdown_pct))} />
                 <MetricCard label="胜率" value={formatMetricPct(current.metrics.win_rate_pct)} />
                 <MetricCard label="交易次数" value={String(current.metrics.trade_count)} />
+                {current.benchmark_metrics && current.benchmark_metrics.excess_return_pct !== undefined && (
+                  <MetricCard label="超额收益(相对基准)" value={formatMetricPct(current.benchmark_metrics.excess_return_pct)} />
+                )}
               </div>
+              {(current.in_sample_metrics && Object.keys(current.in_sample_metrics).length > 0 ||
+                current.oos_metrics && Object.keys(current.oos_metrics).length > 0) && (
+                <div data-testid="is-oos-comparison" className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="rounded border border-slate-200 p-3 text-xs dark:border-slate-700">
+                    <div className="font-semibold">样本内 (IS)</div>
+                    <div className="mt-1">
+                      收益 {formatMetricPct(current.in_sample_metrics?.total_return_pct)} · 回撤{" "}
+                      {formatMetricPct(current.in_sample_metrics?.max_drawdown_pct)} · 胜率{" "}
+                      {formatMetricPct(current.in_sample_metrics?.win_rate_pct)} · 交易{" "}
+                      {current.in_sample_metrics?.trade_count ?? 0}
+                    </div>
+                  </div>
+                  <div className="rounded border border-slate-200 p-3 text-xs dark:border-slate-700">
+                    <div className="font-semibold">样本外 (OOS)</div>
+                    <div className="mt-1">
+                      收益 {formatMetricPct(current.oos_metrics?.total_return_pct)} · 回撤{" "}
+                      {formatMetricPct(current.oos_metrics?.max_drawdown_pct)} · 胜率{" "}
+                      {formatMetricPct(current.oos_metrics?.win_rate_pct)} · 交易{" "}
+                      {current.oos_metrics?.trade_count ?? 0}
+                    </div>
+                  </div>
+                </div>
+              )}
               <p className="mb-2 text-xs text-slate-500">
                 期末资金 {formatMoney(current.metrics.final_cash)} · 有效 bar {current.metrics.bar_count} ·
-                质量跳过 {current.metrics.skipped_quality_bars} · 手续费率 {current.fee_rate} · 滑点 {current.slippage_bps} bps ·
+                质量跳过 {current.metrics.skipped_quality_bars} · 被拦截信号 {current.metrics.blocked_count} ·
+                手续费率 {current.fee_rate} · 滑点 {current.slippage_bps} bps ·
                 {current.notice}
               </p>
               <div className="mb-4 rounded-lg border border-slate-200 p-2 dark:border-slate-700">
-                <EquityCurveChart points={current.equity_curve} />
+                <EquityCurveChart
+                  points={current.equity_curve}
+                  benchmark={current.benchmark_curve}
+                  splitDate={typeof current.split_config?.split_date === "string" ? current.split_config.split_date : undefined}
+                />
               </div>
+
+              {current.blocked_signals && current.blocked_signals.length > 0 && (
+                <div data-testid="blocked-signals" className="mb-4 rounded border border-amber-200 p-3 text-xs dark:border-amber-800">
+                  <div className="font-semibold">被拦截信号 / 原因（{current.blocked_signals.length}）</div>
+                  <ul className="mt-1 list-disc pl-5">
+                    {current.blocked_signals.slice(0, 10).map((b, idx) => (
+                      <li key={`${b.fill_date}-${b.reason}-${idx}`}>
+                        {b.fill_date} {b.side} · {b.reason} · {b.detail}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
               <h3 className="mb-2 text-base font-medium">模拟成交记录</h3>
               {current.trades.length === 0 ? (
@@ -236,6 +329,7 @@ export default function BacktestPage() {
                         <th className="px-3 py-2 text-right">成交价</th>
                         <th className="px-3 py-2 text-right">股数</th>
                         <th className="px-3 py-2 text-right">费用</th>
+                        <th className="px-3 py-2 text-right">费用拆解 (佣金/印花/过户)</th>
                         <th className="px-3 py-2 text-right">滑点</th>
                         <th className="px-3 py-2 text-right">已实现盈亏</th>
                       </tr>
@@ -249,6 +343,9 @@ export default function BacktestPage() {
                           <td className="px-3 py-2 text-right">{formatMoney(t.fill_price)}</td>
                           <td className="px-3 py-2 text-right">{t.quantity}</td>
                           <td className="px-3 py-2 text-right">{formatMoney(t.fee)}</td>
+                          <td className="px-3 py-2 text-right text-xs text-slate-500">
+                            {formatMoney(t.commission)} / {formatMoney(t.stamp_tax)} / {formatMoney(t.transfer_fee)}
+                          </td>
                           <td className="px-3 py-2 text-right">{formatMoney(t.slippage_cost)}</td>
                           <td className="px-3 py-2 text-right">{t.realized_pnl === null ? "--" : formatMoney(t.realized_pnl, true)}</td>
                         </tr>
