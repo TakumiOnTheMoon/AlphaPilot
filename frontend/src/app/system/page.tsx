@@ -58,10 +58,47 @@ export default function SystemHealthPage() {
               {data.provider.is_mock && (
                 <div className="mt-1 text-xs text-amber-600 dark:text-amber-400">Mock Provider</div>
               )}
+              {!data.provider.is_mock && (
+                <div className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+                  {data.active_provider_mode ?? data.provider.name} · 个人研究/非商用
+                </div>
+              )}
             </div>
             <Card label="质量告警条数" value={String(data.quality_alert_count)} />
             <Card label="冲突条数" value={String(data.conflict_count)} />
             <Card label="最新披露时间" value={formatDateTime(data.latest_disclosed_at)} small />
+          </section>
+
+          <section data-testid="provider-capabilities" className="mb-6 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+            <h2 className="mb-2 text-base font-medium">当前数据源能力与风险提示</h2>
+            <p className="text-xs text-slate-500">{data.provider.message}</p>
+            {data.provider.usage_boundary && (
+              <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+                使用边界：{data.provider.usage_boundary}
+              </p>
+            )}
+            <p className="mt-1 text-xs text-slate-500">
+              风险提示：数据源故障或限流时返回结构化错误并降级到 Mock 基线，不覆盖已有记录、不伪造数据；外部站点条款与可用性不受本系统保证。
+            </p>
+            {data.provider.capabilities && (
+              <div className="mt-2 flex flex-wrap gap-1.5 font-mono text-[11px]">
+                {Object.entries(data.provider.capabilities).map(([key, value]) => (
+                  <span
+                    key={key}
+                    className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                  >
+                    {key}={String(value)}
+                  </span>
+                ))}
+              </div>
+            )}
+            {data.provider.diagnostics && (
+              <p className="mt-2 font-mono text-[11px] text-slate-500">
+                diagnostics: calls={String(data.provider.diagnostics.calls ?? 0)} ·
+                failures={String(data.provider.diagnostics.failures ?? 0)} ·
+                last_error={String(data.provider.diagnostics.last_error ?? "none")}
+              </p>
+            )}
           </section>
 
           <h2 className="mb-2 mt-6 text-lg font-medium">MCP 工具白名单（只读）</h2>

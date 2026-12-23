@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { fetchAlertEvents } from "@/lib/api";
+import { fetchAlertEvents, fetchDataHealth } from "@/lib/api";
 
 const NAV_ITEMS = [
   { href: "/", label: "市场总览" },
@@ -17,11 +17,22 @@ const NAV_ITEMS = [
 export function Nav() {
   const pathname = usePathname();
   const [unread, setUnread] = useState(0);
+  const [providerLabel, setProviderLabel] = useState("Mock Data");
   useEffect(() => {
     let active = true;
     fetchAlertEvents({ is_read: false, limit: 1 })
       .then((res) => {
         if (active) setUnread(res.total);
+      })
+      .catch(() => undefined);
+    fetchDataHealth()
+      .then((health) => {
+        if (!active) return;
+        setProviderLabel(
+          health.provider.is_mock
+            ? "Mock Data"
+            : `${health.provider.name} (Personal Research)`,
+        );
       })
       .catch(() => undefined);
     return () => {
@@ -62,8 +73,11 @@ export function Nav() {
             );
           })}
         </nav>
-        <span className="ml-auto rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-200">
-          Mock Data
+        <span
+          data-testid="provider-badge"
+          className="ml-auto rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-200"
+        >
+          {providerLabel}
         </span>
       </div>
     </header>

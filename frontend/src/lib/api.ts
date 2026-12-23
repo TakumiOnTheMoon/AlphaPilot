@@ -129,10 +129,14 @@ export interface ProviderHealthOut {
   healthy: boolean;
   message: string;
   is_mock: boolean;
+  usage_boundary?: string | null;
+  capabilities?: Record<string, unknown>;
+  diagnostics?: Record<string, unknown>;
 }
 
 export interface DataHealthResponse {
   mock_data: boolean;
+  active_provider_mode?: string;
   provider: ProviderHealthOut;
   job_runs: JobRunOut[];
   quality_alert_count: number;
