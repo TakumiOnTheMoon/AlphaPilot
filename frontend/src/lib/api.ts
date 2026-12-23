@@ -610,3 +610,99 @@ export function markAlertEventRead(eventId: number): Promise<AlertEvent> {
   return request<AlertEvent>(`/api/v1/alerts/events/${eventId}/read`, { method: "POST" });
 }
 
+
+
+// ---- Phase G: deterministic strategy backtest ----
+
+export type BacktestStrategy = "MA_CROSS" | "MOMENTUM";
+
+export interface StrategyDefinition {
+  name: BacktestStrategy;
+  description: string;
+  parameters: Record<string, { type: string; minimum: number; maximum: number; default: number }>;
+}
+
+export interface BacktestMetrics {
+  total_return_pct: number;
+  annualized_return_pct: number;
+  max_drawdown_pct: number;
+  trade_count: number;
+  win_rate_pct: number;
+  final_cash: number;
+  bar_count: number;
+  skipped_quality_bars: number;
+  start_date: string | null;
+  end_date: string | null;
+}
+
+export interface SimulatedTrade {
+  side: "BUY" | "SELL";
+  signal_date: string;
+  fill_date: string;
+  fill_price: number;
+  quantity: number;
+  gross: number;
+  fee: number;
+  slippage_cost: number;
+  cash_after: number;
+  realized_pnl: number | null;
+}
+
+export interface EquityPoint {
+  date: string;
+  equity: number;
+  cash: number;
+  position: number;
+  close: number;
+}
+
+export interface BacktestRun {
+  id: number;
+  strategy_name: BacktestStrategy;
+  params: Record<string, number>;
+  security_id: number;
+  code: string;
+  name: string;
+  start_date: string;
+  end_date: string;
+  initial_cash: number;
+  fee_rate: number;
+  slippage_bps: number;
+  metrics: BacktestMetrics;
+  equity_curve: EquityPoint[];
+  trades: SimulatedTrade[];
+  data_source: string;
+  notice: string;
+  captured_at: string;
+}
+
+export interface BacktestRunCreatePayload {
+  security_id: number;
+  strategy: BacktestStrategy;
+  params: Record<string, number>;
+  start_date?: string;
+  end_date?: string;
+  initial_cash: number;
+  fee_rate: number;
+  slippage_bps: number;
+}
+
+export function fetchBacktestStrategies(): Promise<StrategyDefinition[]> {
+  return getJson<StrategyDefinition[]>("/api/v1/backtest/strategies");
+}
+
+export function createBacktestRun(payload: BacktestRunCreatePayload): Promise<BacktestRun> {
+  return postJson<BacktestRun>("/api/v1/backtest/runs", payload);
+}
+
+export function fetchBacktestRuns(
+  query: { security_id?: number; strategy_name?: BacktestStrategy; limit?: number } = {},
+): Promise<BacktestRun[]> {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) {
+    if (v !== undefined && v !== null && String(v) !== "") params.set(k, String(v));
+  }
+  const qs = params.toString();
+  return getJson<BacktestRun[]>(`/api/v1/backtest/runs${qs ? `?${qs}` : ""}`);
+}
+

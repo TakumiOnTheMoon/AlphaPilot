@@ -1,0 +1,340 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { EquityCurveChart } from "@/components/EquityCurveChart";
+import { EmptyState, ErrorState, LoadingState } from "@/components/StateViews";
+import {
+  ApiError,
+  createBacktestRun,
+  fetchBacktestRuns,
+  fetchBacktestStrategies,
+  fetchDataHealth,
+  fetchSecurities,
+  type BacktestRun,
+  type BacktestStrategy,
+  type SecuritySummary,
+  type StrategyDefinition,
+} from "@/lib/api";
+import { formatDateTime, formatMoney } from "@/lib/format";
+import {
+  buildBacktestPayload,
+  formatMetricPct,
+  initialBacktestForm,
+  validateBacktestForm,
+  type BacktestFormErrors,
+  type BacktestFormValues,
+} from "@/lib/backtest-form";
+
+type LoadState = "loading" | "ok" | "error";
+
+function errText(err: unknown): string {
+  return err instanceof ApiError ? `${err.code}: ${err.message}` : "unknown error";
+}
+
+export default function BacktestPage() {
+  const [state, setState] = useState<LoadState>("loading");
+  const [error, setError] = useState<string | null>(null);
+  const [strategies, setStrategies] = useState<StrategyDefinition[]>([]);
+  const [securities, setSecurities] = useState<SecuritySummary[]>([]);
+  const [runs, setRuns] = useState<BacktestRun[]>([]);
+  const [current, setCurrent] = useState<BacktestRun | null>(null);
+  const [mode, setMode] = useState("mock");
+  const [form, setForm] = useState<BacktestFormValues>(() => initialBacktestForm());
+  const [errors, setErrors] = useState<BacktestFormErrors>({});
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setState("loading");
+    setError(null);
+    try {
+      const [strats, secs, history, health] = await Promise.all([
+        fetchBacktestStrategies(),
+        fetchSecurities({ limit: 200 }),
+        fetchBacktestRuns({ limit: 20 }),
+        fetchDataHealth().catch(() => null),
+      ]);
+      setStrategies(strats);
+      setSecurities(secs.items);
+      setRuns(history);
+      setMode(health?.active_provider_mode ?? "mock");
+      setForm((prev) => ({ ...prev, security_id: prev.security_id || (secs.items[0] ? String(secs.items[0].security_id) : "") }));
+      setState("ok");
+    } catch (err) {
+      setError(errText(err));
+      setState("error");
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  function setField<K extends keyof BacktestFormValues>(key: K, value: BacktestFormValues[K]) {
+    setForm((prev) => ({ ...prev, [key]: value }));
+    setErrors((prev) => ({ ...prev, [key]: undefined }));
+  }
+
+  async function onSubmit() {
+    const validation = validateBacktestForm(form);
+    if (Object.keys(validation).length > 0) {
+      setErrors(validation);
+      setNotice(null);
+      return;
+    }
+    setBusy(true);
+    setErrors({});
+    setNotice(null);
+    try {
+      const created = await createBacktestRun(buildBacktestPayload(form));
+      setCurrent(created);
+      await load();
+      setNotice("回测完成（历史模拟，不构成投资建议）。");
+    } catch (err) {
+      setNotice(errText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+
+  return (
+    <main className="mx-auto max-w-6xl p-4 sm:p-6">
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <h1 className="text-xl font-semibold">策略回测</h1>
+        <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-200">
+          Simulation / {mode === "mock" ? "Mock Data" : mode}
+        </span>
+      </div>
+      <p className="mb-4 text-xs text-slate-500">
+        T 日收盘产生信号、T+1 日开盘价成交，计入手续费与滑点；按 disclosed_at 防未来函数，跳过质量异常 bar。仅历史模拟，不构成投资建议，不写真实账本、不接入券商交易。
+      </p>
+
+      {state === "loading" && <LoadingState />}
+      {state === "error" && <ErrorState message={error ?? "unknown"} onRetry={() => void load()} />}
+
+      {state === "ok" && (
+        <>
+          <form
+            data-testid="backtest-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void onSubmit();
+            }}
+            className="mb-6 rounded-lg border border-slate-200 p-4 dark:border-slate-700"
+          >
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+              <Field label="标的" error={errors.security_id}>
+                <select
+                  value={form.security_id}
+                  onChange={(e) => setField("security_id", e.target.value)}
+                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+                >
+                  <option value="">选择标的…</option>
+                  {securities.map((s) => (
+                    <option key={s.security_id} value={s.security_id}>
+                      {s.code} {s.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="内置策略">
+                <select
+                  value={form.strategy}
+                  onChange={(e) => setField("strategy", e.target.value as BacktestStrategy)}
+                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+                >
+                  {strategies.map((s) => (
+                    <option key={s.name} value={s.name}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              {form.strategy === "MA_CROSS" ? (
+                <>
+                  <Field label="快线窗口" error={errors.fast_window}>
+                    <input inputMode="numeric" value={form.fast_window} onChange={(e) => setField("fast_window", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+                  </Field>
+                  <Field label="慢线窗口" error={errors.slow_window}>
+                    <input inputMode="numeric" value={form.slow_window} onChange={(e) => setField("slow_window", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+                  </Field>
+                </>
+              ) : (
+                <>
+                  <Field label="回看窗口(日)" error={errors.lookback_window}>
+                    <input inputMode="numeric" value={form.lookback_window} onChange={(e) => setField("lookback_window", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+                  </Field>
+                  <Field label="动量阈值(%)" error={errors.threshold_pct}>
+                    <input inputMode="decimal" value={form.threshold_pct} onChange={(e) => setField("threshold_pct", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+                  </Field>
+                </>
+              )}
+              <Field label="开始日期">
+                <input type="date" value={form.start_date} onChange={(e) => setField("start_date", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+              </Field>
+              <Field label="结束日期" error={errors.end_date}>
+                <input type="date" value={form.end_date} onChange={(e) => setField("end_date", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+              </Field>
+              <Field label="初始资金" error={errors.initial_cash}>
+                <input inputMode="decimal" value={form.initial_cash} onChange={(e) => setField("initial_cash", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+              </Field>
+              <Field label="手续费率" error={errors.fee_rate}>
+                <input inputMode="decimal" value={form.fee_rate} onChange={(e) => setField("fee_rate", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+              </Field>
+              <Field label="滑点(bps)" error={errors.slippage_bps}>
+                <input inputMode="decimal" value={form.slippage_bps} onChange={(e) => setField("slippage_bps", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+              </Field>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                disabled={busy}
+                className="rounded bg-slate-900 px-4 py-1.5 text-sm text-white disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900"
+              >
+                {busy ? "运行中…" : "执行回测"}
+              </button>
+              {notice && <span data-testid="backtest-notice" className="text-xs text-amber-600 dark:text-amber-400">{notice}</span>}
+            </div>
+          </form>
+
+
+
+          {current ? (
+            <section data-testid="backtest-result" className="mb-6">
+              <h2 className="mb-2 text-lg font-medium">
+                回测结果 #{current.id} · {current.strategy_name} · {current.code} {current.name}
+              </h2>
+              <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
+                <MetricCard label="总收益率" value={formatMetricPct(current.metrics.total_return_pct)} />
+                <MetricCard label="年化收益率" value={formatMetricPct(current.metrics.annualized_return_pct)} />
+                <MetricCard label="最大回撤" value={formatMetricPct(-Math.abs(current.metrics.max_drawdown_pct))} />
+                <MetricCard label="胜率" value={formatMetricPct(current.metrics.win_rate_pct)} />
+                <MetricCard label="交易次数" value={String(current.metrics.trade_count)} />
+              </div>
+              <p className="mb-2 text-xs text-slate-500">
+                期末资金 {formatMoney(current.metrics.final_cash)} · 有效 bar {current.metrics.bar_count} ·
+                质量跳过 {current.metrics.skipped_quality_bars} · 手续费率 {current.fee_rate} · 滑点 {current.slippage_bps} bps ·
+                {current.notice}
+              </p>
+              <div className="mb-4 rounded-lg border border-slate-200 p-2 dark:border-slate-700">
+                <EquityCurveChart points={current.equity_curve} />
+              </div>
+
+              <h3 className="mb-2 text-base font-medium">模拟成交记录</h3>
+              {current.trades.length === 0 ? (
+                <EmptyState message="本次回测无模拟成交" />
+              ) : (
+                <div className="mb-6 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+                  <table className="w-full text-sm tabular-nums">
+                    <thead className="bg-slate-50 text-left text-slate-500 dark:bg-slate-800">
+                      <tr>
+                        <th className="px-3 py-2">方向</th>
+                        <th className="px-3 py-2">信号日</th>
+                        <th className="px-3 py-2">成交日</th>
+                        <th className="px-3 py-2 text-right">成交价</th>
+                        <th className="px-3 py-2 text-right">股数</th>
+                        <th className="px-3 py-2 text-right">费用</th>
+                        <th className="px-3 py-2 text-right">滑点</th>
+                        <th className="px-3 py-2 text-right">已实现盈亏</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {current.trades.map((t, idx) => (
+                        <tr key={`${t.fill_date}-${idx}`} className="border-t border-slate-100 dark:border-slate-800">
+                          <td className="px-3 py-2">{t.side}</td>
+                          <td className="px-3 py-2">{t.signal_date}</td>
+                          <td className="px-3 py-2">{t.fill_date}</td>
+                          <td className="px-3 py-2 text-right">{formatMoney(t.fill_price)}</td>
+                          <td className="px-3 py-2 text-right">{t.quantity}</td>
+                          <td className="px-3 py-2 text-right">{formatMoney(t.fee)}</td>
+                          <td className="px-3 py-2 text-right">{formatMoney(t.slippage_cost)}</td>
+                          <td className="px-3 py-2 text-right">{t.realized_pnl === null ? "--" : formatMoney(t.realized_pnl, true)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          ) : (
+            <EmptyState message="尚未执行回测" hint="填写参数并点击「执行回测」生成历史模拟结果。" />
+          )}
+
+
+
+          <h2 className="mb-2 text-lg font-medium">历史回测记录</h2>
+          {runs.length === 0 ? (
+            <EmptyState message="暂无历史回测记录" />
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+              <table className="w-full text-sm tabular-nums">
+                <thead className="bg-slate-50 text-left text-slate-500 dark:bg-slate-800">
+                  <tr>
+                    <th className="px-3 py-2">ID</th>
+                    <th className="px-3 py-2">策略</th>
+                    <th className="px-3 py-2">标的</th>
+                    <th className="px-3 py-2 text-right">总收益</th>
+                    <th className="px-3 py-2 text-right">最大回撤</th>
+                    <th className="px-3 py-2 text-right">交易次数</th>
+                    <th className="px-3 py-2">数据源</th>
+                    <th className="px-3 py-2">创建时间</th>
+                    <th className="px-3 py-2">查看</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {runs.map((r) => (
+                    <tr key={r.id} className="border-t border-slate-100 dark:border-slate-800">
+                      <td className="px-3 py-2">#{r.id}</td>
+                      <td className="px-3 py-2">{r.strategy_name}</td>
+                      <td className="px-3 py-2">
+                        <Link href={`/securities/${r.security_id}`} className="hover:underline">
+                          {r.code} {r.name}
+                        </Link>
+                      </td>
+                      <td className="px-3 py-2 text-right">{formatMetricPct(r.metrics.total_return_pct)}</td>
+                      <td className="px-3 py-2 text-right">{formatMetricPct(-Math.abs(r.metrics.max_drawdown_pct))}</td>
+                      <td className="px-3 py-2 text-right">{r.metrics.trade_count}</td>
+                      <td className="px-3 py-2">{r.data_source}</td>
+                      <td className="px-3 py-2">{formatDateTime(r.captured_at)}</td>
+                      <td className="px-3 py-2">
+                        <button
+                          type="button"
+                          onClick={() => setCurrent(r)}
+                          className="rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-slate-600 dark:hover:bg-slate-800"
+                        >
+                          加载
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </main>
+  );
+}
+
+function Field({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) {
+  return (
+    <label className="block text-xs text-slate-600 dark:text-slate-300">
+      <span className="mb-1 block">{label}</span>
+      {children}
+      {error && <span className="mt-1 block text-red-600 dark:text-red-400">{error}</span>}
+    </label>
+  );
+}
+
+function MetricCard({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+      <div className="text-xs text-slate-500">{label}</div>
+      <div className="mt-1 font-semibold tabular-nums">{value}</div>
+    </div>
+  );
+}
+
