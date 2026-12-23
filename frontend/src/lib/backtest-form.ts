@@ -1,5 +1,9 @@
-// Pure form validation & metric formatting for Phase G/H backtest workbench.
-import type { BacktestRunCreatePayload, BacktestStrategy } from "@/lib/api";
+// Pure form validation & metric formatting for Phase G/H/J backtest workbench.
+import type {
+  BacktestRunCreatePayload,
+  BacktestStrategy,
+  GridSearchPayload,
+} from "@/lib/api";
 
 export interface BacktestFormValues {
   security_id: string;
@@ -16,6 +20,7 @@ export interface BacktestFormValues {
   // Phase H
   enable_t_plus_one: boolean;
   enable_price_limits: boolean;
+  auto_board_limits: boolean;
   limit_up_pct: string;
   limit_down_pct: string;
   min_commission: string;
@@ -42,6 +47,7 @@ export function initialBacktestForm(securityId = ""): BacktestFormValues {
     slippage_bps: "5",
     enable_t_plus_one: true,
     enable_price_limits: true,
+    auto_board_limits: true,
     limit_up_pct: "10",
     limit_down_pct: "10",
     min_commission: "5",
@@ -89,7 +95,7 @@ export function validateBacktestForm(values: BacktestFormValues): BacktestFormEr
   if (!Number.isFinite(fee) || fee < 0 || fee > 0.05) errors.fee_rate = "手续费率需在 0–5% 之间";
   const slip = num(values.slippage_bps);
   if (!Number.isFinite(slip) || slip < 0 || slip > 500) errors.slippage_bps = "滑点需在 0–500 bps 之间";
-  if (values.enable_price_limits) {
+  if (values.enable_price_limits && !values.auto_board_limits) {
     for (const [key, label] of [["limit_up_pct", "涨停阈值"], ["limit_down_pct", "跌停阈值"]] as const) {
       const v = num(values[key]);
       if (!Number.isFinite(v) || v <= 0 || v > 100) errors[key] = `${label}需在 (0, 100] 之间`;
@@ -108,6 +114,16 @@ export function validateBacktestForm(values: BacktestFormValues): BacktestFormEr
 }
 
 export function buildBacktestPayload(values: BacktestFormValues): BacktestRunCreatePayload {
+  const marketRules: Record<string, unknown> = {
+    enable_t_plus_one: values.enable_t_plus_one,
+    enable_price_limits: values.enable_price_limits,
+  };
+  // When auto board detection is on, omit thresholds so the backend infers them
+  // from the security code (MAIN 10% / STAR+CHINEXT 20% / BSE 30%).
+  if (!values.auto_board_limits) {
+    marketRules.limit_up_pct = num(values.limit_up_pct);
+    marketRules.limit_down_pct = num(values.limit_down_pct);
+  }
   return {
     security_id: Number(values.security_id),
     strategy: values.strategy,
@@ -120,12 +136,7 @@ export function buildBacktestPayload(values: BacktestFormValues): BacktestRunCre
     initial_cash: num(values.initial_cash),
     fee_rate: num(values.fee_rate),
     slippage_bps: num(values.slippage_bps),
-    market_rules: {
-      enable_t_plus_one: values.enable_t_plus_one,
-      enable_price_limits: values.enable_price_limits,
-      limit_up_pct: num(values.limit_up_pct),
-      limit_down_pct: num(values.limit_down_pct),
-    },
+    market_rules: marketRules,
     fee_model: {
       commission_rate: num(values.fee_rate),
       min_commission: num(values.min_commission),
@@ -142,3 +153,106 @@ export function formatMetricPct(value: number | null | undefined): string {
   if (value === null || value === undefined || Number.isNaN(value)) return "--";
   return `${value > 0 ? "+" : ""}${value.toFixed(2)}%`;
 }
+
+
+// ---- Phase J: deterministic parameter grid (IS-ranked, anti-overfitting) ----
+
+export const MAX_GRID_COMBINATIONS = 25;
+
+export interface BacktestGridFormValues {
+  fast_windows: string;
+  slow_windows: string;
+  lookback_windows: string;
+  threshold_pcts: string;
+}
+
+export type BacktestGridErrors = Partial<
+  Record<keyof BacktestGridFormValues | "split_date", string>
+>;
+
+export function initialBacktestGridForm(): BacktestGridFormValues {
+  return {
+    fast_windows: "3,5,10",
+    slow_windows: "15,20,30",
+    lookback_windows: "5,10,20",
+    threshold_pcts: "1,2,5",
+  };
+}
+
+export function parseNumberList(raw: string): number[] {
+  return raw
+    .split(/[,，\s]+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0)
+    .map((s) => Number(s));
+}
+
+function checkNumberList(
+  raw: string,
+  label: string,
+  min: number,
+  max: number,
+  integer: boolean,
+): string | null {
+  const values = parseNumberList(raw);
+  if (values.length === 0) return `${label}列表不能为空（逗号分隔）`;
+  if (values.length > MAX_GRID_COMBINATIONS) return `${label}取值过多（上限 ${MAX_GRID_COMBINATIONS}）`;
+  for (const v of values) {
+    if (!Number.isFinite(v) || v < min || v > max || (integer && !Number.isInteger(v))) {
+      return `${label}需为 ${min}–${max} 之间的${integer ? "整数" : "数字"}`;
+    }
+  }
+  return null;
+}
+
+export function validateBacktestGridForm(
+  grid: BacktestGridFormValues,
+  strategy: BacktestStrategy,
+  splitDate: string,
+): BacktestGridErrors {
+  const errors: BacktestGridErrors = {};
+  if (!splitDate.trim()) errors.split_date = "网格扫描必须填写样本外切分日期";
+  if (strategy === "MA_CROSS") {
+    const fastErr = checkNumberList(grid.fast_windows, "快线窗口", 2, 60, true);
+    const slowErr = checkNumberList(grid.slow_windows, "慢线窗口", 3, 200, true);
+    if (fastErr) errors.fast_windows = fastErr;
+    if (slowErr) errors.slow_windows = slowErr;
+    if (!fastErr && !slowErr) {
+      const total = parseNumberList(grid.fast_windows).length * parseNumberList(grid.slow_windows).length;
+      if (total > MAX_GRID_COMBINATIONS) {
+        errors.slow_windows = `参数组合 ${total} 超过上限 ${MAX_GRID_COMBINATIONS}，请缩小候选网格`;
+      }
+    }
+  } else {
+    const lbErr = checkNumberList(grid.lookback_windows, "回看窗口", 2, 120, true);
+    const thErr = checkNumberList(grid.threshold_pcts, "动量阈值", 0.1, 100, false);
+    if (lbErr) errors.lookback_windows = lbErr;
+    if (thErr) errors.threshold_pcts = thErr;
+    if (!lbErr && !thErr) {
+      const total = parseNumberList(grid.lookback_windows).length * parseNumberList(grid.threshold_pcts).length;
+      if (total > MAX_GRID_COMBINATIONS) {
+        errors.threshold_pcts = `参数组合 ${total} 超过上限 ${MAX_GRID_COMBINATIONS}，请缩小候选网格`;
+      }
+    }
+  }
+  return errors;
+}
+
+export function buildGridSearchPayload(
+  grid: BacktestGridFormValues,
+  form: BacktestFormValues,
+): GridSearchPayload {
+  const base = buildBacktestPayload(form);
+  const param_grid: Record<string, number[]> =
+    form.strategy === "MA_CROSS"
+      ? {
+          fast_window: parseNumberList(grid.fast_windows),
+          slow_window: parseNumberList(grid.slow_windows),
+        }
+      : {
+          lookback_window: parseNumberList(grid.lookback_windows),
+          threshold_pct: parseNumberList(grid.threshold_pcts),
+        };
+  return { ...base, param_grid };
+}
+

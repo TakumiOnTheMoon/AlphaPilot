@@ -71,6 +71,37 @@ function stubFetch() {
           { name: "MOMENTUM", description: "动量", parameters: { lookback_window: { type: "integer", minimum: 2, maximum: 120, default: 10 }, threshold_pct: { type: "number", minimum: 0.1, maximum: 100, default: 2 } } },
         ]);
       }
+      if (url.includes("/api/v1/backtest/grid-search")) {
+        return jsonResponse({
+          strategy: "MA_CROSS",
+          total_combinations: 4,
+          evaluated: 3,
+          skipped_invalid: 1,
+          max_combinations: 25,
+          sort_by: "in_sample_total_return_pct",
+          split_config: { split_date: "2026-03-01" },
+          market_rules: { board_type: "MAIN", limit_up_pct: 10, limit_down_pct: 10 },
+          fee_model: {},
+          rows: [
+            {
+              rank: 1,
+              params: { fast_window: 3, slow_window: 20 },
+              in_sample_metrics: { total_return_pct: 12.5, max_drawdown_pct: 2.0 },
+              oos_metrics: { total_return_pct: 6.25, max_drawdown_pct: 3.0 },
+              oos_degradation: 6.25,
+            },
+            {
+              rank: 2,
+              params: { fast_window: 5, slow_window: 20 },
+              in_sample_metrics: { total_return_pct: 4.2, max_drawdown_pct: 1.0 },
+              oos_metrics: { total_return_pct: 10.0, max_drawdown_pct: 1.5 },
+              oos_degradation: -5.8,
+            },
+          ],
+          notice: "历史模拟，不构成投资建议",
+          persisted_run_ids: [],
+        });
+      }
       if (url.includes("/api/v1/backtest/runs") && init?.method === "POST") return createSpy();
       if (url.includes("/api/v1/backtest/runs")) return jsonResponse([run]);
       if (url.includes("/api/v1/securities")) {
@@ -110,5 +141,33 @@ describe("BacktestPage", () => {
     expect(screen.getByText(/30.15 \/ 0.00 \/ 5.00/)).toBeInTheDocument();
     expect(screen.getByText("BUY")).toBeInTheDocument();
     expect(screen.getAllByText(/历史模拟，不构成投资建议/).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("runs parameter grid search, renders IS/OOS comparison and backfills params", async () => {
+    stubFetch();
+    render(<BacktestPage />);
+    await waitFor(() => expect(screen.getByTestId("backtest-grid")).toBeInTheDocument());
+
+    // Grid requires the shared split date.
+    fireEvent.click(screen.getByRole("button", { name: "运行网格扫描" }));
+    await waitFor(() =>
+      expect(screen.getByText("网格扫描必须填写样本外切分日期")).toBeInTheDocument(),
+    );
+
+    fireEvent.change(screen.getByLabelText("网格样本外切分日期"), {
+      target: { value: "2026-03-01" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "运行网格扫描" }));
+    await waitFor(() => expect(screen.getByTestId("grid-result")).toBeInTheDocument());
+    expect(screen.getByTestId("grid-notice")).toHaveTextContent("按 in_sample_total_return_pct 排序");
+    expect(screen.getByText("fast_window=3, slow_window=20")).toBeInTheDocument();
+    expect(screen.getByText("+12.50%")).toBeInTheDocument();
+    expect(screen.getByText("-5.80%")).toBeInTheDocument(); // oos_degradation of rank 2
+
+    // Backfill the rank-1 parameters into the main backtest form.
+    fireEvent.click(screen.getAllByRole("button", { name: "回填参数" })[0]);
+    expect(screen.getByLabelText("快线窗口")).toHaveValue("3");
+    expect(screen.getByLabelText("慢线窗口")).toHaveValue("20");
+    expect(screen.getByTestId("backtest-notice")).toHaveTextContent("回填");
   });
 });

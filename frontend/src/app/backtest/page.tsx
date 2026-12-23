@@ -11,19 +11,26 @@ import {
   fetchBacktestStrategies,
   fetchDataHealth,
   fetchSecurities,
+  runBacktestGridSearch,
   type BacktestRun,
   type BacktestStrategy,
+  type GridSearchResponse,
   type SecuritySummary,
   type StrategyDefinition,
 } from "@/lib/api";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import {
   buildBacktestPayload,
+  buildGridSearchPayload,
   formatMetricPct,
   initialBacktestForm,
+  initialBacktestGridForm,
   validateBacktestForm,
+  validateBacktestGridForm,
   type BacktestFormErrors,
   type BacktestFormValues,
+  type BacktestGridErrors,
+  type BacktestGridFormValues,
 } from "@/lib/backtest-form";
 
 type LoadState = "loading" | "ok" | "error";
@@ -44,6 +51,11 @@ export default function BacktestPage() {
   const [errors, setErrors] = useState<BacktestFormErrors>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [gridForm, setGridForm] = useState<BacktestGridFormValues>(() => initialBacktestGridForm());
+  const [gridErrors, setGridErrors] = useState<BacktestGridErrors>({});
+  const [gridResult, setGridResult] = useState<GridSearchResponse | null>(null);
+  const [gridBusy, setGridBusy] = useState(false);
+  const [gridNotice, setGridNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setState("loading");
@@ -98,6 +110,53 @@ export default function BacktestPage() {
     }
   }
 
+
+  async function onRunGrid() {
+    const validation = validateBacktestGridForm(gridForm, form.strategy, form.split_date);
+    if (Object.keys(validation).length > 0) {
+      setGridErrors(validation);
+      setGridNotice(null);
+      return;
+    }
+    setGridBusy(true);
+    setGridErrors({});
+    setGridNotice(null);
+    try {
+      const res = await runBacktestGridSearch(buildGridSearchPayload(gridForm, form));
+      setGridResult(res);
+      setGridNotice(
+        `共评估 ${res.evaluated} 组（总 ${res.total_combinations}，非法过滤 ${res.skipped_invalid}）；` +
+          `按 ${res.sort_by} 排序（严禁按 OOS 选参）。`,
+      );
+    } catch (err) {
+      setGridNotice(errText(err));
+    } finally {
+      setGridBusy(false);
+    }
+  }
+
+  function setGridField<K extends keyof BacktestGridFormValues>(
+    key: K,
+    value: BacktestGridFormValues[K],
+  ) {
+    setGridForm((prev) => ({ ...prev, [key]: value }));
+    setGridErrors((prev) => ({ ...prev, [key]: undefined }));
+  }
+
+  function onBackfill(row: GridSearchResponse["rows"][number]) {
+    setForm((prev) => {
+      const next = { ...prev };
+      if (prev.strategy === "MA_CROSS") {
+        next.fast_window = String(row.params.fast_window ?? prev.fast_window);
+        next.slow_window = String(row.params.slow_window ?? prev.slow_window);
+      } else {
+        next.lookback_window = String(row.params.lookback_window ?? prev.lookback_window);
+        next.threshold_pct = String(row.params.threshold_pct ?? prev.threshold_pct);
+      }
+      return next;
+    });
+    setNotice(`已将参数 ${JSON.stringify(row.params)} 回填到主表单，点击「执行回测」生成完整报告。`);
+  }
 
   return (
     <main className="mx-auto max-w-6xl p-4 sm:p-6">
@@ -216,11 +275,15 @@ export default function BacktestPage() {
                   <input type="checkbox" checked={form.enable_price_limits} onChange={(e) => setField("enable_price_limits", e.target.checked)} />
                   启用涨跌停约束
                 </label>
+                <label className="flex items-center gap-2 text-xs">
+                  <input type="checkbox" checked={form.auto_board_limits} onChange={(e) => setField("auto_board_limits", e.target.checked)} />
+                  自动识别板块涨跌停（主板10%/科创创业20%/北交所30%）
+                </label>
                 <Field label="涨停阈值(%)" error={errors.limit_up_pct}>
-                  <input inputMode="decimal" value={form.limit_up_pct} disabled={!form.enable_price_limits} onChange={(e) => setField("limit_up_pct", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800" />
+                  <input inputMode="decimal" value={form.limit_up_pct} disabled={!form.enable_price_limits || form.auto_board_limits} onChange={(e) => setField("limit_up_pct", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800" />
                 </Field>
                 <Field label="跌停阈值(%)" error={errors.limit_down_pct}>
-                  <input inputMode="decimal" value={form.limit_down_pct} disabled={!form.enable_price_limits} onChange={(e) => setField("limit_down_pct", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800" />
+                  <input inputMode="decimal" value={form.limit_down_pct} disabled={!form.enable_price_limits || form.auto_board_limits} onChange={(e) => setField("limit_down_pct", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800" />
                 </Field>
                 <Field label="最低佣金(元)" error={errors.min_commission}>
                   <input inputMode="decimal" value={form.min_commission} onChange={(e) => setField("min_commission", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
@@ -359,7 +422,92 @@ export default function BacktestPage() {
             <EmptyState message="尚未执行回测" hint="填写参数并点击「执行回测」生成历史模拟结果。" />
           )}
 
+          <section data-testid="backtest-grid" className="mb-6 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+            <h2 className="mb-1 text-lg font-medium">参数网格扫描（防过拟合：仅按样本内指标排序）</h2>
+            <p className="mb-3 text-xs text-slate-500">
+              对白名单策略做确定性网格扫描（单次最多 25 组，非法组合自动过滤）；必须填写样本外切分日期；结果严格按样本内（IS）总收益排序，绝不按样本外（OOS）挑参，并标注过拟合退化值（IS−OOS）。
+            </p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+              {form.strategy === "MA_CROSS" ? (
+                <>
+                  <Field label="快线候选（逗号分隔）" error={gridErrors.fast_windows}>
+                    <input value={gridForm.fast_windows} onChange={(e) => setGridField("fast_windows", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+                  </Field>
+                  <Field label="慢线候选（逗号分隔）" error={gridErrors.slow_windows}>
+                    <input value={gridForm.slow_windows} onChange={(e) => setGridField("slow_windows", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+                  </Field>
+                </>
+              ) : (
+                <>
+                  <Field label="回看窗口候选（逗号分隔）" error={gridErrors.lookback_windows}>
+                    <input value={gridForm.lookback_windows} onChange={(e) => setGridField("lookback_windows", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+                  </Field>
+                  <Field label="动量阈值候选（逗号分隔）" error={gridErrors.threshold_pcts}>
+                    <input value={gridForm.threshold_pcts} onChange={(e) => setGridField("threshold_pcts", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+                  </Field>
+                </>
+              )}
+              <Field label="样本外切分日期（复用主表单）" error={gridErrors.split_date}>
+                <input type="date" aria-label="网格样本外切分日期" value={form.split_date} onChange={(e) => setField("split_date", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+              </Field>
+              <div className="flex items-end">
+                <button
+                  type="button"
+                  onClick={() => void onRunGrid()}
+                  disabled={gridBusy}
+                  className="w-full rounded bg-slate-900 px-3 py-1.5 text-sm text-white disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900"
+                >
+                  {gridBusy ? "扫描中…" : "运行网格扫描"}
+                </button>
+              </div>
+            </div>
+            {gridNotice && <p data-testid="grid-notice" className="mt-2 text-xs text-amber-600 dark:text-amber-400">{gridNotice}</p>}
 
+            {gridResult && (
+              <div data-testid="grid-result" className="mt-3 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+                <table className="w-full text-sm tabular-nums">
+                  <thead className="bg-slate-50 text-left text-slate-500 dark:bg-slate-800">
+                    <tr>
+                      <th className="px-3 py-2">排名(按IS)</th>
+                      <th className="px-3 py-2">参数组合</th>
+                      <th className="px-3 py-2 text-right">IS 总收益</th>
+                      <th className="px-3 py-2 text-right">IS 最大回撤</th>
+                      <th className="px-3 py-2 text-right">OOS 总收益</th>
+                      <th className="px-3 py-2 text-right">OOS 最大回撤</th>
+                      <th className="px-3 py-2 text-right">过拟合退化(IS−OOS)</th>
+                      <th className="px-3 py-2">操作</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {gridResult.rows.map((row) => (
+                      <tr key={`${row.rank}-${JSON.stringify(row.params)}`} className="border-t border-slate-100 dark:border-slate-800">
+                        <td className="px-3 py-2">#{row.rank}</td>
+                        <td className="px-3 py-2 font-mono text-xs">
+                          {Object.entries(row.params)
+                            .map(([k, v]) => `${k}=${v}`)
+                            .join(", ")}
+                        </td>
+                        <td className="px-3 py-2 text-right">{formatMetricPct(row.in_sample_metrics.total_return_pct)}</td>
+                        <td className="px-3 py-2 text-right">{formatMetricPct(-Math.abs(row.in_sample_metrics.max_drawdown_pct))}</td>
+                        <td className="px-3 py-2 text-right">{formatMetricPct(row.oos_metrics.total_return_pct)}</td>
+                        <td className="px-3 py-2 text-right">{formatMetricPct(-Math.abs(row.oos_metrics.max_drawdown_pct))}</td>
+                        <td className="px-3 py-2 text-right">{formatMetricPct(row.oos_degradation)}</td>
+                        <td className="px-3 py-2">
+                          <button
+                            type="button"
+                            onClick={() => onBackfill(row)}
+                            className="rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+                          >
+                            回填参数
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
 
           <h2 className="mb-2 text-lg font-medium">历史回测记录</h2>
           {runs.length === 0 ? (

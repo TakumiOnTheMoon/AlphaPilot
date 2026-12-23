@@ -733,3 +733,50 @@ export function fetchBacktestRuns(
   return getJson<BacktestRun[]>(`/api/v1/backtest/runs${qs ? `?${qs}` : ""}`);
 }
 
+
+
+// ---- Phase J: deterministic parameter grid search (IS-ranked, anti-overfitting) ----
+
+export interface GridSearchPayload {
+  security_id: number;
+  strategy: BacktestStrategy;
+  param_grid?: Record<string, number[]>;
+  start_date?: string;
+  end_date?: string;
+  initial_cash: number;
+  fee_rate: number;
+  slippage_bps: number;
+  market_rules?: Record<string, unknown>;
+  fee_model?: Record<string, number>;
+  split_date?: string;
+  in_sample_ratio?: number;
+  persist?: boolean;
+}
+
+export interface GridCandidate {
+  rank: number;
+  params: Record<string, number>;
+  in_sample_metrics: BacktestMetrics;
+  oos_metrics: BacktestMetrics;
+  oos_degradation: number;
+}
+
+export interface GridSearchResponse {
+  strategy: BacktestStrategy;
+  total_combinations: number;
+  evaluated: number;
+  skipped_invalid: number;
+  max_combinations: number;
+  sort_by: string;
+  split_config: Record<string, unknown>;
+  market_rules: Record<string, unknown>;
+  fee_model: Record<string, number>;
+  rows: GridCandidate[];
+  notice: string;
+  persisted_run_ids: number[];
+}
+
+export function runBacktestGridSearch(payload: GridSearchPayload): Promise<GridSearchResponse> {
+  return postJson<GridSearchResponse>("/api/v1/backtest/grid-search", payload);
+}
+

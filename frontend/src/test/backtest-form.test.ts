@@ -1,16 +1,22 @@
 import { describe, expect, it } from "vitest";
 import {
   buildBacktestPayload,
+  buildGridSearchPayload,
   formatMetricPct,
   initialBacktestForm,
+  initialBacktestGridForm,
+  parseNumberList,
   validateBacktestForm,
+  validateBacktestGridForm,
+  type BacktestFormValues,
 } from "@/lib/backtest-form";
 
 describe("backtest form validation", () => {
-  it("accepts valid MA_CROSS and builds payload", () => {
+  it("accepts valid MA_CROSS and builds payload with auto board limits", () => {
     const form = initialBacktestForm("1");
     expect(validateBacktestForm(form)).toEqual({});
-    expect(buildBacktestPayload(form)).toMatchObject({
+    const payload = buildBacktestPayload(form);
+    expect(payload).toMatchObject({
       security_id: 1,
       strategy: "MA_CROSS",
       params: { fast_window: 5, slow_window: 20 },
@@ -19,12 +25,7 @@ describe("backtest form validation", () => {
       initial_cash: 100000,
       fee_rate: 0.0003,
       slippage_bps: 5,
-      market_rules: {
-        enable_t_plus_one: true,
-        enable_price_limits: true,
-        limit_up_pct: 10,
-        limit_down_pct: 10,
-      },
+      market_rules: { enable_t_plus_one: true, enable_price_limits: true },
       fee_model: {
         commission_rate: 0.0003,
         min_commission: 5,
@@ -33,28 +34,48 @@ describe("backtest form validation", () => {
         slippage_bps: 5,
       },
     });
+    expect(payload.market_rules).not.toHaveProperty("limit_up_pct");
+    expect(payload.market_rules).not.toHaveProperty("limit_down_pct");
   });
 
-  it("validates MOMENTUM params and rejects invalid windows/costs", () => {
-    const mom = { ...initialBacktestForm("1"), strategy: "MOMENTUM" as const };
+  it("sends explicit thresholds only when auto board detection is disabled", () => {
+    const manual = { ...initialBacktestForm("1"), auto_board_limits: false, limit_up_pct: "15" };
+    expect(validateBacktestForm(manual)).toEqual({});
+    expect(buildBacktestPayload(manual).market_rules).toMatchObject({
+      limit_up_pct: 15,
+      limit_down_pct: 10,
+    });
+    expect(validateBacktestForm({ ...manual, limit_up_pct: "0" }).limit_up_pct).toBeTruthy();
+    expect(validateBacktestForm({ ...initialBacktestForm("1"), limit_up_pct: "0" })).toEqual({});
+  });
+
+  it("validates MOMENTUM params and rejects invalid inputs", () => {
+    const mom: BacktestFormValues = { ...initialBacktestForm("1"), strategy: "MOMENTUM" };
     expect(validateBacktestForm(mom)).toEqual({});
     expect(buildBacktestPayload(mom).params).toEqual({ lookback_window: 10, threshold_pct: 2 });
     expect(validateBacktestForm({ ...mom, lookback_window: "1" }).lookback_window).toBeTruthy();
     expect(validateBacktestForm({ ...mom, threshold_pct: "0" }).threshold_pct).toBeTruthy();
     expect(validateBacktestForm({ ...initialBacktestForm(""), security_id: "" }).security_id).toBeTruthy();
-    expect(validateBacktestForm({ ...initialBacktestForm("1"), fast_window: "25", slow_window: "20" }).slow_window).toBeTruthy();
+    expect(
+      validateBacktestForm({ ...initialBacktestForm("1"), fast_window: "25", slow_window: "20" }).slow_window,
+    ).toBeTruthy();
     expect(validateBacktestForm({ ...initialBacktestForm("1"), initial_cash: "-1" }).initial_cash).toBeTruthy();
     expect(validateBacktestForm({ ...initialBacktestForm("1"), fee_rate: "0.9" }).fee_rate).toBeTruthy();
+    expect(
+      validateBacktestForm({ ...initialBacktestForm("1"), start_date: "2026-06-01", end_date: "2026-01-01" }).end_date,
+    ).toBeTruthy();
+  });
+});
 
 describe("phase H realism validation", () => {
-  it("validates limit, commission, stamp tax and split date", () => {
+  it("validates min commission, stamp tax, transfer fee and split date", () => {
     const base = initialBacktestForm("1");
-    expect(validateBacktestForm({ ...base, limit_up_pct: "0" }).limit_up_pct).toBeTruthy();
-    expect(validateBacktestForm({ ...base, limit_down_pct: "101" }).limit_down_pct).toBeTruthy();
     expect(validateBacktestForm({ ...base, min_commission: "-1" }).min_commission).toBeTruthy();
     expect(validateBacktestForm({ ...base, stamp_tax_rate: "0.2" }).stamp_tax_rate).toBeTruthy();
     expect(validateBacktestForm({ ...base, transfer_fee_rate: "0.2" }).transfer_fee_rate).toBeTruthy();
-    expect(validateBacktestForm({ ...base, start_date: "2026-06-01", split_date: "2026-01-01" }).split_date).toBeTruthy();
+    expect(
+      validateBacktestForm({ ...base, start_date: "2026-06-01", split_date: "2026-01-01" }).split_date,
+    ).toBeTruthy();
     const withBench = { ...base, benchmark_security_id: "16", split_date: "2026-03-01" };
     expect(validateBacktestForm(withBench)).toEqual({});
     expect(buildBacktestPayload(withBench)).toMatchObject({
@@ -64,7 +85,54 @@ describe("phase H realism validation", () => {
   });
 });
 
-    expect(validateBacktestForm({ ...initialBacktestForm("1"), start_date: "2026-06-01", end_date: "2026-01-01" }).end_date).toBeTruthy();
+
+describe("phase J grid form validation", () => {
+  it("parses comma separated lists and validates grid", () => {
+    expect(parseNumberList("3, 5,10")).toEqual([3, 5, 10]);
+    expect(parseNumberList("3，5")).toEqual([3, 5]);
+    const grid = initialBacktestGridForm();
+    expect(validateBacktestGridForm(grid, "MA_CROSS", "2026-03-01")).toEqual({});
+    expect(validateBacktestGridForm(grid, "MOMENTUM", "2026-03-01")).toEqual({});
+    expect(validateBacktestGridForm(grid, "MA_CROSS", "").split_date).toBeTruthy();
+    expect(
+      validateBacktestGridForm({ ...grid, fast_windows: "" }, "MA_CROSS", "2026-03-01").fast_windows,
+    ).toBeTruthy();
+    expect(
+      validateBacktestGridForm({ ...grid, fast_windows: "3,abc" }, "MA_CROSS", "2026-03-01").fast_windows,
+    ).toBeTruthy();
+    expect(
+      validateBacktestGridForm(
+        { ...grid, fast_windows: "2,3,4,5,6,7", slow_windows: "10,11,12,13,14" },
+        "MA_CROSS",
+        "2026-03-01",
+      ).slow_windows,
+    ).toContain("超过上限");
+    expect(
+      validateBacktestGridForm(
+        { ...grid, lookback_windows: "1,2", threshold_pcts: "1,2" },
+        "MOMENTUM",
+        "2026-03-01",
+      ).lookback_windows,
+    ).toBeTruthy();
+  });
+
+  it("builds grid-search payload with current strategy params", () => {
+    const form = { ...initialBacktestForm("1"), split_date: "2026-03-01" };
+    const payload = buildGridSearchPayload(initialBacktestGridForm(), form);
+    expect(payload).toMatchObject({
+      security_id: 1,
+      strategy: "MA_CROSS",
+      split_date: "2026-03-01",
+      param_grid: { fast_window: [3, 5, 10], slow_window: [15, 20, 30] },
+    });
+    const momPayload = buildGridSearchPayload(initialBacktestGridForm(), {
+      ...form,
+      strategy: "MOMENTUM",
+    });
+    expect(momPayload.param_grid).toEqual({
+      lookback_window: [5, 10, 20],
+      threshold_pct: [1, 2, 5],
+    });
   });
 });
 
@@ -76,3 +144,4 @@ describe("metric formatting", () => {
     expect(formatMetricPct(null)).toBe("--");
   });
 });
+
