@@ -51,6 +51,11 @@ def fake_module(**overrides) -> SimpleNamespace:
     return SimpleNamespace(**base)
 
 
+def offline_provider(**kwargs) -> AKShareProvider:
+    kwargs.setdefault("min_interval_seconds", 0)
+    return AKShareProvider(**kwargs)
+
+
 def offline_invoker() -> ProviderInvoker:
     return ProviderInvoker(
         timeout_seconds=2.0,
@@ -60,7 +65,7 @@ def offline_invoker() -> ProviderInvoker:
 
 
 def test_protocol_capabilities_and_usage_boundary():
-    provider = AKShareProvider(akshare_module=fake_module(), invoker=offline_invoker())
+    provider = offline_provider(akshare_module=fake_module(), invoker=offline_invoker())
     assert isinstance(provider, MarketDataProvider)
     assert "Non-Commercial" in provider.usage_boundary
     assert provider.capabilities.daily_bars is True
@@ -71,7 +76,7 @@ def test_protocol_capabilities_and_usage_boundary():
 
 
 def test_missing_optional_dependency_is_safe():
-    provider = AKShareProvider(akshare_module=None, invoker=offline_invoker())
+    provider = offline_provider(akshare_module=None, invoker=offline_invoker())
     hs = provider.health_check()
     assert hs.healthy is False
     assert "pip install" in hs.message
@@ -80,7 +85,7 @@ def test_missing_optional_dependency_is_safe():
 
 
 def test_daily_bars_mapping_and_temporal_semantics():
-    provider = AKShareProvider(akshare_module=fake_module(), invoker=offline_invoker())
+    provider = offline_provider(akshare_module=fake_module(), invoker=offline_invoker())
     bars = provider.get_daily_bars(
         "600000", "SH", start=date(2026, 6, 1), end=date(2026, 6, 30), adjust="none"
     )
@@ -98,7 +103,7 @@ def test_daily_bars_mapping_and_temporal_semantics():
 
 
 def test_instruments_and_trading_days():
-    provider = AKShareProvider(akshare_module=fake_module(), invoker=offline_invoker())
+    provider = offline_provider(akshare_module=fake_module(), invoker=offline_invoker())
     instruments = provider.list_instruments()
     assert len(instruments) == 1
     assert instruments[0].code == "600000" and instruments[0].exchange == "SH"
@@ -108,7 +113,7 @@ def test_instruments_and_trading_days():
 
 
 def test_error_handling_and_quality_filter():
-    timeout = AKShareProvider(
+    timeout = offline_provider(
         akshare_module=fake_module(
             stock_zh_a_hist=lambda **kw: (_ for _ in ()).throw(TimeoutError("timed out"))
         ),
@@ -118,7 +123,7 @@ def test_error_handling_and_quality_filter():
         timeout.get_daily_bars("600000", "SH")
     assert timeout.diagnostics["failures"] == 1
 
-    limited = AKShareProvider(
+    limited = offline_provider(
         akshare_module=fake_module(
             stock_zh_a_hist=lambda **kw: (_ for _ in ()).throw(
                 RuntimeError("HTTP 429 too many requests")
@@ -129,7 +134,7 @@ def test_error_handling_and_quality_filter():
     with pytest.raises(ProviderRateLimitedError):
         limited.get_daily_bars("600000", "SH")
 
-    bad_schema = AKShareProvider(
+    bad_schema = offline_provider(
         akshare_module=fake_module(stock_zh_a_hist=lambda **kw: [{"foo": 1}]),
         invoker=offline_invoker(),
     )
@@ -205,3 +210,85 @@ def test_data_health_reflects_active_provider(monkeypatch):
     finally:
         monkeypatch.delenv("MARKET_DATA_PROVIDER", raising=False)
         get_settings.cache_clear()
+
+
+def test_adjust_mapping_to_akshare_params():
+    captured: list[dict] = []
+
+    def fake_hist(**kwargs):
+        captured.append(kwargs)
+        return list(FAKE_HIST)
+
+    provider = offline_provider(akshare_module=fake_module(stock_zh_a_hist=fake_hist))
+    for mode, expected in (("none", ""), ("qfq", "qfq"), ("hfq", "hfq")):
+        bars = provider.get_daily_bars("600000", "SH", adjust=mode)
+        assert bars[0].adjust_type == mode
+        assert captured[-1]["adjust"] == expected
+    with pytest.raises(ProviderError, match="不支持的复权口径"):
+        provider.get_daily_bars("600000", "SH", adjust="invalid")
+
+
+def test_min_interval_throttle():
+    clock = [100.0]
+    sleeps: list[float] = []
+
+    def fake_sleep(sec: float) -> None:
+        sleeps.append(sec)
+        clock[0] += sec
+
+    provider = offline_provider(
+        akshare_module=fake_module(),
+        min_interval_seconds=2.0,
+        sleep_func=fake_sleep,
+        monotonic_func=lambda: clock[0],
+    )
+    provider.get_daily_bars("600000", "SH", adjust="none")
+    clock[0] += 0.5
+    provider.get_daily_bars("600000", "SH", adjust="none")
+    assert len(sleeps) == 1
+    assert sleeps[0] == pytest.approx(1.5)
+    assert provider.diagnostics["last_wait_sec"] == pytest.approx(1.5)
+
+
+def test_index_daily_bars_mapping():
+    captured: list[dict] = []
+    rows = [
+        {
+            "date": "2026-06-28",
+            "open": 3400.0,
+            "high": 3420.0,
+            "low": 3390.0,
+            "close": 3410.0,
+            "volume": 100,
+        },
+        {
+            "date": "2026-06-29",
+            "open": 3410.0,
+            "high": 3440.0,
+            "low": 3405.0,
+            "close": 3430.0,
+            "volume": 120,
+        },
+        {
+            "date": "2026-06-30",
+            "open": 3430.0,
+            "high": 3450.0,
+            "low": 3420.0,
+            "close": 3445.0,
+            "volume": 130,
+        },
+    ]
+
+    def fake_index(**kwargs):
+        captured.append(kwargs)
+        return list(rows)
+
+    provider = offline_provider(akshare_module=fake_module(stock_zh_index_daily=fake_index))
+    bars = provider.get_index_daily_bars("000001", "SH", start=date(2026, 6, 29))
+    assert captured == [{"symbol": "sh000001"}]
+    assert [b.trade_date for b in bars] == [date(2026, 6, 29), date(2026, 6, 30)]
+    assert bars[-1].close == 3445.0
+    assert bars[-1].adjust_type == "none"
+    assert bars[-1].source == "akshare"
+    assert bars[-1].disclosed_at.hour == 17
+    assert bars[-1].is_delayed is True

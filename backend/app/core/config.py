@@ -40,6 +40,19 @@ class Settings(BaseSettings):
     provider_max_retries: int = 3
     provider_rate_limit_per_second: float = 5.0
 
+    # AKShare opt-in real data sync (Phase K; personal research / non-commercial only).
+    # Off by default: no install, no scheduling, no network requests unless explicitly enabled.
+    akshare_sync_enabled: bool = False
+    # Cron in the scheduler timezone (default 16:30 Asia/Shanghai, Mon-Fri after A-share close).
+    akshare_sync_cron: str = "30 16 * * 1-5"
+    akshare_request_interval_sec: float = 2.0
+    akshare_retry_backoff_sec: float = 1.0
+    akshare_adjust: str = Field(default="none", pattern="^(none|qfq|hfq)$")
+    akshare_sync_lookback_days: int = 30
+    akshare_sync_cooldown_sec: int = 60
+    akshare_sync_indices: str = "000001.SH,000300.SH,399006.SZ"
+    akshare_sync_timeout_seconds: float = 120.0
+
     @property
     def is_postgres(self) -> bool:
         return self.database_url.startswith("postgresql")
@@ -47,6 +60,11 @@ class Settings(BaseSettings):
     @property
     def is_mock_provider(self) -> bool:
         return self.market_data_provider == "mock"
+
+    @property
+    def akshare_sync_active(self) -> bool:
+        """Scheduled sync only runs when both the provider and the sync gate are enabled."""
+        return not self.is_mock_provider and self.akshare_sync_enabled
 
 
 @lru_cache
