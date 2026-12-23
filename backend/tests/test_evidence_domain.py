@@ -116,3 +116,58 @@ def test_empty_brief_when_no_disclosed_data():
     assert brief.evidence_refs == []
     assert "暂无可用数据" in brief.summary
     assert brief.uncertainties
+
+
+def test_mcp_read_only_whitelist_blocks_writes_shell_and_files():
+    from app.mcp.registry import (
+        ALLOWED_TOOL_NAMES,
+        READ_ONLY_TOOLS,
+        SAFETY_BOUNDARY,
+        MCPWhitelistError,
+        validate_tool_call,
+    )
+    from app.mcp.tools import handle_jsonrpc
+
+    assert ALLOWED_TOOL_NAMES == {
+        "get_market_overview",
+        "search_securities",
+        "get_security_bars",
+        "get_portfolio_positions",
+        "build_evidence_brief",
+    }
+    assert all(d.read_only and d.side_effects == "none" for d in READ_ONLY_TOOLS.values())
+    assert "Shell" in SAFETY_BOUNDARY
+    for forbidden in (
+        "create_ledger_transaction",
+        "reverse_transaction",
+        "delete_account",
+        "add_watchlist_item",
+        "run_shell",
+        "write_file",
+        "place_order",
+    ):
+        with pytest.raises(MCPWhitelistError, match="not in the read-only whitelist"):
+            validate_tool_call(forbidden, {})
+        rpc = handle_jsonrpc(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": forbidden, "arguments": {}},
+            },
+            None,  # type: ignore[arg-type]
+        )
+        assert rpc["error"]["code"] == -32601
+
+    assert (
+        validate_tool_call("search_securities", {"limit": 999}).input_schema["properties"]["limit"][
+            "maximum"
+        ]
+        == 200
+    )
+    with pytest.raises(MCPWhitelistError):
+        validate_tool_call("get_security_bars", {"security_id": 1, "shell": "rm -rf"})
+
+    listed = handle_jsonrpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, None)  # type: ignore[arg-type]
+    assert listed["result"]["read_only"] is True
+    assert len(listed["result"]["tools"]) == 5

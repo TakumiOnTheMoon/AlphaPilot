@@ -39,7 +39,7 @@ def test_migration_0003_roundtrip():
     from app.db.session import get_engine
 
     cfg = Config("alembic.ini")
-    command.downgrade(cfg, "-1")
+    command.downgrade(cfg, "0002_watchlist")
     insp = inspect(get_engine())
     assert "accounts" not in insp.get_table_names()
     assert "ledger_transactions" not in insp.get_table_names()
