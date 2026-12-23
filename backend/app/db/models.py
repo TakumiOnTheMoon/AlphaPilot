@@ -21,6 +21,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin
@@ -242,4 +243,31 @@ class LedgerTransaction(Base, TimestampMixin):
 
     __table_args__ = (
         UniqueConstraint("idempotency_key", name="uq_ledger_transactions_idempotency_key"),
+    )
+
+
+class AiResearchNote(Base, TimestampMixin):
+    """Phase D: read-only research snapshot with full evidence chain (ADR-0008)."""
+
+    __tablename__ = "ai_research_notes"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    security_id: Mapped[int] = mapped_column(
+        ForeignKey("security_master.security_id"), nullable=False
+    )
+    query_params: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    as_of: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    provider: Mapped[str] = mapped_column(String(64), nullable=False, default="deterministic_mock")
+    model: Mapped[str] = mapped_column(String(64), nullable=False, default="deterministic-rules-v1")
+    prompt_version: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="evidence-brief-v1"
+    )
+    input_snapshot: Mapped[str] = mapped_column(String(128), nullable=False)
+    data_snapshot: Mapped[str] = mapped_column(String(128), nullable=False)
+    summary: Mapped[str] = mapped_column(Text, nullable=False)
+    evidence_refs: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    output: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="success")
+    captured_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
     )

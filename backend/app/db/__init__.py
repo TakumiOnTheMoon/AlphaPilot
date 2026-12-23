@@ -2,6 +2,7 @@
 
 from app.db.base import Base
 from app.db.models import (
+    AiResearchNote,
     JobRun,
     MarketBar,
     RawMarketData,
@@ -12,6 +13,7 @@ from app.db.models import (
 )
 
 __all__ = [
+    "AiResearchNote",
     "Base",
     "JobRun",
     "MarketBar",
