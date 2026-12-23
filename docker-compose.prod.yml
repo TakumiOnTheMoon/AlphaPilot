@@ -50,6 +50,9 @@ services:
       retries: 5
     networks:
       - alphapilot_internal
+      # External shared network so Nginx Proxy Manager can reach this container by name.
+      # (Only backend/frontend join; PostgreSQL stays on alphapilot_internal.)
+      - nginx_proxy_network
 
   frontend:
     build:
@@ -67,6 +70,8 @@ services:
         condition: service_healthy
     networks:
       - alphapilot_internal
+      # External shared network so Nginx Proxy Manager can reach this container by name.
+      - nginx_proxy_network
 
 volumes:
   alphapilot_pgdata:
@@ -75,3 +80,6 @@ volumes:
 networks:
   alphapilot_internal:
     name: alphapilot_internal
+  nginx_proxy_network:
+    name: nginx_proxy_network
+    external: true
