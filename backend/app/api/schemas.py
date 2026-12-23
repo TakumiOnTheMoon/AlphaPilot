@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class SecuritySummary(BaseModel):
@@ -128,10 +129,14 @@ class ProviderHealthOut(BaseModel):
     healthy: bool
     message: str
     is_mock: bool
+    usage_boundary: str | None = None
+    capabilities: dict[str, Any] = Field(default_factory=dict)
+    diagnostics: dict[str, Any] = Field(default_factory=dict)
 
 
 class DataHealthResponse(BaseModel):
     mock_data: bool
+    active_provider_mode: str = "mock"
     provider: ProviderHealthOut
     job_runs: list[JobRunOut]
     quality_alert_count: int

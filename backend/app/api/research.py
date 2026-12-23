@@ -5,6 +5,7 @@ Single-user local mode (no auth). Mock data only. All endpoints under `/api/v1`.
 
 from __future__ import annotations
 
+import dataclasses
 from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -26,6 +27,7 @@ from app.api.schemas import (
     WatchlistItemOut,
     WatchlistOut,
 )
+from app.core.config import get_settings
 from app.db.models import (
     JobRun,
     MarketBar,
@@ -33,7 +35,7 @@ from app.db.models import (
     Watchlist,
     WatchlistItem,
 )
-from app.providers.mock import MockMarketDataProvider
+from app.providers.factory import get_market_data_provider
 
 router = APIRouter(tags=["research"])
 
@@ -387,7 +389,8 @@ def delete_watchlist_item(item_id: int, db: Session = Depends(get_db)) -> dict:
 
 @router.get("/data-health", response_model=DataHealthResponse)
 def data_health(db: Session = Depends(get_db)) -> DataHealthResponse:
-    provider = MockMarketDataProvider()
+    settings = get_settings()
+    provider = get_market_data_provider()
     hs = provider.health_check()
     runs = db.execute(select(JobRun).order_by(JobRun.id.desc()).limit(10)).scalars().all()
     quality_alert_count = (
@@ -405,10 +408,22 @@ def data_health(db: Session = Depends(get_db)) -> DataHealthResponse:
         or 0
     )
     latest_disclosed = db.execute(select(func.max(MarketBar.disclosed_at))).scalar()
+    diag = getattr(provider, "diagnostics", {}) or {}
     return DataHealthResponse(
-        mock_data=MOCK_FLAG,
+        mock_data=settings.is_mock_provider,
+        active_provider_mode=settings.market_data_provider,
         provider=ProviderHealthOut(
-            name=provider.name, healthy=hs.healthy, message=hs.message, is_mock=True
+            name=getattr(provider, "name", settings.market_data_provider),
+            healthy=hs.healthy,
+            message=hs.message,
+            is_mock=settings.is_mock_provider,
+            usage_boundary=getattr(provider, "usage_boundary", None),
+            capabilities=dataclasses.asdict(provider.capabilities),
+            diagnostics={
+                "last_error": diag.get("last_error"),
+                "calls": diag.get("calls", 0),
+                "failures": diag.get("failures", 0),
+            },
         ),
         job_runs=[
             JobRunOut(

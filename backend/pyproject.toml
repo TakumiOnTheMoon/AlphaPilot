@@ -28,6 +28,12 @@ dev = [
     "types-requests",
 ]
 
+# Optional, opt-in real数据源适配器：仅限个人研究/学习/非商用（见 docs/data-sources.md §5）。
+# 核心镜像与 CI 不安装，pytest 永远不发起外网请求。
+akshare = [
+    "akshare>=1.14,<2",
+]
+
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["app*"]
