@@ -1,0 +1,77 @@
+# AlphaPilot production compose (isolated project: `-p alphapilot`).
+# PostgreSQL is NOT published to the host; backend/frontend bind to 127.0.0.1 only.
+# Usage: docker compose -p alphapilot -f docker-compose.prod.yml up -d --build
+
+name: alphapilot
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-alphapilot}
+      POSTGRES_USER: ${POSTGRES_USER:-alphapilot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes:
+      - alphapilot_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-alphapilot} -d ${POSTGRES_DB:-alphapilot}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - alphapilot_internal
+    # No `ports:` — PostgreSQL stays private on the compose network.
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      APP_NAME: ${APP_NAME:-AlphaPilot}
+      API_PREFIX: /api/v1
+      TIMEZONE: Asia/Shanghai
+      MARKET_DATA_PROVIDER: ${MARKET_DATA_PROVIDER:-mock}
+      SCHEDULER_ENABLED: ${SCHEDULER_ENABLED:-false}
+      SCHEDULER_TIMEZONE: Asia/Shanghai
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-alphapilot}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-alphapilot}
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 5
+    networks:
+      - alphapilot_internal
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - alphapilot_internal
+
+volumes:
+  alphapilot_pgdata:
+    name: alphapilot_pgdata
+
+networks:
+  alphapilot_internal:
+    name: alphapilot_internal
