@@ -61,3 +61,42 @@ class BacktestRunOut(BaseModel):
     in_sample_metrics: dict[str, Any] = Field(default_factory=dict)
     oos_metrics: dict[str, Any] = Field(default_factory=dict)
     blocked_signals: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class GridSearchRequest(BaseModel):
+    security_id: int = Field(ge=1)
+    strategy: StrategyName
+    param_grid: dict[str, list[Any]] | None = None
+    start_date: date | None = None
+    end_date: date | None = None
+    initial_cash: float = Field(default=100000.0, gt=0, le=100000000.0)
+    fee_rate: float = Field(default=0.0003, ge=0, le=0.05)
+    slippage_bps: float = Field(default=5.0, ge=0, le=500)
+    market_rules: dict[str, Any] = Field(default_factory=dict)
+    fee_model: dict[str, Any] = Field(default_factory=dict)
+    split_date: date | None = None
+    in_sample_ratio: float | None = Field(default=None, gt=0, lt=1)
+    persist: bool = False
+
+
+class GridCandidateOut(BaseModel):
+    rank: int
+    params: dict[str, Any]
+    in_sample_metrics: dict[str, Any]
+    oos_metrics: dict[str, Any]
+    oos_degradation: float
+
+
+class GridSearchResponse(BaseModel):
+    strategy: str
+    total_combinations: int
+    evaluated: int
+    skipped_invalid: int
+    max_combinations: int
+    sort_by: str
+    split_config: dict[str, Any]
+    market_rules: dict[str, Any]
+    fee_model: dict[str, Any]
+    rows: list[GridCandidateOut]
+    notice: str
+    persisted_run_ids: list[int] = Field(default_factory=list)

@@ -14,7 +14,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.backtest_schemas import BacktestRunCreate, BacktestRunOut, StrategyOut
+from app.api.backtest_schemas import (
+    BacktestRunCreate,
+    BacktestRunOut,
+    GridCandidateOut,
+    GridSearchRequest,
+    GridSearchResponse,
+    StrategyOut,
+)
 from app.api.deps import get_db
 from app.core.config import get_settings
 from app.db.models import BacktestRun, MarketBar, SecurityMaster
@@ -23,6 +30,7 @@ from app.domain.backtest import (
     STRATEGY_SCHEMAS,
     BacktestBar,
     run_backtest,
+    run_parameter_grid,
     validate_backtest_params,
 )
 
@@ -38,6 +46,93 @@ def _metrics_dict(m: Any) -> dict[str, Any]:
     d["start_date"] = str(d["start_date"]) if d.get("start_date") else None
     d["end_date"] = str(d["end_date"]) if d.get("end_date") else None
     return d
+
+
+def _load_bars(
+    db: Session, security_id: int, start: date | None, end: date | None
+) -> list[BacktestBar]:
+    stmt = (
+        select(MarketBar)
+        .where(
+            MarketBar.security_id == security_id,
+            MarketBar.adjust_type == "none",
+            MarketBar.is_conflict.is_(False),
+            MarketBar.disclosed_at.is_not(None),
+        )
+        .order_by(MarketBar.trade_date, MarketBar.id)
+    )
+    if start:
+        stmt = stmt.where(MarketBar.trade_date >= start)
+    if end:
+        stmt = stmt.where(MarketBar.trade_date <= end)
+    return [
+        BacktestBar(
+            id=b.id,
+            trade_date=b.trade_date,
+            open=b.open,
+            high=b.high,
+            low=b.low,
+            close=b.close,
+            volume=b.volume,
+            business_time=b.business_time,
+            quality_status=b.quality_status,
+            is_conflict=b.is_conflict,
+            disclosed_at=b.disclosed_at,
+            source=b.source,
+            source_version=b.source_version,
+            revision=b.revision,
+        )
+        for b in db.execute(stmt).scalars().all()
+    ]
+
+
+def _persist_run(
+    db: Session,
+    sec: SecurityMaster,
+    result: Any,
+    *,
+    initial_cash: float,
+    fee_rate: float,
+    slippage_bps: float,
+    benchmark_security_id: int | None = None,
+    fallback_start: date | None = None,
+    fallback_end: date | None = None,
+) -> BacktestRun:
+    m = result.metrics
+    run = BacktestRun(
+        strategy_name=result.strategy,
+        params=result.params,
+        security_id=sec.security_id,
+        start_date=m.start_date or fallback_start or date.min,
+        end_date=m.end_date or fallback_end or date.min,
+        initial_cash=initial_cash,
+        fee_rate=fee_rate,
+        slippage_bps=slippage_bps,
+        metrics=_metrics_dict(m),
+        equity_curve=result.equity_curve,
+        trades=[
+            asdict(t) | {"signal_date": str(t.signal_date), "fill_date": str(t.fill_date)}
+            for t in result.trades
+        ],
+        data_source=result.data_source,
+        market_rules=result.market_rules,
+        fee_model=result.fee_model,
+        benchmark_security_id=benchmark_security_id,
+        benchmark_metrics=asdict(result.benchmark) | {"curve": []} if result.benchmark else {},
+        benchmark_curve=result.benchmark.curve if result.benchmark else [],
+        split_config=result.split_config,
+        in_sample_metrics=_metrics_dict(result.in_sample_metrics)
+        if result.in_sample_metrics
+        else {},
+        oos_metrics=_metrics_dict(result.oos_metrics) if result.oos_metrics else {},
+        blocked_signals=[
+            asdict(b) | {"signal_date": str(b.signal_date), "fill_date": str(b.fill_date)}
+            for b in result.blocked_signals
+        ],
+    )
+    db.add(run)
+    db.flush()
+    return run
 
 
 def _run_out(run: BacktestRun, sec: SecurityMaster) -> BacktestRunOut:
@@ -93,49 +188,17 @@ def create_backtest_run(
     if payload.start_date and payload.end_date and payload.start_date > payload.end_date:
         raise _error(422, "validation_error", "start_date 不能晚于 end_date")
 
-    def _load_bars(security_id: int, start: date | None, end: date | None) -> list[BacktestBar]:
-        stmt = (
-            select(MarketBar)
-            .where(
-                MarketBar.security_id == security_id,
-                MarketBar.adjust_type == "none",
-                MarketBar.is_conflict.is_(False),
-                MarketBar.disclosed_at.is_not(None),
-            )
-            .order_by(MarketBar.trade_date, MarketBar.id)
-        )
-        if start:
-            stmt = stmt.where(MarketBar.trade_date >= start)
-        if end:
-            stmt = stmt.where(MarketBar.trade_date <= end)
-        return [
-            BacktestBar(
-                id=b.id,
-                trade_date=b.trade_date,
-                open=b.open,
-                high=b.high,
-                low=b.low,
-                close=b.close,
-                volume=b.volume,
-                business_time=b.business_time,
-                quality_status=b.quality_status,
-                is_conflict=b.is_conflict,
-                disclosed_at=b.disclosed_at,
-                source=b.source,
-                source_version=b.source_version,
-                revision=b.revision,
-            )
-            for b in db.execute(stmt).scalars().all()
-        ]
+    def _load(security_id: int, start_: date | None, end_: date | None) -> list[BacktestBar]:
+        return _load_bars(db, security_id, start_, end_)
 
-    bars = _load_bars(payload.security_id, payload.start_date, payload.end_date)
+    bars = _load(payload.security_id, payload.start_date, payload.end_date)
     bench_bars = None
     if payload.benchmark_security_id is not None:
         if db.get(SecurityMaster, payload.benchmark_security_id) is None:
             raise _error(
                 404, "not_found", f"benchmark security {payload.benchmark_security_id} not found"
             )
-        bench_bars = _load_bars(payload.benchmark_security_id, payload.start_date, payload.end_date)
+        bench_bars = _load(payload.benchmark_security_id, payload.start_date, payload.end_date)
     try:
         result = run_backtest(
             bars,
@@ -153,46 +216,108 @@ def create_backtest_run(
             benchmark_security_id=payload.benchmark_security_id,
             split_date=payload.split_date,
             in_sample_ratio=payload.in_sample_ratio,
+            code=sec.code,
+            exchange=sec.exchange,
+            security_type=sec.security_type,
         )
     except ValueError as exc:
         raise _error(422, "validation_error", str(exc)) from exc
 
-    m = result.metrics
-    run = BacktestRun(
-        strategy_name=result.strategy,
-        params=result.params,
-        security_id=sec.security_id,
-        start_date=m.start_date or payload.start_date or date.min,
-        end_date=m.end_date or payload.end_date or date.min,
+    run = _persist_run(
+        db,
+        sec,
+        result,
         initial_cash=payload.initial_cash,
         fee_rate=payload.fee_rate,
         slippage_bps=payload.slippage_bps,
-        metrics=_metrics_dict(m),
-        equity_curve=result.equity_curve,
-        trades=[
-            asdict(t) | {"signal_date": str(t.signal_date), "fill_date": str(t.fill_date)}
-            for t in result.trades
-        ],
-        data_source=result.data_source,
-        market_rules=result.market_rules,
-        fee_model=result.fee_model,
         benchmark_security_id=payload.benchmark_security_id,
-        benchmark_metrics=asdict(result.benchmark) | {"curve": []} if result.benchmark else {},
-        benchmark_curve=result.benchmark.curve if result.benchmark else [],
-        split_config=result.split_config,
-        in_sample_metrics=_metrics_dict(result.in_sample_metrics)
-        if result.in_sample_metrics
-        else {},
-        oos_metrics=_metrics_dict(result.oos_metrics) if result.oos_metrics else {},
-        blocked_signals=[
-            asdict(b) | {"signal_date": str(b.signal_date), "fill_date": str(b.fill_date)}
-            for b in result.blocked_signals
-        ],
+        fallback_start=payload.start_date,
+        fallback_end=payload.end_date,
     )
-    db.add(run)
     db.commit()
     db.refresh(run)
     return _run_out(run, sec)
+
+
+@router.post("/backtest/grid-search", response_model=GridSearchResponse)
+def grid_search(payload: GridSearchRequest, db: Session = Depends(get_db)) -> GridSearchResponse:
+    """Deterministic parameter grid scan (read-only unless persist=true).
+
+    Ranked strictly by in-sample metrics to avoid overfitting; never writes
+    `ledger_transactions` and never exposes trading actions.
+    """
+    sec = db.get(SecurityMaster, payload.security_id)
+    if sec is None:
+        raise _error(404, "not_found", f"security {payload.security_id} not found")
+    if payload.start_date and payload.end_date and payload.start_date > payload.end_date:
+        raise _error(422, "validation_error", "start_date 不能晚于 end_date")
+
+    bars = _load_bars(db, payload.security_id, payload.start_date, payload.end_date)
+    try:
+        result = run_parameter_grid(
+            bars,
+            strategy=payload.strategy.value,
+            param_grid=payload.param_grid,
+            initial_cash=payload.initial_cash,
+            fee_rate=payload.fee_rate,
+            slippage_bps=payload.slippage_bps,
+            start=payload.start_date,
+            end=payload.end_date,
+            data_source=get_settings().market_data_provider,
+            market_rules=payload.market_rules,
+            fee_model=payload.fee_model,
+            split_date=payload.split_date,
+            in_sample_ratio=payload.in_sample_ratio,
+            code=sec.code,
+            exchange=sec.exchange,
+            security_type=sec.security_type,
+            collect_results=payload.persist,
+        )
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
+
+    persisted_ids: list[int] = []
+    if payload.persist:
+        for row in result.rows:
+            if row.result is None:  # pragma: no cover - collect_results=True guarantees it
+                continue
+            run = _persist_run(
+                db,
+                sec,
+                row.result,
+                initial_cash=payload.initial_cash,
+                fee_rate=payload.fee_rate,
+                slippage_bps=payload.slippage_bps,
+                fallback_start=payload.start_date,
+                fallback_end=payload.end_date,
+            )
+            db.flush()
+            persisted_ids.append(run.id)
+        db.commit()
+
+    return GridSearchResponse(
+        strategy=result.strategy,
+        total_combinations=result.total_combinations,
+        evaluated=result.evaluated,
+        skipped_invalid=result.skipped_invalid,
+        max_combinations=result.max_combinations,
+        sort_by=result.sort_by,
+        split_config=result.split_config,
+        market_rules=result.market_rules,
+        fee_model=result.fee_model,
+        rows=[
+            GridCandidateOut(
+                rank=row.rank,
+                params=row.params,
+                in_sample_metrics=_metrics_dict(row.in_sample_metrics),
+                oos_metrics=_metrics_dict(row.oos_metrics),
+                oos_degradation=row.oos_degradation,
+            )
+            for row in result.rows
+        ],
+        notice=result.notice,
+        persisted_run_ids=persisted_ids,
+    )
 
 
 def _list_runs(
