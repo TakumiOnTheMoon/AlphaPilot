@@ -13,13 +13,15 @@ ARG NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
 ENV NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL}
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN npm run build
+# `public/` is optional in this repo; ensure it exists so the runner COPY succeeds.
+RUN mkdir -p public && npm run build
 
 FROM ${NODE_IMAGE} AS runner
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1
 RUN addgroup -S app && adduser -S app -G app
+# `public/` is optional in this repo; the builder guarantees it exists (mkdir -p fallback).
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
