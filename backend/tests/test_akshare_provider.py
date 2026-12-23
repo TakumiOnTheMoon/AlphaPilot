@@ -283,7 +283,7 @@ def test_index_daily_bars_mapping():
         captured.append(kwargs)
         return list(rows)
 
-    provider = offline_provider(akshare_module=fake_module(stock_zh_index_daily=fake_index))
+    provider = offline_provider(akshare_module=fake_module(index_zh_daily_sina=fake_index))
     bars = provider.get_index_daily_bars("000001", "SH", start=date(2026, 6, 29))
     assert captured == [{"symbol": "sh000001"}]
     assert [b.trade_date for b in bars] == [date(2026, 6, 29), date(2026, 6, 30)]
@@ -292,3 +292,35 @@ def test_index_daily_bars_mapping():
     assert bars[-1].source == "akshare"
     assert bars[-1].disclosed_at.hour == 17
     assert bars[-1].is_delayed is True
+
+
+def test_index_daily_bars_legacy_alias_fallback():
+    captured: list[dict] = []
+
+    def fake_legacy(**kwargs):
+        captured.append(kwargs)
+        return [
+            {
+                "date": "2026-06-30",
+                "open": 3430.0,
+                "high": 3450.0,
+                "low": 3420.0,
+                "close": 3445.0,
+                "volume": 130,
+            }
+        ]
+
+    provider = offline_provider(
+        akshare_module=fake_module(stock_zh_index_daily=fake_legacy),
+        invoker=offline_invoker(),
+    )
+    bars = provider.get_index_daily_bars("000001", "SH")
+    assert captured == [{"symbol": "sh000001"}]
+    assert len(bars) == 1
+    assert bars[0].close == 3445.0
+
+
+def test_index_daily_bars_missing_interface_is_clear():
+    provider = offline_provider(akshare_module=fake_module(), invoker=offline_invoker())
+    with pytest.raises(ProviderError, match="指数日线接口"):
+        provider.get_index_daily_bars("000001", "SH")

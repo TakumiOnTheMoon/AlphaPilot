@@ -11,11 +11,11 @@
 - `backend/app/providers/akshare.py`：
   - **复权口径映射**：内部 `none` → AKShare `""`（未复权），`qfq`/`hfq` 原样传递；DTO 保留内部口径并记录 `source=akshare`。
   - **请求节流**：新增 `min_interval_seconds`（默认读取 `AKSHARE_REQUEST_INTERVAL_SEC=2.0`），同一 Provider 实例两次外部调用之间保证最小间隔；`sleep_func`/`monotonic_func` 可注入，便于离线单测。
-  - **核心指数日线**：新增 `get_index_daily_bars(code, exchange, start, end)`（`stock_zh_index_daily`），沿用保守 `disclosed_at=交易日 17:00 Asia/Shanghai`、`is_delayed=True` 与 `source_version`。
+  - **核心指数日线**：新增 `get_index_daily_bars(code, exchange, start, end)`（优先当前 AKShare 接口 `index_zh_daily_sina`，自动回退旧版别名 `stock_zh_index_daily`；`index_zh_daily_sina` 不可用时抛结构化 `ProviderError`），沿用保守 `disclosed_at=交易日 17:00 Asia/Shanghai`、`is_delayed=True` 与 `source_version`。
   - **重试退避**：默认 `RetryPolicy` 使用 `AKSHARE_RETRY_BACKOFF_SEC`；限流/超时仍返回结构化 `ProviderError` 子类。
   - 交易日默认 `end_date` 改用 `Asia/Shanghai` 当日，避免 UTC 跨日偏差。
 - 配置（`backend/app/core/config.py`）：新增 `AKSHARE_SYNC_ENABLED`（默认 false）、`AKSHARE_SYNC_CRON`（默认 `30 16 * * 1-5`）、`AKSHARE_REQUEST_INTERVAL_SEC`、`AKSHARE_RETRY_BACKOFF_SEC`、`AKSHARE_ADJUST`（默认 `none`，可选 `qfq/hfq`）、`AKSHARE_SYNC_LOOKBACK_DAYS`、`AKSHARE_SYNC_COOLDOWN_SEC`、`AKSHARE_SYNC_INDICES`、`AKSHARE_SYNC_TIMEOUT_SECONDS`；派生属性 `akshare_sync_active = provider==akshare 且 sync_enabled`。
-- `backend/tests/test_akshare_provider.py` 扩展至 **10 例**：新增复权映射（含非法口径拒绝）、最小间隔节流（假时钟断言等待 1.5s）、指数日线映射；原有 7 例全部离线 fixture、无网络。
+- `backend/tests/test_akshare_provider.py` 扩展至 **12 例**：新增复权映射（含非法口径拒绝）、最小间隔节流（假时钟断言等待 1.5s）、指数日线映射（主接口 `index_zh_daily_sina`、旧别名回退与缺失接口报错）；原有 7 例全部离线 fixture、无网络。
 
 ### Stage 2 同步任务、幂等落库、调度与接口
 - 迁移 `backend/alembic/versions/0008_market_sync_runs.py`：新增 `market_sync_runs`（`provider/trigger/status/started_at/finished_at/duration_ms/targets_count/bars_written/errors JSONB/job_run_id → job_runs`），支持升降级；ORM `MarketSyncRun` 加入 `app/db/models.py` 与 `app/db/__init__.py`。

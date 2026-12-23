@@ -309,9 +309,22 @@ class AKShareProvider:
         start: date | None = None,
         end: date | None = None,
     ) -> list[BarDTO]:
-        """Fetch a core index daily series (`stock_zh_index_daily`, unadjusted)."""
+        """Fetch a core index daily series (`index_zh_daily_sina`, legacy alias fallback)."""
         symbol = f"{exchange.lower()}{code}"
-        rows = _records(self._call("stock_zh_index_daily", symbol=symbol))
+        module = self._require_module()
+        method = next(
+            (
+                name
+                for name in ("index_zh_daily_sina", "stock_zh_index_daily")
+                if callable(getattr(module, name, None))
+            ),
+            None,
+        )
+        if method is None:
+            raise ProviderError(
+                "AKShare 缺少指数日线接口（index_zh_daily_sina / stock_zh_index_daily）"
+            )
+        rows = _records(self._call(method, symbol=symbol))
         if not rows:
             return []
         version = str(getattr(self._ak, "__version__", "akshare"))

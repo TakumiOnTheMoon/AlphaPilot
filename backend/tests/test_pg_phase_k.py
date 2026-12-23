@@ -58,7 +58,7 @@ def _fake_module(fail_stock: str | None = None) -> SimpleNamespace:
             for i, d in enumerate(dates)
         ]
 
-    def stock_zh_index_daily(**kwargs):
+    def index_zh_daily_sina(**kwargs):
         return [
             {
                 "date": d,
@@ -74,7 +74,7 @@ def _fake_module(fail_stock: str | None = None) -> SimpleNamespace:
     return SimpleNamespace(
         __version__="1.14.0-test",
         stock_zh_a_hist=stock_zh_a_hist,
-        stock_zh_index_daily=stock_zh_index_daily,
+        index_zh_daily_sina=index_zh_daily_sina,
     )
 
 

@@ -120,7 +120,15 @@ jobs:
                sed -e \"s/CHANGE_ME_STRONG_RANDOM_PASSWORD/\${PW}/g\" .env.production.example > .env.production; \
                chmod 600 .env.production; echo 'created .env.production (mode 600, random password not shown)'; \
              else echo 'kept existing .env.production'; fi; \
-             grep -q '^MARKET_DATA_PROVIDER=mock\$' .env.production || sed -i 's/^MARKET_DATA_PROVIDER=.*/MARKET_DATA_PROVIDER=mock/' .env.production"
+             if grep -qE '^MARKET_DATA_PROVIDER=(mock|akshare)\$' .env.production; then \
+               echo 'kept MARKET_DATA_PROVIDER setting'; \
+             elif grep -q '^MARKET_DATA_PROVIDER=' .env.production; then \
+               sed -i 's/^MARKET_DATA_PROVIDER=.*/MARKET_DATA_PROVIDER=mock/' .env.production; \
+               echo 'normalized invalid MARKET_DATA_PROVIDER to mock'; \
+             else \
+               echo 'MARKET_DATA_PROVIDER=mock' >> .env.production; \
+               echo 'appended default MARKET_DATA_PROVIDER=mock'; \
+             fi"
 
       - name: Build and deploy (docker compose -p alphapilot)
         run: |

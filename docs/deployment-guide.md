@@ -27,7 +27,7 @@
 | `FRONTEND_BIND_PORT` | `3000` |
 | `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:8000` |
 
-- 远端 `.env.production` 若不存在，工作流会以随机强密码创建（`chmod 600`，不回显）；若已存在则**保留不覆盖**，并确保 `MARKET_DATA_PROVIDER=mock`。
+- 远端 `.env.production` 若不存在，工作流会以随机强密码创建（`chmod 600`，不回显）；若已存在则**保留不覆盖**。`MARKET_DATA_PROVIDER` 仅接受 `mock` 或 `akshare`（保持显式配置；缺省或非法值会回落到 `mock`）。启用 `akshare` 须由用户明确授权并按 `docs/data-sources.md` §6 配置 `INSTALL_AKSHARE=true`、`AKSHARE_SYNC_ENABLED=true`、`SCHEDULER_ENABLED=true`。
 
 
 # 部署指南（Deployment Guide）
