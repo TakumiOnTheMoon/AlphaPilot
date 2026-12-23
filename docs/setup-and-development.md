@@ -122,3 +122,10 @@ cd ..\frontend; npm run dev   # http://localhost:3000
 
 
 
+
+## 13. Phase J 板块规则与参数网格（本地模拟）
+
+- 板块涨跌停自动识别（`app/domain/market_rules.py`）：主板 ±10%、科创/创业板 ±20%、北交所 ±30%、指数/未知回退默认；`market_rules` 快照返回 `board_type` 与生效阈值；显式 `limit_up_pct`/`limit_down_pct` 始终可覆盖。
+- 参数网格：`POST /api/v1/backtest/grid-search`（只读计算，`persist` 可选落库）；白名单策略、单次最多 25 组、必须提供 `split_date`/`in_sample_ratio`、严格按样本内总收益排序并标注 `oos_degradation`（IS−OOS）。
+- 前端 `/backtest` 新增「参数网格扫描」区（IS/OOS 对比表 + 一键回填参数）与「自动识别板块涨跌停」开关；仍不写 `ledger_transactions`、不接券商。
+
