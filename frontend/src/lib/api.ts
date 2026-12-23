@@ -415,3 +415,82 @@ export function fetchPortfolioPositions(accountId?: number): Promise<PortfolioPo
 }
 
 
+
+
+// ---- Phase D: AI evidence chain & read-only MCP ----
+
+export interface EvidenceRef {
+  table: string;
+  record_id: number;
+  source: string;
+  source_version: string | null;
+  revision: number | null;
+  business_time: string | null;
+  disclosed_at: string | null;
+  captured_at: string | null;
+  quality_status: string | null;
+  field: string | null;
+}
+
+export interface BriefStatement {
+  kind: string;
+  label: string;
+  text: string;
+  evidence_refs: EvidenceRef[];
+}
+
+export interface ResearchBrief {
+  security_id: number;
+  code: string;
+  name: string;
+  as_of: string | null;
+  generated_at: string;
+  generation_mode: string;
+  provider: string;
+  model: string;
+  prompt_version: string;
+  data_source: string;
+  input_snapshot: string;
+  data_snapshot: string;
+  summary: string;
+  statements: BriefStatement[];
+  evidence_refs: EvidenceRef[];
+  uncertainties: string[];
+  notice: string;
+}
+
+export interface BriefResponse {
+  note_id: number | null;
+  brief: ResearchBrief;
+}
+
+export interface MCPToolDefinition {
+  name: string;
+  description: string;
+  input_schema: Record<string, unknown>;
+  read_only: boolean;
+  side_effects: string;
+}
+
+export interface MCPToolsResponse {
+  read_only: boolean;
+  no_trading: boolean;
+  no_shell: boolean;
+  safety_boundary: string;
+  forbidden_capabilities: string[];
+  tools: MCPToolDefinition[];
+}
+
+export function createAiBrief(payload: {
+  security_id: number;
+  as_of?: string;
+  account_id?: number;
+  persist?: boolean;
+}): Promise<BriefResponse> {
+  return postJson<BriefResponse>("/api/v1/ai/brief", payload);
+}
+
+export function fetchMcpTools(): Promise<MCPToolsResponse> {
+  return getJson<MCPToolsResponse>("/api/v1/mcp/tools");
+}
+

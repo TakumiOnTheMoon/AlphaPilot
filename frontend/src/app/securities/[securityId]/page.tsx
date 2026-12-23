@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { use, useCallback, useEffect, useState } from "react";
+import { EvidenceBriefCard } from "@/components/EvidenceBriefCard";
 import { PriceChart } from "@/components/PriceChart";
 import { ErrorState, LoadingState, QualityBadge } from "@/components/StateViews";
 import {
@@ -155,6 +156,7 @@ export default function SecurityDetailPage({
           ) : (
             <p className="text-sm text-slate-500">暂无溯源数据</p>
           )}
+          <EvidenceBriefCard securityId={sid} />
         </>
       )}
     </main>

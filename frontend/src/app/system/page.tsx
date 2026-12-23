@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ErrorState, LoadingState } from "@/components/StateViews";
-import { ApiError, fetchDataHealth, type DataHealthResponse } from "@/lib/api";
+import { ApiError, fetchDataHealth, fetchMcpTools, type DataHealthResponse, type MCPToolsResponse } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 
 type LoadState = "loading" | "ok" | "error";
@@ -10,13 +10,16 @@ type LoadState = "loading" | "ok" | "error";
 export default function SystemHealthPage() {
   const [state, setState] = useState<LoadState>("loading");
   const [data, setData] = useState<DataHealthResponse | null>(null);
+  const [mcp, setMcp] = useState<MCPToolsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setState("loading");
     setError(null);
     try {
-      setData(await fetchDataHealth());
+      const [health, tools] = await Promise.all([fetchDataHealth(), fetchMcpTools()]);
+      setData(health);
+      setMcp(tools);
       setState("ok");
     } catch (err) {
       setError(err instanceof ApiError ? `${err.code}: ${err.message}` : "unknown error");
@@ -60,6 +63,46 @@ export default function SystemHealthPage() {
             <Card label="冲突条数" value={String(data.conflict_count)} />
             <Card label="最新披露时间" value={formatDateTime(data.latest_disclosed_at)} small />
           </section>
+
+          <h2 className="mb-2 mt-6 text-lg font-medium">MCP 工具白名单（只读）</h2>
+          {mcp && (
+            <div data-testid="mcp-whitelist" className="mb-6">
+              <div className="mb-2 flex flex-wrap gap-2">
+                <span className="rounded bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800 dark:bg-green-900 dark:text-green-200">
+                  只读
+                </span>
+                <span className="rounded bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800 dark:bg-green-900 dark:text-green-200">
+                  无交易
+                </span>
+                <span className="rounded bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800 dark:bg-green-900 dark:text-green-200">
+                  无 Shell
+                </span>
+                <span className="text-xs text-slate-500">{mcp.safety_boundary}</span>
+              </div>
+              <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+                <table className="w-full text-sm">
+                  <thead className="bg-slate-50 text-left text-slate-500 dark:bg-slate-800">
+                    <tr>
+                      <th className="px-3 py-2">工具名</th>
+                      <th className="px-3 py-2">说明</th>
+                      <th className="px-3 py-2">边界</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {mcp.tools.map((t) => (
+                      <tr key={t.name} className="border-t border-slate-100 dark:border-slate-800">
+                        <td className="px-3 py-2 font-mono text-xs">{t.name}</td>
+                        <td className="px-3 py-2">{t.description}</td>
+                        <td className="px-3 py-2 text-xs text-green-700 dark:text-green-400">
+                          read_only / {t.side_effects}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           <h2 className="mb-2 text-lg font-medium">最近调度任务（job_runs）</h2>
           {data.job_runs.length === 0 ? (
