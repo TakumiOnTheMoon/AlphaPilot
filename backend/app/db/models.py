@@ -318,3 +318,28 @@ class AlertEvent(Base, TimestampMixin):
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (UniqueConstraint("idempotency_key", name="uq_alert_events_idempotency_key"),)
+
+
+class BacktestRun(Base, TimestampMixin):
+    """Phase G: deterministic simulation run (never writes to ledger_transactions)."""
+
+    __tablename__ = "backtest_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    strategy_name: Mapped[str] = mapped_column(String(32), nullable=False)
+    params: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    security_id: Mapped[int] = mapped_column(
+        ForeignKey("security_master.security_id"), nullable=False
+    )
+    start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    end_date: Mapped[date] = mapped_column(Date, nullable=False)
+    initial_cash: Mapped[float] = mapped_column(Float, nullable=False)
+    fee_rate: Mapped[float] = mapped_column(Float, nullable=False, default=0.0003)
+    slippage_bps: Mapped[float] = mapped_column(Float, nullable=False, default=5.0)
+    metrics: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    equity_curve: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    trades: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    data_source: Mapped[str] = mapped_column(String(32), nullable=False, default="mock")
+    captured_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
