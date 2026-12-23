@@ -1,92 +1,83 @@
-# Phase A 报告（Completion / Status Report）
+# Phase A 完成报告（Completion Report）
 
 - **日期**：2026-12-23
-- **授权**：Phase A 实施（ADR-0003～0009；MVP Phase A+B；Git 初始化；ADR 目录收敛）
-- **执行结果**：**Stage 1（文档治理）与 Git 基线已完成；Stage 2–4（栈相关代码）被 ADR-0001 门槛阻塞，未执行。**
-- **Phase B：未开始**（明确未启动）。
+- **授权**：Phase A（Stage 2–4）实施；ADR-0001 技术栈已获批（2026-12-23）。
+- **状态**：**Stage 2–4 已实现并通过本地可执行验证；PostgreSQL 集成测试需 CI service 验证（本地未跑 PG）。**
+- **Phase B：未开始（Phase B has NOT been started）。**
 
----
+## 1. 已完成范围
 
-## 1. 完成范围（已完成）
+- **Stage 2 工程骨架**：backend（`app/core,db,domain,providers,worker,api`、`pyproject.toml` ruff/mypy/pytest、
+  pydantic-settings 配置、`/health` `/ready`）；frontend（Next.js App Router + TS + Tailwind + Vitest 最小壳、
+  系统状态页调用后端 `/health` `/ready`）；根 `docker-compose.yml`（仅 postgres）、`.env.example` 更新、
+  `.github/workflows/ci.yml`（含 PostgreSQL service container）。
+- **Stage 3 领域与契约**：Alembic 首版迁移 `0001_initial_schema`（`security_master`/`trading_calendar`/
+  `raw_market_data`/`market_bars`/`job_runs`）；`MarketDataProvider` Protocol + capabilities/health/
+  governance(timeout/retry/rate-limit)；`MockMarketDataProvider`（含异常样本）；数据质量校验器；
+  APScheduler 单调度器边界 + `run_job`（幂等/锁/超时/重试/状态）+ Mock 采集工作流。
+- **Stage 4 验证与文档**：见下。
 
-- **ADR 治理**：ADR-0003～0009 标记 Approved（保留决策理由/历史）；ADR-0001/0002 迁入 `docs/adr/`；
-  `ADR-0100` 模板；`docs/decisions/` 保留历史/转发；统一索引 `docs/adr/README.md`。
-- **Git 初始化**：`git init -b main`；`.gitignore`（密钥/依赖/构建/DB/reference/日志）；基线提交 `1b2de9b`。
-- **文档索引**：更新 `AGENTS.md`、根 `README.md`、`docs/README.md`；新增本报告与 `PHASE_A_PREFLIGHT_REPORT.md`。
-- **安全预检**：无真实密钥；`reference/` 未纳入版本控制。
+## 2. 明确排除（未触碰，未授权）
 
-## 2. 明确未完成 / 阻塞（未执行）
+Phase B 业务页面；AI/MCP；策略/回测引擎；投资账本流水表；真实 AKShare/Tushare；券商交易；部署/发布/push。
 
-| 项 | 状态 | 原因 |
-|----|------|------|
-| 后端骨架（FastAPI/SQLAlchemy/Alembic 等） | ❌ 未执行 | **ADR-0001 未获批准**（门槛） |
-| 前端骨架（Next.js/TS） | ❌ 未执行 | ADR-0001 未获批准 |
-| PostgreSQL 配置/迁移/集成测试 | ❌ 未执行 | 依赖后端栈批准 + PG 环境未确认 |
-| 领域实现（Security Master、Trading Calendar、时间语义、行情模型） | ❌ 未执行 | 依赖后端栈批准 |
-| Provider Protocol / Mock Provider / 数据质量 | ❌ 未执行 | 依赖后端栈批准 |
-| 采集/Worker（APScheduler 边界） | ❌ 未执行 | 依赖后端栈批准 |
-| CI（含 PG 集成测试） | ❌ 未执行 | 依赖后端栈批准 |
-| Phase B | ❌ 未开始 | 未授权（且依赖 Phase A） |
+## 3. 架构（已实现）
 
-> 依指令 §3.1：ADR-0001 状态为「待用户确认」，**不得假定技术栈**；据此**停止栈相关应用代码实现**并请求决策。
-> 未将 ADR-0001 改标为 Approved。
+- 模块化单体：Presentation(API) / Application / Domain / Infrastructure(db,providers,worker)。依赖注入（settings）。
+- 统一错误响应 `{"error":{"code","message"}}`；结构化日志；无密钥泄漏。
+- 数据库：PostgreSQL（ADR-0003）；Alembic 迁移（ADR-0005 表结构、ADR-0004 时序字段）。
 
-## 3. 已应用的架构决策
+## 4. 数据库 schema 与迁移
 
-- **ADR-0003**（Approved）：PostgreSQL 为正式目标库；SQLite 仅可选测试 → 已体现在文档；实现待批准。
-- **ADR-0004～ADR-0009**（Approved）：时间语义/行情模型/Provider/调度/AI 证据链/账本 → 作为设计约束，
-  **对应实现因 ADR-0001 门槛未开始**（且 ADR-0008/0009 的实现本身也未授权）。
+见 `docs/data-model-phase-a.md`。迁移 `backend/alembic/versions/0001_initial_schema.py`（upgrade/downgrade）。
+本地已验证：`alembic -c alembic.ini upgrade head --sql` 生成 PostgreSQL DDL 成功。
 
-## 4. 测试与 CI 证据
+## 5. Provider 与 Worker
 
-- **无**（未写代码，无可执行测试/CI）。
-- 未声称任何测试通过；未用 SQLite 测试冒充 PostgreSQL 兼容。
+见 `docs/provider-and-quality-phase-a.md`。Mock provider 确定性数据 + 异常样本；`run_job` 幂等（JobRun
+唯一键，重复→SKIPPED）+ 有限重试 + 超时；`SchedulerBoundary` 单实例领导者锁。
 
-## 5. 安全审查（当前仓库）
+## 6. 测试与 CI 证据（实际执行）
 
-- 无真实密钥（`.env.example` 为占位）；`reference/` 不入库；无业务代码、无 broker 交易能力（ADR-0002）。
-- 未执行任何上游脚本/未安装上游依赖。
+| 检查 | 命令 | 结果 |
+|------|------|------|
+| 后端单测 | `.venv\python -m pytest -q` | **19 passed, 2 skipped**（跳过的是 PG 集成，需数据库） |
+| Ruff lint | `ruff check app tests` | **All checks passed** |
+| Ruff format | `ruff format --check app tests` | **30 files already formatted** |
+| Mypy | `mypy app` | **Success: no issues in 23 files** |
+| Alembic 离线 DDL | `alembic -c alembic.ini upgrade head --sql` | 生成 PostgreSQL DDL 成功 |
+| 前端 typecheck | `tsc --noEmit` | **通过** |
+| 前端 Vitest | `vitest run` | **2 passed** |
+| 前端 build | `next build` | **成功**（Next.js 14.2.35） |
 
-## 6. 依赖清单
+> **本地未跑 PostgreSQL 集成测试**（本机无 Docker/psql）；**待 CI（`.github/workflows/ci.yml` 的 postgres
+> service container）执行 `alembic upgrade head` + `pytest -q` 验证**。未用 SQLite 冒充 PG 兼容。
 
-- **未引入任何新依赖**（未写 `requirements.txt`/`pyproject.toml`/`package.json`）。
+## 7. 安全审查
 
-## 7. 已知问题 / 剩余风险
+- 无真实密钥（`.env.example` 占位）；`reference/`、`.venv/`、`node_modules/`、`.next/` 均被 gitignore。
+- 无 broker/交易能力（ADR-0002）；错误响应不泄露内部细节。
 
-- ADR-0001 未批准是最大阻塞；ADR-0001 内"SQLite(MVP)→PostgreSQL"的表述与 ADR-0003 不一致，需用户批准后统一同步。
-- 本机未装 PostgreSQL/Docker/psql → 即使获批，PG 集成测试需环境支持。
-- 数据源（AKShare 等）授权仍"待核实"，不得用于生产。
+## 8. 依赖清单
 
-## 8. Phase B 前置条件（未来，未开始）
+- 后端（`backend/pyproject.toml`）：fastapi、uvicorn、sqlalchemy、alembic、psycopg[binary]、pydantic、
+  pydantic-settings、apscheduler、httpx；dev: pytest、pytest-cov、ruff、mypy。
+- 前端（`frontend/package.json`）：next 14.2.35、react、react-dom；dev: typescript、tailwindcss、vitest、
+  @testing-library/react、jsdom 等。
+- 发现并处理：next 14.2.15 有安全公告 → 升级 **14.2.35**（patched）。
 
-1. ADR-0001 技术栈获批 + Phase A 栈相关实现完成并通过测试/CI（含 PostgreSQL 集成测试）。
-2. 数据源授权核实；PG 环境可用。
+## 9. 已知问题 / 剩余风险
+
+- PostgreSQL 集成测试未在本地执行（需 CI/环境）；CI 未在本环境实际运行（仅配置就绪）。
+- 真实数据源未接入（AKShare 授权待核实，R6）；Mock 仅为测试。
+- 未做用户/认证（Phase A 授权未含）；`/ready` 依赖 DB 可达。
+
+## 10. Phase B 前置条件
+
+1. 确认 Phase A 的 PostgreSQL 集成测试在 CI 通过（需启用 GitHub Actions）。
+2. 数据源授权核实（是否启用 AKShare）。
 3. 用户明确批准进入 Phase B。
 
-## 9. 明确声明
+## 11. 声明
 
-**Phase B 尚未开始（Phase B has NOT been started）。** 本报告仅覆盖 Phase A 中已在授权范围内安全完成的部分；
-所有栈相关实现均因 ADR-0001 门槛阻塞而未执行。等待用户：① 批准/修改 ADR-0001 技术栈；② 确认 PG 环境；
-③ 决定数据源授权后再继续 Phase A 的 Stage 2–4。
-
----
-
-### Definition of Done（实际状态）
-
-| 项 | 状态 |
-|----|------|
-| ADR 治理（0003–0009 Approved + 可追溯） | ✅ 完成 |
-| ADR 结构（统一 `docs/adr/`，历史保留） | ✅ 完成 |
-| Git 初始化/基线 | ✅ 完成（`1b2de9b`） |
-| 后端骨架构建/测试 | ⛔ 阻塞（ADR-0001 未批准） |
-| 前端骨架构建 | ⛔ 阻塞（ADR-0001 未批准） |
-| PostgreSQL schema/迁移 | ⛔ 阻塞 |
-| CI（含 PG 集成测试） | ⛔ 阻塞 |
-| Security Master / Trading Calendar | ⛔ 阻塞 |
-| ADR-0004 时间语义实现+测试 | ⛔ 阻塞 |
-| ADR-0005 行情模型实现 | ⛔ 阻塞 |
-| Provider 接口 + Mock Provider | ⛔ 阻塞 |
-| 数据质量基础 | ⛔ 阻塞 |
-| Scheduler/Worker | ⛔ 阻塞 |
-| 安全基线检查 | ✅ 文档层通过（无密钥）；代码层 N/A |
-| 文档更新 | ✅ 完成（ADR/索引/预检/本报告） |
+**Phase B 未开始。** 本次仅完成 Phase A（数据基础）Stage 2–4；未触碰 Phase B、AI/MCP、策略回测、账本。

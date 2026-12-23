@@ -1,0 +1,58 @@
+# 开发与环境搭建（Setup & Development）
+
+> 规范优先级：AGENTS.md > README.md > docs/。Phase A 交付。技术栈依据 ADR-0001；数据库依据 ADR-0003（PostgreSQL）。
+
+## 1. 仓库结构（Phase A）
+
+```text
+AlphaPilot/
+├── backend/                 # FastAPI 模块化单体
+│   ├── app/core/            # 配置(pydantic-settings)、日志、错误
+│   ├── app/db/              # SQLAlchemy 模型(Base/session/models/enums)
+│   ├── app/domain/          # 数据质量与时序校验
+│   ├── app/providers/       # MarketDataProvider 契约 + governance + Mock
+│   ├── app/worker/          # APScheduler 调度边界 + 任务运行器 + 采集
+│   ├── app/api/             # /health, /ready
+│   ├── alembic/             # 迁移（首版 0001_initial_schema）
+│   └── tests/               # pytest（单元 + PG 集成）
+├── frontend/                # Next.js(App Router)+TS+Tailwind 最小壳（系统状态页）
+├── docker-compose.yml       # 仅 postgres 服务（本地可选）
+├── .env.example             # 环境变量模板（不含真实密钥）
+└── .github/workflows/ci.yml # CI（含 PostgreSQL service）
+```
+
+## 2. 数据库（PostgreSQL，ADR-0003）
+
+- 正式目标库为 PostgreSQL。**SQLite 不得用于冒充 PG 兼容**（仅可作可选轻量测试）。
+- 本地启用（需 Docker，可选）：`docker compose up -d`（仅 postgres）。
+- 环境变量：`DATABASE_URL=postgresql+psycopg://alphapilot:alphapilot@localhost:5432/alphapilot`。
+
+## 3. 后端运行与验证（本地）
+
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\python.exe -m ruff check app tests
+.\.venv\Scripts\python.exe -m ruff format --check app tests
+.\.venv\Scripts\python.exe -m mypy app
+.\.venv\Scripts\python.exe -m pytest -q
+# 需 PostgreSQL 时：
+#   $env:DATABASE_URL='postgresql+psycopg://alphapilot:alphapilot@localhost:5432/alphapilot'
+#   .\.venv\Scripts\python.exe -m alembic -c alembic.ini upgrade head
+#   .\.venv\Scripts\python.exe -m pytest -q -m integration
+```
+
+## 4. 前端运行与验证
+
+```powershell
+cd frontend
+npm install
+npm run typecheck
+npm run test
+npm run build
+```
+
+## 5. 环境变量
+
+见根 `.env.example`（脱敏模板）。本地复制为 `.env.local`（gitignore）。

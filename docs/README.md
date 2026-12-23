@@ -51,8 +51,15 @@
 ### 实施报告
 | 文档 | 内容 |
 |------|------|
-| [reports/PHASE_A_PREFLIGHT_REPORT.md](reports/PHASE_A_PREFLIGHT_REPORT.md) | **Phase A 预检报告**（仓库/ADR 状态/Git/阻塞项） |
-| [reports/PHASE_A_COMPLETION_REPORT.md](reports/PHASE_A_COMPLETION_REPORT.md) | **Phase A 状态报告**（完成范围/阻塞/测试与 CI 证据/Phase B 前置） |
+| [reports/PHASE_A_PREFLIGHT_REPORT.md](reports/PHASE_A_PREFLIGHT_REPORT.md) | Phase A 预检报告（仓库/ADR 状态/Git/阻塞项） |
+| [reports/PHASE_A_COMPLETION_REPORT.md](reports/PHASE_A_COMPLETION_REPORT.md) | **Phase A 完成报告**（完成项/本地验证/待 CI 的 PG 测试） |
+
+### Phase A 工程文档（新增）
+| 文档 | 内容 |
+|------|------|
+| [setup-and-development.md](setup-and-development.md) | 开发/环境搭建、backend/frontend 运行与验证 |
+| [data-model-phase-a.md](data-model-phase-a.md) | Phase A 数据模型与 Alembic 迁移 |
+| [provider-and-quality-phase-a.md](provider-and-quality-phase-a.md) | Provider 契约、治理、Mock、数据质量、调度/任务 |
 
 ### Phase 0 开源调研（Research & Architecture Assessment）
 | 文档 | 内容 |
