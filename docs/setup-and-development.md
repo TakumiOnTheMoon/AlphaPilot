@@ -79,6 +79,14 @@ cd ..\frontend; npm run dev   # http://localhost:3000
 - 迁移增加到 `0003_portfolio_ledger`（`accounts`、`ledger_transactions`）；`alembic upgrade head` 会自动应用 0001→0003，CI 的 `downgrade -1` 覆盖 0003↔0002。
 - 账本仅记录用户手工录入的流水，持仓由 `app/domain/ledger.py` 按时间序实时派生；估值使用 Mock 行情（`data_source: "mock"`）。
 - API：`/api/v1/accounts`、`/api/v1/ledger/transactions*`（含 `/{tx_id}/reverse` 审计冲正，无 DELETE）、`/api/v1/portfolio/positions`。
+
+## 8. Phase D AI 证据链与只读 MCP（本地）
+
+- 迁移增加到 `0004_ai_evidence`（`ai_research_notes`，JSONB 证据链/结构化输出）；CI 的 `downgrade -1` 覆盖 `0004↔0003`。
+- 默认生成模式为 `deterministic_mock`（本地规则汇总，无真实 LLM API Key、无外部网络依赖）；`as_of` 严格防未来函数，每条结论绑定 `EvidenceRef`。
+- API：`POST /api/v1/ai/brief`、`GET /api/v1/ai/notes`、`GET /api/v1/mcp/tools`、`POST /api/v1/mcp/rpc`（仅白名单只读工具 `tools/list`/`tools/call`，无写库/Shell/文件/交易）。
+- 前端：个股详情页「AI 研究简报与证据链」卡片、`/system`「MCP 工具白名单」区块。
+
 - 前端页面：`/portfolio`（持仓与账本）。
 
 

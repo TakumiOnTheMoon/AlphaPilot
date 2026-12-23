@@ -5,8 +5,8 @@
 >
 > 规范优先级：**AGENTS.md > README.md > docs/**。与本文冲突的其他文档一律以本文为准。
 >
-> 本仓库已完成 **Phase A（数据基础）**、**Phase B（MVP 研究工作台）** 与 **Phase C（投资账本与持仓派生层）**；
-> 当前为单用户本地模式（Mock 数据），等待下一阶段授权。规范与红线持续有效。
+> 本仓库已完成 **Phase A（数据基础）**、**Phase B（MVP 研究工作台）**、**Phase C（投资账本与持仓派生层）**
+> 与 **Phase D（AI 证据链与只读 MCP 服务）**；当前为单用户本地模式（Mock 数据），等待下一阶段授权。规范与红线持续有效。
 
 ---
 
@@ -131,6 +131,7 @@
 
 | 日期 | 记录 |
 |------|------|
+| 2026-12-23 | **Phase D AI 证据链与只读 MCP 服务完成**：新增 `ai_research_notes`（迁移 `0004_ai_evidence`，JSONB 证据链/结构化输出）、纯函数 `app/domain/evidence.py`（`EvidenceRef`/`ResearchBrief`，`as_of` 防未来函数，每条结论绑定证据）、确定性 Provider（无真实 LLM Key）、零依赖只读 MCP 注册表与 JSON-RPC 适配器（5 个白名单工具，拒绝写库/Shell/文件/交易）、API（`/api/v1/ai/brief`、`/ai/notes`、`/mcp/tools`、`/mcp/rpc`）；前端个股详情页证据链卡片与 `/system` MCP 白名单区块，并修复 Next 14 `params` 500。本地验证：`pytest 51 passed/0 skipped`、ruff/mypy 通过、`tsc/vitest(23)/build` 通过、0004 升降级通过。AKShare 仍待核实，未触碰策略回测、券商交易。详见 `docs/reports/PHASE_D_COMPLETION_REPORT.md`。 |
 | 2026-12-23 | **Phase C 投资账本与持仓派生层完成**：新增 `accounts`/`ledger_transactions`（迁移 `0003_portfolio_ledger`，append-only + `idempotency_key` 唯一约束 + `reverses_tx_id` 审计冲正）、纯函数持仓派生引擎 `app/domain/ledger.py`（加权平均成本、已实现/未实现盈亏、现金流，覆盖买卖/分红/送转/配股/费用/手工调整/冲正）、API（`/api/v1/accounts`、`/api/v1/ledger/transactions*`、`/api/v1/portfolio/positions`，无 DELETE 接口，`data_source: "mock"`）；前端 `/portfolio` 持仓与账本页（总览卡片/明细/录入表单/冲正二次确认）。本地验证：`pytest 41 passed/0 skipped`（含 PG 集成）、ruff/mypy 通过、`tsc/vitest(20)/build` 通过、0003 升降级通过。AKShare 仍待核实，未触碰 AI/MCP、策略回测、券商交易。详见 `docs/reports/PHASE_C_COMPLETION_REPORT.md`。 |
 | 2026-12-23 | **Phase B MVP 研究工作台完成**：后端新增 `watchlists`/`watchlist_items`（迁移 `0002_watchlist`，含 `security_master.industry`）、扩展 Mock Provider（15 股+3 指数×130 交易日、异常样本）、幂等 seed(`python -m app.worker.seed_mock`)、只读 API（`/api/v1/market/overview`、`/securities`、`/securities/{id}`、`/securities/{id}/bars`(as_of 防未来函数)、`/watchlists*`、`/data-health`）+ 单元/PG 测试；前端研究工作台（`/`、`/securities`、`/watchlist`、`/securities/[id]` 含 SVG K 线+溯源、`/system`，Mock Data 徽章）与 Vitest 测试。本地验证：pytest 22 passed/6 skipped、ruff/mypy 通过、tsc/vitest(12)/build 通过、alembic 0002 PG DDL 通过；**PG 集成待 CI**。单用户本地模式（无认证）。未触碰 AI/MCP、策略回测、账本、券商交易。详见 `docs/reports/PHASE_B_COMPLETION_REPORT.md`。 |
 | 2026-12-23 | **Phase A Stage 2–4 完成**：backend（FastAPI+SQLAlchemy2+Alembic+APScheduler+Pydantic v2）骨架、`/health` `/ready`、Alembic `0001_initial_schema`（security_master/trading_calendar/raw_market_data/market_bars/job_runs）、`MarketDataProvider` Protocol+governance+Mock、数据质量校验、单调度器 Worker+`run_job`（幂等/锁/超时/重试/状态）、Mock 采集工作流；frontend（Next.js 14.2.35+TS+Tailwind+Vitest 系统状态页）；`docker-compose.yml`(postgres)、`.env.example`、`.github/workflows/ci.yml`(PG service)。本地验证：pytest 19 passed/2 skipped、ruff/mypy 通过、tsc/vitest/build 通过、alembic --sql 通过；**PG 集成测试待 CI**。Phase B 未开始。详见 `docs/reports/PHASE_A_COMPLETION_REPORT.md`。 |
