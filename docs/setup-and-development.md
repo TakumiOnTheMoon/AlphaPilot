@@ -74,3 +74,11 @@ cd ..\frontend; npm run dev   # http://localhost:3000
 前端页面：`/`（市场总览）、`/securities`（搜索）、`/watchlist`（自选）、`/securities/[id]`（详情+K线+溯源）、`/system`（数据健康）。
 界面为 **Mock Data** 演示数据，非真实行情。
 
+## 7. Phase C 账本与持仓派生（本地）
+
+- 迁移增加到 `0003_portfolio_ledger`（`accounts`、`ledger_transactions`）；`alembic upgrade head` 会自动应用 0001→0003，CI 的 `downgrade -1` 覆盖 0003↔0002。
+- 账本仅记录用户手工录入的流水，持仓由 `app/domain/ledger.py` 按时间序实时派生；估值使用 Mock 行情（`data_source: "mock"`）。
+- API：`/api/v1/accounts`、`/api/v1/ledger/transactions*`（含 `/{tx_id}/reverse` 审计冲正，无 DELETE）、`/api/v1/portfolio/positions`。
+- 前端页面：`/portfolio`（持仓与账本）。
+
+

@@ -1,7 +1,7 @@
 # AlphaPilot 文档地图
 
 > 规范优先级：**AGENTS.md > README.md > docs/**。文档与实现同步；只改代码不更新文档视为缺陷。
-> 当前处于 **Phase 0（方案设计）**，文档为初版设计，随实现迭代更新。
+> 当前已完成 **Phase A / Phase B / Phase C**（单用户本地模式，Mock 数据）；文档与实现同步更新。
 
 ## 文档索引
 
@@ -54,6 +54,7 @@
 | [reports/PHASE_A_PREFLIGHT_REPORT.md](reports/PHASE_A_PREFLIGHT_REPORT.md) | Phase A 预检报告（仓库/ADR 状态/Git/阻塞项） |
 | [reports/PHASE_A_COMPLETION_REPORT.md](reports/PHASE_A_COMPLETION_REPORT.md) | Phase A 完成报告（数据基础） |
 | [reports/PHASE_B_COMPLETION_REPORT.md](reports/PHASE_B_COMPLETION_REPORT.md) | **Phase B 完成报告（MVP 研究工作台）** |
+| [reports/PHASE_C_COMPLETION_REPORT.md](reports/PHASE_C_COMPLETION_REPORT.md) | **Phase C 完成报告（投资账本与持仓派生层）** |
 | [HANDOFF_CONTEXT.md](HANDOFF_CONTEXT.md) | **开发交接上下文（给下一个开发 Agent 的现状快照/接手步骤）** |
 
 ### Phase A 工程文档（新增）
