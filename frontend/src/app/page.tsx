@@ -1,24 +1,32 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, fetchHealth, fetchReady, type HealthResponse, type ReadyResponse } from "@/lib/api";
+import { ErrorState, LoadingState } from "@/components/StateViews";
+import {
+  ApiError,
+  fetchHealth,
+  fetchMarketOverview,
+  type HealthResponse,
+  type MarketOverview,
+} from "@/lib/api";
+import { changeColorClass, formatDateTime, formatPercent, formatPrice } from "@/lib/format";
 
 type LoadState = "loading" | "ok" | "error";
 
-export default function SystemStatusPage() {
+export default function MarketOverviewPage() {
   const [state, setState] = useState<LoadState>("loading");
   const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [ready, setReady] = useState<ReadyResponse | null>(null);
+  const [overview, setOverview] = useState<MarketOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setState("loading");
     setError(null);
     try {
-      const h = await fetchHealth();
-      const r = await fetchReady();
+      const [h, o] = await Promise.all([fetchHealth(), fetchMarketOverview()]);
       setHealth(h);
-      setReady(r);
+      setOverview(o);
       setState("ok");
     } catch (err) {
       setError(err instanceof ApiError ? `${err.code}: ${err.message}` : "unknown error");
@@ -31,40 +39,114 @@ export default function SystemStatusPage() {
   }, [load]);
 
   return (
-    <main className="mx-auto max-w-2xl p-8">
-      <h1 className="text-2xl font-semibold">AlphaPilot — System Status</h1>
-      <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-        Phase A foundation check (backend /health &amp; /ready).
-      </p>
-
-      <div className="mt-6 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
-        {state === "loading" && (
-          <p data-testid="status-loading">Loading…</p>
-        )}
-        {state === "error" && (
-          <div data-testid="status-error" className="text-red-600 dark:text-red-400">
-            <p>Backend unreachable</p>
-            <p className="text-sm">{error}</p>
-            <button
-              type="button"
-              onClick={() => void load()}
-              className="mt-3 rounded bg-slate-800 px-3 py-1 text-sm text-white dark:bg-slate-200 dark:text-slate-900"
-            >
-              Retry
-            </button>
-          </div>
-        )}
-        {state === "ok" && (
-          <div data-testid="status-ok">
-            <p>
-              Backend health: <strong>{health?.status}</strong>
-            </p>
-            <p className="mt-2">
-              Database ({ready?.database_type}): <strong>{ready?.database_reachable ? "reachable" : "unreachable"}</strong>
-            </p>
-          </div>
-        )}
+    <main className="mx-auto max-w-6xl p-4 sm:p-6">
+      <div className="mb-4 flex items-center justify-between">
+        <h1 className="text-xl font-semibold">市场总览</h1>
+        <span
+          data-testid="health-indicator"
+          className={`rounded px-2 py-1 text-xs ${
+            health?.status === "ok"
+              ? "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200"
+              : "bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200"
+          }`}
+        >
+          后端: {health?.status ?? "…"}
+        </span>
       </div>
+
+      {state === "loading" && <LoadingState />}
+      {state === "error" && <ErrorState message={error ?? "unknown"} onRetry={() => void load()} />}
+
+      {state === "ok" && overview && (
+        <>
+          <section className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Card label="标的数" value={String(overview.universe_size)} />
+            <Card label="指数数" value={String(overview.index_count)} />
+            <Card label="最新披露时间" value={formatDateTime(overview.latest_disclosed_at)} small />
+            <Card
+              label="质量告警 / 冲突"
+              value={`${overview.quality_alert_count} / ${overview.conflict_count}`}
+            />
+          </section>
+          <div className="mb-4 text-xs text-slate-500">
+            数据源: <span className="font-medium">mock</span>（演示数据，非真实行情） · 最近任务:{" "}
+            {overview.last_job_status ?? "--"} · {overview.mock_data ? "Mock Data" : ""}
+          </div>
+
+
+
+          <h2 className="mb-2 text-lg font-medium">主要指数</h2>
+          <div className="mb-6 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+            <table className="w-full text-sm tabular-nums">
+              <thead className="bg-slate-50 text-left text-slate-500 dark:bg-slate-800">
+                <tr>
+                  <th className="px-3 py-2">名称</th>
+                  <th className="px-3 py-2 text-right">最新价</th>
+                  <th className="px-3 py-2 text-right">涨跌幅</th>
+                </tr>
+              </thead>
+              <tbody>
+                {overview.indices.map((s) => (
+                  <tr key={s.security_id} className="border-t border-slate-100 dark:border-slate-800">
+                    <td className="px-3 py-2">
+                      <Link href={`/securities/${s.security_id}`} className="hover:underline">
+                        {s.name}
+                      </Link>
+                    </td>
+                    <td className="px-3 py-2 text-right">{formatPrice(s.latest_close)}</td>
+                    <td className={`px-3 py-2 text-right ${changeColorClass(s.change_pct)}`}>
+                      {formatPercent(s.change_pct)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <h2 className="mb-2 text-lg font-medium">涨跌异动（核心标的）</h2>
+          <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+            <table className="w-full text-sm tabular-nums">
+              <thead className="bg-slate-50 text-left text-slate-500 dark:bg-slate-800">
+                <tr>
+                  <th className="px-3 py-2">代码</th>
+                  <th className="px-3 py-2">名称</th>
+                  <th className="px-3 py-2">行业</th>
+                  <th className="px-3 py-2 text-right">最新价</th>
+                  <th className="px-3 py-2 text-right">涨跌幅</th>
+                </tr>
+              </thead>
+              <tbody>
+                {overview.top_movers.map((s) => (
+                  <tr key={s.security_id} className="border-t border-slate-100 dark:border-slate-800">
+                    <td className="px-3 py-2">{s.code}</td>
+                    <td className="px-3 py-2">
+                      <Link href={`/securities/${s.security_id}`} className="hover:underline">
+                        {s.name}
+                      </Link>
+                    </td>
+                    <td className="px-3 py-2 text-slate-500">{s.industry ?? "--"}</td>
+                    <td className="px-3 py-2 text-right">{formatPrice(s.latest_close)}</td>
+                    <td className={`px-3 py-2 text-right ${changeColorClass(s.change_pct)}`}>
+                      {formatPercent(s.change_pct)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
     </main>
+  );
+}
+
+function Card({ label, value, small }: { label: string; value: string; small?: boolean }) {
+  return (
+    <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+      <div className="text-xs text-slate-500">{label}</div>
+      <div className={`mt-1 font-semibold tabular-nums ${small ? "text-sm" : "text-lg"}`}>
+        {value}
+      </div>
+    </div>
   );
 }
