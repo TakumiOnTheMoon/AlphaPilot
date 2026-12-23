@@ -343,3 +343,14 @@ class BacktestRun(Base, TimestampMixin):
     captured_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+
+    # Phase H: A-share realism, full fee model, benchmark and IS/OOS split.
+    market_rules: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    fee_model: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    benchmark_security_id: Mapped[int | None] = mapped_column(
+        ForeignKey("security_master.security_id"), nullable=True
+    )
+    benchmark_metrics: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    benchmark_curve: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    split_config: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    oos_metrics: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
