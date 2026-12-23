@@ -56,3 +56,21 @@ npm run build
 ## 5. 环境变量
 
 见根 `.env.example`（脱敏模板）。本地复制为 `.env.local`（gitignore）。
+
+## 6. Phase B 本地联调（Mock 数据）
+
+```powershell
+# 1) 启动 PostgreSQL（需 Docker；或自备 PG）并设置 DATABASE_URL（.env.local）
+# 2) 迁移
+cd backend; .\.venv\Scripts\python.exe -m alembic -c alembic.ini upgrade head
+# 3) 幂等写入 Mock 演示数据（15 股 + 3 指数 × 130 交易日 + 质量/冲突样本）
+.\.venv\Scripts\python.exe -m app.worker.seed_mock
+# 4) 启动后端
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+# 5) 启动前端（另一个终端）
+cd ..\frontend; npm run dev   # http://localhost:3000
+```
+
+前端页面：`/`（市场总览）、`/securities`（搜索）、`/watchlist`（自选）、`/securities/[id]`（详情+K线+溯源）、`/system`（数据健康）。
+界面为 **Mock Data** 演示数据，非真实行情。
+

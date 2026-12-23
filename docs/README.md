@@ -52,7 +52,8 @@
 | 文档 | 内容 |
 |------|------|
 | [reports/PHASE_A_PREFLIGHT_REPORT.md](reports/PHASE_A_PREFLIGHT_REPORT.md) | Phase A 预检报告（仓库/ADR 状态/Git/阻塞项） |
-| [reports/PHASE_A_COMPLETION_REPORT.md](reports/PHASE_A_COMPLETION_REPORT.md) | **Phase A 完成报告**（完成项/本地验证/待 CI 的 PG 测试） |
+| [reports/PHASE_A_COMPLETION_REPORT.md](reports/PHASE_A_COMPLETION_REPORT.md) | Phase A 完成报告（数据基础） |
+| [reports/PHASE_B_COMPLETION_REPORT.md](reports/PHASE_B_COMPLETION_REPORT.md) | **Phase B 完成报告（MVP 研究工作台）** |
 
 ### Phase A 工程文档（新增）
 | 文档 | 内容 |
