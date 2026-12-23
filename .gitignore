@@ -1,0 +1,46 @@
+# ---- Secrets / local config (never commit) ----
+.env
+.env.local
+.env.*.local
+*.env.local
+*.pem
+*.key
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ---- Node / frontend ----
+node_modules/
+.next/
+out/
+dist/
+build/
+*.tsbuildinfo
+
+# ---- Databases / local data ----
+*.sqlite3
+*.db
+data/
+
+# ---- IDE / OS ----
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# ---- Logs / temp ----
+logs/
+tmp/
+*.log
+
+# ---- Reference clones (upstream source, NEVER commit) ----
+reference/

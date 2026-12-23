@@ -1,0 +1,135 @@
+# AGENTS.md — AlphaPilot AI 代理与协作者操作规范
+
+> **本文件是本仓库的最高执行规范。** 适用于所有 AI 编码代理（Cline、Claude Code、Cursor、
+> GitHub Copilot、Codex、Windsurf 等）及人类协作者。
+>
+> 规范优先级：**AGENTS.md > README.md > docs/**。与本文冲突的其他文档一律以本文为准。
+>
+> 本仓库当前处于 **Phase 0（方案设计）** 阶段：仓库为全新（greenfield），尚未开始业务编码。
+
+---
+
+## 1. 项目使命
+
+**AlphaPilot** 是面向个人 A 股投资者的**研究、行情分析、策略观察、风险提示与交易记录**平台。
+系统只做信息整理、分析辅助和提醒；用户自行判断并在**券商官方渠道手动下单**。
+
+**明确禁止（红线）：**
+
+| 编号 | 规则 |
+|------|------|
+| R1 | 不得接入任何券商交易接口，不得实现自动下单、自动撤单、自动调仓、自动交易或代客交易 |
+| R2 | 不得读取/保存券商账户密码、验证码或交易凭据 |
+| R3 | 不得伪造行情、财务数据、新闻、研报、回测结果或 AI 分析结果；数据缺失即显示"暂无数据" |
+| R4 | AI 只能基于系统实际提供的数据作答，不得编造价格/财报/公告/来源，不得承诺收益或给出确定性买卖指令 |
+| R5 | 密钥、API Key、凭据仅存本地 `.env.local`（gitignore，永不入库）；仓库只允许 `.env.example` 脱敏模板 |
+| R6 | 不得默认任何第三方数据源免费/稳定/可商用；接入前须核实授权、频率、延迟、复权口径与历史覆盖 |
+| R7 | 不得在未获用户确认时执行破坏性操作、迁移生产数据、修改线上服务或发布版本 |
+| R8 | 每个阶段结束前必须通过质量门禁：lint、typecheck、unit tests、build；不得删测试/跳类型检查制造"通过" |
+
+---
+
+## 2. 产品边界（不做的事）
+
+- ❌ 券商账户登录 / 券商交易授权
+- ❌ 自动下单、撤单、自动调仓、自动交易
+- ❌ 面向公众的投顾服务、收益承诺、个性化保证性买卖指令
+- ❌ 未经授权抓取、分发或再发布受版权保护的数据
+- ❌ 未经验证的实时行情承诺
+
+所有分析、提醒均为**辅助信息，不构成收益保证**。用户须自行核验行情、公告和交易规则并自行承担决策。
+
+---
+
+## 3. 技术栈（Phase 0 选型，待用户确认）
+
+> 选定依据：与同级工程（`antifraud-toolkit` 等）Python 3.12 生态一致；同时满足任务书对
+> 响应式 Web、深色模式、AI Provider 配置、模块化分层的需求。**详见 `docs/decisions/` 的 ADR。**
+
+| 层 | 选型 | 说明 |
+|----|------|------|
+| 后端 | Python 3.12 + FastAPI + Uvicorn | 任务书模块化分层（Application/Domain/Integration/Job） |
+| ORM / 迁移 | SQLAlchemy 2.x + Alembic | 迁移有版本记录与回滚策略 |
+| 调度 | APScheduler | 定时采集、规则评估、通知（幂等、防并发） |
+| 前端 | Next.js (React) + TypeScript + Tailwind CSS | 响应式、浅/深色模式、图表（轻量库） |
+| 数据库 | SQLite（MVP 本地）→ 预留 PostgreSQL 迁移 | 行情大数据量时再评估分区/时序扩展 |
+| 测试 | pytest（后端）+ Playwright（E2E，可选） | 分层测试：单元/集成/E2E |
+| 配置 | `.env.example` 模板 + `.env.local` 本地（gitignore） | 对齐同级工程约定 |
+
+---
+
+## 4. 架构原则
+
+1. 外部数据源通过 **Adapter/Provider 接口**接入，业务不直接依赖供应商。
+2. AI 服务通过统一 **AI Provider 接口**接入（OpenAI-compatible），业务不绑定单一厂商。
+3. 通知通过统一 **Notification Provider 接口**接入（站内/邮件/Telegram/…）。
+4. 规则条件用**可验证的数据结构**表达，**不允许执行用户输入代码**。
+5. 定时任务具备**幂等性与可恢复性**；失败可重试，避免无限重试。
+6. 时间统一存储（UTC），展示按用户时区；A 股交易日历按**中国标准时间（Asia/Shanghai）**处理。
+7. 数据采集、规则计算、通知发送各有独立状态与执行记录。
+8. 数据保留来源信息，不简单覆盖来源冲突；制定优先级与冲突规则并在 UI 提示数据质量。
+
+---
+
+## 5. 目录职责矩阵（Phase 0 规划）
+
+| 路径 | 职责 |
+|------|------|
+| `docs/` | 工程文档体系（需求/架构/数据/API/测试/运维/ADR）；与实现同步 |
+| `docs/decisions/` | 架构决策记录（ADR） |
+| `backend/` | FastAPI 应用（后续 Phase 1 创建）：分层 `api/ application/ domain/ infra/ providers/ jobs/` |
+| `frontend/` | Next.js + TS 应用（后续 Phase 1 创建） |
+| `tests/` | 分层测试（后端 pytest） |
+| `.env.example` | 环境变量模板（占位值，不含真实密钥） |
+| `AGENTS.md` / `README.md` | 最高规范 / 项目总览与文档索引 |
+
+> Phase 0 **不创建** `backend/`、`frontend/` 业务代码，仅产出方案文档。
+
+---
+
+## 6. 命名规范
+
+| 对象 | 规则 | 示例 |
+|------|------|------|
+| 目录/文件 | ASCII 小写；顶层 kebab/single-word；文档用小写连字符；禁止中文 | `docs/alert-rule-engine.md` |
+| 环境变量 | 大写下划线 | `ALPHAPILOT_DB_URL`、`AI_BASE_URL` |
+| API 路径 | RESTful，资源复数 | `/api/v1/watchlists/{id}` |
+| 数据表 | 小写下划线复数 | `alert_rules`、`daily_bars` |
+
+---
+
+## 7. 每次任务的执行规范
+
+1. 明确本次目标与不在范围内的内容。
+2. 阅读相关产品/架构/数据文档。
+3. 检查现有实现，定位真正需要修改的模块。
+4. 提出最小可行改动方案。
+5. 实施代码与必要迁移。
+6. 补充/更新测试。
+7. 执行 lint、typecheck、测试、构建。
+8. 检查移动端/桌面端 UI。
+9. 更新相关文档。
+10. 输出变更摘要、测试结果、风险与未完成事项。
+
+**最终汇报格式**：本次完成 / 关键文件变更 / 架构或数据模型变化 / 测试执行结果 / 未解决问题 / 已知风险 / 下一步建议。
+
+---
+
+## 8. 禁止行为
+
+- ❌ 接入任何券商交易接口或自动交易能力（R1）
+- ❌ 将 `.env.local`、API Key、密钥写入受版本控制的文件、文档或对话日志（R5）
+- ❌ 伪造行情/财务/新闻/研报/回测/AI 结果（R3）
+- ❌ 跳过质量门禁直接交付（R8）
+- ❌ 默认第三方数据源可免费商用（R6）
+- ❌ 未经确认执行破坏性/生产/发布操作（R7）
+
+---
+
+## 9. 决策与问题记录（ADR 摘要）
+
+| 日期 | 记录 |
+|------|------|
+| 2026-12-23 | Phase 0.5 **架构决策冻结（草案）**：新增 `docs/adr/` ADR-0003～ADR-0009（均为 **Proposed 待用户批准**）：PostgreSQL 为正式目标库(SQLite 仅可选测试)、统一时间语义(防未来函数)、行情模型(security_id/原始-标准化/多源冲突/修订)、Provider 架构(capabilities/health/限流/溯源)、任务调度(APScheduler 单调度器+worker，暂不 Celery)、AI 证据链+只读 MCP、投资账本(流水为事实/持仓为派生)。更新 research 的 TARGET_ARCHITECTURE/DOMAIN_MODEL/DATA_PROVIDER_COMPARISON/IMPLEMENTATION_ROADMAP(冻结 Phase A/B 为 MVP)/OPEN_QUESTIONS，创建 PHASE_0_5_DECISION_REPORT.md。**未将任何未批准决策标为 Approved**；未编码/未引入依赖/未部署/未删研究证据。等待用户批准后进入 Phase A。 |
+| 2026-12-23 | Phase 0 调研：GitHub 调研 5 个开源仓库（Sequoia-X/QuantitativeTrading/alphasift/stock-strategy-studio/AKShare），clone 至 gitignore 的 `reference/`（只读、未运行其脚本）。结论：一律自研、只借鉴设计；**Sequoia-X 无 LICENSE → 禁止复制源码**；保留 ADR-0001 后端选型（FastAPI）；数据源需按 `docs/data-sources.md` 核实授权。文档见 `docs/research/`。 |
+| 2026-12-23 | 完成 Phase 0 仓库审计：`D:\Developer\AlphaPilot` 为空目录（非 git 仓库，无代码/文档）。交付 Phase 0 方案文档体系与 ADR-0001（技术栈选型，待用户确认）。尚未开始业务编码。 |

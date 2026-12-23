@@ -1,0 +1,71 @@
+# AlphaPilot 文档地图
+
+> 规范优先级：**AGENTS.md > README.md > docs/**。文档与实现同步；只改代码不更新文档视为缺陷。
+> 当前处于 **Phase 0（方案设计）**，文档为初版设计，随实现迭代更新。
+
+## 文档索引
+
+### 产品与范围
+| 文档 | 内容 |
+|------|------|
+| [PHASE0_AUDIT_AND_PLAN.md](PHASE0_AUDIT_AND_PLAN.md) | **Phase 0 主交付**：仓库审计、差距分析、架构建议、数据源调研计划、MVP 与路线图 |
+| [product-requirements.md](product-requirements.md) | 产品需求（功能模块、核心流程、指标口径） |
+| [product-scope.md](product-scope.md) | 产品边界与 MVP 不含项 |
+| [user-flows.md](user-flows.md) | 核心用户流程 |
+
+### 架构与数据
+| 文档 | 内容 |
+|------|------|
+| [system-architecture.md](system-architecture.md) | 系统分层、模块职责、依赖关系 |
+| [data-architecture.md](data-architecture.md) | 数据架构、统一数据模型、数据质量与存储 |
+| [domain-model.md](domain-model.md) | 核心领域模型与实体关系 |
+| [data-sources.md](data-sources.md) | 数据源候选评估、授权/频率/复权/历史覆盖与待核实清单 |
+| [api-specification.md](api-specification.md) | API 契约（REST 草案） |
+
+### 关键子系统
+| 文档 | 内容 |
+|------|------|
+| [alert-rule-engine.md](alert-rule-engine.md) | 观察规则引擎：规则表达式、去重、冷却、模拟 |
+| [ai-provider-design.md](ai-provider-design.md) | AI Provider 配置与输出约束 |
+| [notification-design.md](notification-design.md) | 通知抽象层与渠道 |
+| [authentication-requirements.md](authentication-requirements.md) | 登录与账户产品要求 |
+| [ux-design.md](ux-design.md) | 视觉与交互设计原则 |
+
+### 质量与运维
+| 文档 | 内容 |
+|------|------|
+| [test-strategy.md](test-strategy.md) | 分层测试策略与质量门禁 |
+| [test-cases.md](test-cases.md) | 测试用例清单（单元/集成/E2E/边界） |
+| [operations-runbook.md](operations-runbook.md) | 运维手册：备份、恢复、故障处理 |
+| [deployment.md](deployment.md) | 部署说明 |
+| [privacy-and-data-handling.md](privacy-and-data-handling.md) | 隐私与数据处理 |
+
+### 规划与决策
+| 文档 | 内容 |
+|------|------|
+| [roadmap.md](roadmap.md) | 分阶段路线图与 MVP 验收标准 |
+| [decisions/](decisions/) | 原架构决策记录（ADR-0001/0002 + 模板，保留不删） |
+| [adr/README.md](adr/README.md) | **Phase 0.5 ADR（ADR-0003～0009，均 Proposed 待批准）索引** |
+| [research/PHASE_0_5_DECISION_REPORT.md](research/PHASE_0_5_DECISION_REPORT.md) | **Phase 0.5 决策冻结报告**（冲突清单/ADR/模型/MVP/风险/批准清单） |
+
+### Phase 0 开源调研（Research & Architecture Assessment）
+| 文档 | 内容 |
+|------|------|
+| [research/README.md](research/README.md) | 调研方法、证据等级、文档索引 |
+| [research/OPEN_SOURCE_PROJECT_MATRIX.md](research/OPEN_SOURCE_PROJECT_MATRIX.md) | 5 仓库总览/评分/结论 |
+| [research/LICENSE_AND_DEPENDENCY_AUDIT.md](research/LICENSE_AND_DEPENDENCY_AUDIT.md) | 许可证与依赖/数据授权审计 |
+| [research/DATA_PROVIDER_COMPARISON.md](research/DATA_PROVIDER_COMPARISON.md) | 数据 Provider 对比与接口草案 |
+| [research/STRATEGY_AND_BACKTEST_REVIEW.md](research/STRATEGY_AND_BACKTEST_REVIEW.md) | 策略/指标/回测（A 股制度） |
+| [research/AI_AND_MCP_REVIEW.md](research/AI_AND_MCP_REVIEW.md) | AI 与只读 MCP 评估 |
+| [research/INTEGRATION_DECISION_MATRIX.md](research/INTEGRATION_DECISION_MATRIX.md) | 逐模块融合决策矩阵 |
+| [research/TARGET_ARCHITECTURE.md](research/TARGET_ARCHITECTURE.md) | 目标架构 |
+| [research/DOMAIN_MODEL.md](research/DOMAIN_MODEL.md) | 领域模型 ER |
+| [research/IMPLEMENTATION_ROADMAP.md](research/IMPLEMENTATION_ROADMAP.md) | Phase 1–N 路线图与验收 |
+| [research/OPEN_QUESTIONS.md](research/OPEN_QUESTIONS.md) | 待用户决策事项 |
+| [research/PROJECTS/](research/PROJECTS/) | 五个项目逐仓库评估单 |
+
+## 维护约定
+
+- 新增/修改功能须同步更新对应文档，禁止只改代码不更新文档。
+- 重大架构或选型变更须新增 ADR（见 `decisions/ADR-0001-template.md`）。
+- 文档链接使用相对路径；改名须同步更新本索引与 `README.md`。
