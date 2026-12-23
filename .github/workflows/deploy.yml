@@ -49,7 +49,7 @@ jobs:
       REMOTE_DIR: ${{ vars.ALPHAPILOT_REMOTE_DIR || '/opt/alphapilot/AlphaPilot' }}
       BACKEND_BIND_PORT: ${{ vars.BACKEND_BIND_PORT || '8000' }}
       FRONTEND_BIND_PORT: ${{ vars.FRONTEND_BIND_PORT || '3000' }}
-      NEXT_PUBLIC_API_BASE_URL: ${{ vars.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8000' }}
+      NEXT_PUBLIC_API_BASE_URL: ${{ vars.NEXT_PUBLIC_API_BASE_URL || 'https://alpha.takumionthemoon.top' }}
     steps:
       - uses: actions/checkout@v7
         with:
