@@ -17,6 +17,7 @@ from datetime import UTC, date, datetime, time
 from enum import StrEnum
 from typing import Any
 
+from app.domain.market_rules import infer_board_limits
 from app.domain.quality import is_point_in_time_available
 
 TRADING_DAYS_PER_YEAR = 252
@@ -178,8 +179,16 @@ def validate_backtest_params(strategy: str, params: dict[str, Any]) -> dict[str,
     return result
 
 
-def validate_market_rules(rules: dict[str, Any] | None) -> dict[str, Any]:
-    merged = {**DEFAULT_MARKET_RULES, **(rules or {})}
+def validate_market_rules(
+    rules: dict[str, Any] | None,
+    *,
+    code: str | None = None,
+    exchange: str | None = None,
+    security_type: str | None = None,
+) -> dict[str, Any]:
+    """Validate/merge market rules and auto-detect board price limits when not explicit."""
+    explicit = rules or {}
+    merged = {**DEFAULT_MARKET_RULES, **explicit}
     unknown = set(merged) - set(DEFAULT_MARKET_RULES)
     if unknown:
         raise ValueError(f"不支持的 A 股规则字段: {', '.join(sorted(unknown))}")
@@ -190,6 +199,19 @@ def validate_market_rules(rules: dict[str, Any] | None) -> dict[str, Any]:
         v = merged[key]
         if isinstance(v, bool) or not isinstance(v, (int, float)) or not (0 < v <= 100):
             raise ValueError(f"{key} 必须在 (0, 100] 之间")
+
+    board = infer_board_limits(
+        code,
+        exchange=exchange,
+        security_type=security_type,
+        default_limit_pct=float(DEFAULT_MARKET_RULES["limit_up_pct"]),
+    )
+    # Explicit request limits always win; otherwise infer from the board type.
+    if "limit_up_pct" not in explicit:
+        merged["limit_up_pct"] = board.limit_up_pct
+    if "limit_down_pct" not in explicit:
+        merged["limit_down_pct"] = board.limit_down_pct
+    merged["board_type"] = board.board_type
     return merged
 
 
@@ -441,10 +463,15 @@ def run_backtest(
     benchmark_security_id: int | None = None,
     split_date: date | None = None,
     in_sample_ratio: float | None = None,
+    code: str | None = None,
+    exchange: str | None = None,
+    security_type: str | None = None,
 ) -> BacktestResult:
     """Replay deterministic bars with strict T-signal / T+1-open fill and A-share realism."""
     validated = validate_backtest_params(strategy, params or {})
-    rules = validate_market_rules(market_rules)
+    rules = validate_market_rules(
+        market_rules, code=code, exchange=exchange, security_type=security_type
+    )
     fees = validate_fee_model(fee_model, fee_rate=fee_rate, slippage_bps=slippage_bps)
     if initial_cash <= 0 or fee_rate < 0 or slippage_bps < 0:
         raise ValueError("initial_cash 必须 > 0，fee_rate/slippage_bps 不能为负")
@@ -581,4 +608,182 @@ def run_backtest(
         in_sample_metrics=in_sample_metrics,
         oos_metrics=oos_metrics,
         blocked_signals=blocked,
+    )
+
+
+MAX_GRID_COMBINATIONS = 25
+GRID_SORT_BY = "in_sample_total_return_pct"
+
+DEFAULT_PARAM_GRIDS: dict[str, dict[str, list[Any]]] = {
+    StrategyName.MA_CROSS.value: {
+        "fast_window": [3, 5, 10],
+        "slow_window": [15, 20, 30],
+    },
+    StrategyName.MOMENTUM.value: {
+        "lookback_window": [5, 10, 20],
+        "threshold_pct": [1.0, 2.0, 5.0],
+    },
+}
+
+
+@dataclass
+class GridCandidate:
+    """One evaluated parameter combination (IS and OOS metrics computed independently)."""
+
+    params: dict[str, Any]
+    in_sample_metrics: BacktestMetrics
+    oos_metrics: BacktestMetrics
+    oos_degradation: float
+    rank: int = 0
+    result: BacktestResult | None = None
+
+
+@dataclass
+class GridSearchResult:
+    strategy: str
+    total_combinations: int
+    evaluated: int
+    skipped_invalid: int
+    max_combinations: int
+    sort_by: str
+    split_config: dict[str, Any]
+    market_rules: dict[str, Any]
+    fee_model: dict[str, Any]
+    rows: list[GridCandidate]
+    notice: str = SIMULATION_NOTICE
+
+
+def run_parameter_grid(
+    bars: list[BacktestBar],
+    *,
+    strategy: str,
+    param_grid: dict[str, list[Any]] | None = None,
+    initial_cash: float = 100000.0,
+    fee_rate: float = 0.0003,
+    slippage_bps: float = 5.0,
+    start: date | None = None,
+    end: date | None = None,
+    data_source: str = "mock",
+    market_rules: dict[str, Any] | None = None,
+    fee_model: dict[str, Any] | None = None,
+    split_date: date | None = None,
+    in_sample_ratio: float | None = None,
+    code: str | None = None,
+    exchange: str | None = None,
+    security_type: str | None = None,
+    max_combinations: int = MAX_GRID_COMBINATIONS,
+    collect_results: bool = False,
+) -> GridSearchResult:
+    """Deterministic parameter grid scan ranked ONLY by in-sample metrics (Phase J).
+
+    Anti-overfitting: candidates are ranked by `in_sample_metrics.total_return_pct`
+    (tie-break: IS annualized return) — never by out-of-sample metrics. Each row also
+    reports `oos_degradation = IS total_return_pct - OOS total_return_pct`. A split
+    (`split_date` or `in_sample_ratio`) is mandatory.
+    """
+    from itertools import product
+
+    if strategy not in STRATEGY_SCHEMAS:
+        raise ValueError(f"不支持的策略: {strategy}")
+    if split_date is None and in_sample_ratio is None:
+        raise ValueError("参数网格扫描必须传入 split_date 或 in_sample_ratio")
+    if split_date is not None and in_sample_ratio is not None:
+        raise ValueError("split_date 与 in_sample_ratio 不能同时指定")
+    if in_sample_ratio is not None and not (0 < in_sample_ratio < 1):
+        raise ValueError("in_sample_ratio 必须在 (0, 1) 之间")
+    if max_combinations <= 0:
+        raise ValueError("max_combinations 必须大于 0")
+
+    schema_keys = set(STRATEGY_SCHEMAS[strategy]["parameters"])
+    grid = dict(DEFAULT_PARAM_GRIDS[strategy]) if param_grid is None else dict(param_grid)
+    if not grid:
+        raise ValueError("参数网格不能为空")
+    unknown = set(grid) - schema_keys
+    if unknown:
+        raise ValueError(f"策略 {strategy} 不支持网格参数: {', '.join(sorted(unknown))}")
+    for key, values in grid.items():
+        if not isinstance(values, (list, tuple)) or len(values) == 0:
+            raise ValueError(f"网格参数 {key} 必须是非空列表")
+        if len(values) > MAX_GRID_COMBINATIONS:
+            raise ValueError(f"网格参数 {key} 取值过多（上限 {MAX_GRID_COMBINATIONS}）")
+    for key in schema_keys:
+        grid.setdefault(key, [STRATEGY_SCHEMAS[strategy]["parameters"][key]["default"]])
+
+    keys = sorted(schema_keys)
+    total = 1
+    for key in keys:
+        total *= len(grid[key])
+    if total > max_combinations:
+        raise ValueError(f"参数组合 {total} 超过上限 {max_combinations}，请缩小候选网格")
+
+    rows: list[GridCandidate] = []
+    skipped_invalid = 0
+    first_result: BacktestResult | None = None
+    for combo in product(*(grid[k] for k in keys)):
+        params = dict(zip(keys, combo, strict=True))
+        try:
+            validate_backtest_params(strategy, params)
+        except ValueError:
+            skipped_invalid += 1
+            continue
+        res = run_backtest(
+            bars,
+            strategy=strategy,
+            params=params,
+            initial_cash=initial_cash,
+            fee_rate=fee_rate,
+            slippage_bps=slippage_bps,
+            start=start,
+            end=end,
+            data_source=data_source,
+            market_rules=market_rules,
+            fee_model=fee_model,
+            split_date=split_date,
+            in_sample_ratio=in_sample_ratio,
+            code=code,
+            exchange=exchange,
+            security_type=security_type,
+        )
+        if res.in_sample_metrics is None or res.oos_metrics is None:  # pragma: no cover
+            raise ValueError("切分配置未产生 IS/OOS 指标")
+        if first_result is None:
+            first_result = res
+        rows.append(
+            GridCandidate(
+                params=res.params,
+                in_sample_metrics=res.in_sample_metrics,
+                oos_metrics=res.oos_metrics,
+                oos_degradation=round(
+                    res.in_sample_metrics.total_return_pct - res.oos_metrics.total_return_pct, 2
+                ),
+                result=res if collect_results else None,
+            )
+        )
+
+    if not rows:
+        raise ValueError("没有有效的参数组合（全部被过滤）")
+
+    # Anti-overfitting: rank strictly by IN-SAMPLE metrics (never OOS).
+    rows.sort(
+        key=lambda r: (
+            -r.in_sample_metrics.total_return_pct,
+            -r.in_sample_metrics.annualized_return_pct,
+            tuple(sorted((k, float(v)) for k, v in r.params.items())),
+        )
+    )
+    for idx, row in enumerate(rows, start=1):
+        row.rank = idx
+
+    assert first_result is not None
+    return GridSearchResult(
+        strategy=strategy,
+        total_combinations=total,
+        evaluated=len(rows),
+        skipped_invalid=skipped_invalid,
+        max_combinations=max_combinations,
+        sort_by=GRID_SORT_BY,
+        split_config=first_result.split_config,
+        market_rules=first_result.market_rules,
+        fee_model=first_result.fee_model,
+        rows=rows,
     )
