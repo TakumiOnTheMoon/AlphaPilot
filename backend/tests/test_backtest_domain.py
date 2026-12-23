@@ -34,6 +34,7 @@ def make_bars(
                 high=close + 1,
                 low=close - 1,
                 close=close,
+                volume=1000,
                 quality_status=quality,
                 is_conflict=conflict,
                 disclosed_at=datetime.combine(d, time(disclosed_hour, 0), tzinfo=UTC),
@@ -85,7 +86,12 @@ def test_t_plus_one_fill_fee_slippage_and_metrics():
     first = res.trades[0]
     assert first.side == "BUY" and first.fill_date > first.signal_date  # T signal -> T+1 fill
     assert first.fill_price == pytest.approx(first.gross / first.quantity)
-    assert first.fee == pytest.approx(first.gross * 0.001, abs=0.01)
+    assert first.fee == pytest.approx(
+        first.commission + first.stamp_tax + first.transfer_fee, abs=0.01
+    )
+    assert first.commission == pytest.approx(max(first.gross * 0.001, 5.0), abs=0.01)
+    assert first.stamp_tax == 0.0  # buy side has no stamp tax
+    assert first.transfer_fee > 0
     assert first.slippage_cost > 0
     assert first.quantity % 100 == 0
     assert res.metrics.trade_count == len(res.trades)
