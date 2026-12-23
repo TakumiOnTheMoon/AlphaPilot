@@ -130,6 +130,7 @@
 
 | 日期 | 记录 |
 |------|------|
+| 2026-12-23 | **Phase A 授权预检与治理**：ADR-0003～0009 标记 **Approved**（用户批准，原理由保留）；ADR-0001 仍**待用户确认**（未 Approved，构成技术栈门槛）；ADR-0001/0002 迁入 `docs/adr/`，`docs/decisions/` 保留历史/转发；Git 初始化(main)基线提交 `1b2de9b`。**因 ADR-0001 未批准，Stage 2–4（后端/前端/DB/领域/Provider/Worker/CI）未执行**；Phase B 未开始。报告见 `docs/reports/PHASE_A_PREFLIGHT_REPORT.md`、`PHASE_A_COMPLETION_REPORT.md`。 |
 | 2026-12-23 | Phase 0.5 **架构决策冻结（草案）**：新增 `docs/adr/` ADR-0003～ADR-0009（均为 **Proposed 待用户批准**）：PostgreSQL 为正式目标库(SQLite 仅可选测试)、统一时间语义(防未来函数)、行情模型(security_id/原始-标准化/多源冲突/修订)、Provider 架构(capabilities/health/限流/溯源)、任务调度(APScheduler 单调度器+worker，暂不 Celery)、AI 证据链+只读 MCP、投资账本(流水为事实/持仓为派生)。更新 research 的 TARGET_ARCHITECTURE/DOMAIN_MODEL/DATA_PROVIDER_COMPARISON/IMPLEMENTATION_ROADMAP(冻结 Phase A/B 为 MVP)/OPEN_QUESTIONS，创建 PHASE_0_5_DECISION_REPORT.md。**未将任何未批准决策标为 Approved**；未编码/未引入依赖/未部署/未删研究证据。等待用户批准后进入 Phase A。 |
 | 2026-12-23 | Phase 0 调研：GitHub 调研 5 个开源仓库（Sequoia-X/QuantitativeTrading/alphasift/stock-strategy-studio/AKShare），clone 至 gitignore 的 `reference/`（只读、未运行其脚本）。结论：一律自研、只借鉴设计；**Sequoia-X 无 LICENSE → 禁止复制源码**；保留 ADR-0001 后端选型（FastAPI）；数据源需按 `docs/data-sources.md` 核实授权。文档见 `docs/research/`。 |
 | 2026-12-23 | 完成 Phase 0 仓库审计：`D:\Developer\AlphaPilot` 为空目录（非 git 仓库，无代码/文档）。交付 Phase 0 方案文档体系与 ADR-0001（技术栈选型，待用户确认）。尚未开始业务编码。 |

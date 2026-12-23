@@ -44,9 +44,15 @@
 | 文档 | 内容 |
 |------|------|
 | [roadmap.md](roadmap.md) | 分阶段路线图与 MVP 验收标准 |
-| [decisions/](decisions/) | 原架构决策记录（ADR-0001/0002 + 模板，保留不删） |
-| [adr/README.md](adr/README.md) | **Phase 0.5 ADR（ADR-0003～0009，均 Proposed 待批准）索引** |
+| [decisions/](decisions/README.md) | 原架构决策历史位置（已合并至 `adr/`；保留历史/转发） |
+| [adr/README.md](adr/README.md) | **ADR 统一目录（ADR-0001～0009 + 0100 模板）索引与状态** |
 | [research/PHASE_0_5_DECISION_REPORT.md](research/PHASE_0_5_DECISION_REPORT.md) | **Phase 0.5 决策冻结报告**（冲突清单/ADR/模型/MVP/风险/批准清单） |
+
+### 实施报告
+| 文档 | 内容 |
+|------|------|
+| [reports/PHASE_A_PREFLIGHT_REPORT.md](reports/PHASE_A_PREFLIGHT_REPORT.md) | **Phase A 预检报告**（仓库/ADR 状态/Git/阻塞项） |
+| [reports/PHASE_A_COMPLETION_REPORT.md](reports/PHASE_A_COMPLETION_REPORT.md) | **Phase A 状态报告**（完成范围/阻塞/测试与 CI 证据/Phase B 前置） |
 
 ### Phase 0 开源调研（Research & Architecture Assessment）
 | 文档 | 内容 |

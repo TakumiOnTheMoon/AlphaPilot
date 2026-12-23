@@ -55,7 +55,9 @@ AlphaPilot/
 | [docs/roadmap.md](docs/roadmap.md) | 分阶段路线图与 MVP 验收 |
 | [docs/research/README.md](docs/research/README.md) | Phase 0 开源项目调研与融合设计（5 仓库评估/许可证/决策矩阵） |
 | [docs/research/PHASE_0_5_DECISION_REPORT.md](docs/research/PHASE_0_5_DECISION_REPORT.md) | Phase 0.5 架构决策冻结报告（ADR 草案/冲突/风险/批准清单） |
-| [docs/adr/README.md](docs/adr/README.md) | Phase 0.5 ADR 草案（ADR-0003～0009，均 Proposed 待批准） |
+| [docs/adr/README.md](docs/adr/README.md) | ADR 统一目录（ADR-0001～0009 + 0100 模板）索引与状态 |
+| [docs/reports/PHASE_A_PREFLIGHT_REPORT.md](docs/reports/PHASE_A_PREFLIGHT_REPORT.md) | Phase A 预检报告（阻塞项：ADR-0001 未批准） |
+| [docs/reports/PHASE_A_COMPLETION_REPORT.md](docs/reports/PHASE_A_COMPLETION_REPORT.md) | Phase A 状态报告（完成范围/阻塞/DoD 实际状态） |
 
 ## 开发约定
 
