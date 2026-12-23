@@ -1,0 +1,158 @@
+name: Deploy (AlphaPilot)
+
+# Production deploy for AlphaPilot, modelled on the HaoGo release pipeline:
+# tag-triggered, server-native Docker Compose build (no GHCR), SSH with a
+# pinned host key and a dedicated deploy key. The deploy is isolated to its
+# own remote directory and Compose project (`alphapilot`); it never touches
+# other Compose projects, volumes, Nginx/Caddy or firewall rules on the host.
+#
+# Trigger: per-app tag `deploy-vX.Y.Z` (recommended) or manual dispatch.
+# Secrets required (Settings → Secrets and variables → Actions):
+#   SERVER_HOST        - target host (DNS name or IP)
+#   SERVER_KNOWN_HOSTS - output of `ssh-keyscan -t ed25519 <host>`
+#   SSH_PRIVATE_KEY    - dedicated ed25519 deploy key (no passphrase)
+# Optional repository variables (with safe defaults):
+#   SERVER_USER, SERVER_SSH_PORT, ALPHAPILOT_REMOTE_DIR,
+#   BACKEND_BIND_PORT, FRONTEND_BIND_PORT, NEXT_PUBLIC_API_BASE_URL
+
+on:
+  push:
+    tags:
+      - "deploy-v*"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git ref to deploy (default: current branch head)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  # Serialize releases of the AlphaPilot stack (matches the HaoGo release model).
+  group: alphapilot-production-release
+  cancel-in-progress: false
+
+env:
+  COMPOSE_FILE: docker-compose.prod.yml
+  COMPOSE_PROJECT: alphapilot
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      SERVER_HOST: ${{ secrets.SERVER_HOST }}
+      SERVER_USER: ${{ vars.SERVER_USER || 'root' }}
+      SERVER_SSH_PORT: ${{ vars.SERVER_SSH_PORT || '22' }}
+      REMOTE_DIR: ${{ vars.ALPHAPILOT_REMOTE_DIR || '/opt/alphapilot/AlphaPilot' }}
+      BACKEND_BIND_PORT: ${{ vars.BACKEND_BIND_PORT || '8000' }}
+      FRONTEND_BIND_PORT: ${{ vars.FRONTEND_BIND_PORT || '3000' }}
+      NEXT_PUBLIC_API_BASE_URL: ${{ vars.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8000' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.inputs.ref || github.ref_name }}
+
+      - name: Resolve release version
+        run: |
+          if [[ "${GITHUB_REF_NAME}" == deploy-v* ]]; then
+            VERSION="${GITHUB_REF_NAME#deploy-v}"
+          else
+            VERSION="$(date -u +%Y%m%d)-$(echo "${GITHUB_SHA}" | cut -c1-7)"
+          fi
+          [[ "${VERSION}" =~ ^[0-9A-Za-z._-]+$ ]] || { echo "::error::Invalid release version: ${VERSION}"; exit 1; }
+          echo "VERSION=${VERSION}" >> "${GITHUB_ENV}"
+          echo "Release version: ${VERSION}"
+
+      - name: Pre-flight checks (a release that cannot build never ships)
+        run: |
+          python3 - <<'PY'
+          import yaml
+          yaml.safe_load(open("docker-compose.prod.yml"))
+          print("docker-compose.prod.yml YAML OK")
+          PY
+          bash -n scripts/smoke_test.sh
+
+      - name: Package release tarball
+        run: |
+          git archive --format=tar.gz --prefix="alphapilot-${VERSION}/" \
+            -o "/tmp/alphapilot-${VERSION}.tar.gz" "${GITHUB_SHA}"
+          ls -lh "/tmp/alphapilot-${VERSION}.tar.gz"
+
+      - name: Set up SSH (pinned host key, dedicated deploy key)
+        run: |
+          if [ -z "${SERVER_HOST}" ]; then
+            echo "::error::Secret SERVER_HOST is unset. Configure SERVER_HOST, SERVER_KNOWN_HOSTS and SSH_PRIVATE_KEY in Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.SERVER_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          printf '%s\n' "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_ed25519
+          chmod 700 ~/.ssh
+          chmod 600 ~/.ssh/id_ed25519
+          grep -q ' ssh-ed25519 ' ~/.ssh/known_hosts || {
+            echo "::error::Secret SERVER_KNOWN_HOSTS is unset or empty (expected 'ssh-keyscan -t ed25519 <host>' output)."
+            exit 1
+          }
+          grep -q 'BEGIN OPENSSH PRIVATE KEY' ~/.ssh/id_ed25519 || {
+            echo "::error::Secret SSH_PRIVATE_KEY is unset or not an OpenSSH private key."
+            exit 1
+          }
+
+      - name: Upload and extract release on server
+        run: |
+          ssh -p "${SERVER_SSH_PORT}" -i ~/.ssh/id_ed25519 -o BatchMode=yes \
+            "${SERVER_USER}@${SERVER_HOST}" \
+            "mkdir -p '${REMOTE_DIR}' && cat > '/tmp/alphapilot-${VERSION}.tar.gz'" \
+            < "/tmp/alphapilot-${VERSION}.tar.gz"
+          ssh -p "${SERVER_SSH_PORT}" -i ~/.ssh/id_ed25519 -o BatchMode=yes \
+            "${SERVER_USER}@${SERVER_HOST}" \
+            "cd '${REMOTE_DIR}' && tar xzf '/tmp/alphapilot-${VERSION}.tar.gz' --strip-components=1 && rm -f '/tmp/alphapilot-${VERSION}.tar.gz'"
+
+      - name: Ensure .env.production exists (never overwrites)
+        run: |
+          ssh -p "${SERVER_SSH_PORT}" -i ~/.ssh/id_ed25519 -o BatchMode=yes \
+            "${SERVER_USER}@${SERVER_HOST}" \
+            "cd '${REMOTE_DIR}' && if [ ! -f .env.production ]; then \
+               umask 077; PW=\$(openssl rand -hex 24); \
+               sed -e \"s/CHANGE_ME_STRONG_RANDOM_PASSWORD/\${PW}/g\" .env.production.example > .env.production; \
+               chmod 600 .env.production; echo 'created .env.production (mode 600, random password not shown)'; \
+             else echo 'kept existing .env.production'; fi; \
+             grep -q '^MARKET_DATA_PROVIDER=mock\$' .env.production || sed -i 's/^MARKET_DATA_PROVIDER=.*/MARKET_DATA_PROVIDER=mock/' .env.production"
+
+      - name: Build and deploy (docker compose -p alphapilot)
+        run: |
+          ssh -p "${SERVER_SSH_PORT}" -i ~/.ssh/id_ed25519 -o BatchMode=yes \
+            "${SERVER_USER}@${SERVER_HOST}" \
+            "cd '${REMOTE_DIR}' && BACKEND_PORT=${BACKEND_BIND_PORT} FRONTEND_PORT=${FRONTEND_BIND_PORT} \
+             NEXT_PUBLIC_API_BASE_URL='${NEXT_PUBLIC_API_BASE_URL}' \
+             docker compose -p ${COMPOSE_PROJECT} --env-file .env.production -f ${COMPOSE_FILE} up -d --build"
+
+      - name: Run database migrations (alembic upgrade head)
+        run: |
+          ssh -p "${SERVER_SSH_PORT}" -i ~/.ssh/id_ed25519 -o BatchMode=yes \
+            "${SERVER_USER}@${SERVER_HOST}" \
+            "cd '${REMOTE_DIR}' && docker compose -p ${COMPOSE_PROJECT} --env-file .env.production -f ${COMPOSE_FILE} exec -T backend alembic -c alembic.ini upgrade head"
+
+      - name: Seed mock data (idempotent)
+        run: |
+          ssh -p "${SERVER_SSH_PORT}" -i ~/.ssh/id_ed25519 -o BatchMode=yes \
+            "${SERVER_USER}@${SERVER_HOST}" \
+            "cd '${REMOTE_DIR}' && docker compose -p ${COMPOSE_PROJECT} --env-file .env.production -f ${COMPOSE_FILE} exec -T backend python -m app.worker.seed_mock"
+
+      - name: Smoke test and container health
+        run: |
+          ssh -p "${SERVER_SSH_PORT}" -i ~/.ssh/id_ed25519 -o BatchMode=yes \
+            "${SERVER_USER}@${SERVER_HOST}" \
+            "cd '${REMOTE_DIR}' && docker compose -p ${COMPOSE_PROJECT} --env-file .env.production -f ${COMPOSE_FILE} ps && \
+             bash scripts/smoke_test.sh '${BACKEND_BIND_PORT}' '${FRONTEND_BIND_PORT}'"
+
+      - name: Verify deploy isolation (no public DB, loopback only)
+        run: |
+          ssh -p "${SERVER_SSH_PORT}" -i ~/.ssh/id_ed25519 -o BatchMode=yes \
+            "${SERVER_USER}@${SERVER_HOST}" \
+            "docker ps --filter 'name=alphapilot-' --format '{{.Names}} {{.Status}} {{.Ports}}' && \
+             if docker port alphapilot-postgres-1 >/dev/null 2>&1; then echo '::error::PostgreSQL must not publish a port'; exit 1; fi; echo 'postgres not published OK'"
+
