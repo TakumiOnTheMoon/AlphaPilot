@@ -57,3 +57,16 @@ class JobStatus(StrEnum):
     FAILED = "failed"
     TIMEOUT = "timeout"
     SKIPPED = "skipped"
+
+
+class TransactionType(StrEnum):
+    """Ledger transaction types (Phase C / ADR-0009; append-only facts)."""
+
+    BUY = "BUY"
+    SELL = "SELL"
+    DIVIDEND = "DIVIDEND"
+    SPLIT = "SPLIT"
+    RIGHTS = "RIGHTS"
+    FEE = "FEE"
+    ADJUSTMENT = "ADJUSTMENT"
+    REVERSAL = "REVERSAL"

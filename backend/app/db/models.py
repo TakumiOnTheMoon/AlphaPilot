@@ -189,3 +189,57 @@ class WatchlistItem(Base, TimestampMixin):
     __table_args__ = (
         UniqueConstraint("watchlist_id", "security_id", name="uq_watchlist_items_wl_sec"),
     )
+
+
+class Account(Base, TimestampMixin):
+    """Ledger account ownership (Phase C / ADR-0009).
+
+    Only bookkeeping metadata — NEVER broker login credentials, tokens or API keys (R2/R5).
+    """
+
+    __tablename__ = "accounts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    currency: Mapped[str] = mapped_column(String(8), nullable=False, default="CNY")
+    benchmark_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+    __table_args__ = (UniqueConstraint("name", name="uq_accounts_name"),)
+
+
+class LedgerTransaction(Base, TimestampMixin):
+    """Append-only ledger fact (Phase C / ADR-0009).
+
+    Positions are NEVER stored as a mutable source of truth; they are derived by replaying
+    these transactions in chronological order. Corrections use REVERSAL rows referencing
+    `reverses_tx_id`, never physical deletion.
+    """
+
+    __tablename__ = "ledger_transactions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.id"), nullable=False)
+    security_id: Mapped[int | None] = mapped_column(
+        ForeignKey("security_master.security_id"), nullable=True
+    )
+    tx_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    quantity: Mapped[float | None] = mapped_column(Float, nullable=True)
+    price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    fee: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    tax: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    other_fee: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    business_time: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    captured_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    idempotency_key: Mapped[str] = mapped_column(String(256), nullable=False)
+    reverses_tx_id: Mapped[int | None] = mapped_column(
+        ForeignKey("ledger_transactions.id"), nullable=True
+    )
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint("idempotency_key", name="uq_ledger_transactions_idempotency_key"),
+    )
