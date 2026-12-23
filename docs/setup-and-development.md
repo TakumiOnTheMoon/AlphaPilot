@@ -87,6 +87,15 @@ cd ..\frontend; npm run dev   # http://localhost:3000
 - API：`POST /api/v1/ai/brief`、`GET /api/v1/ai/notes`、`GET /api/v1/mcp/tools`、`POST /api/v1/mcp/rpc`（仅白名单只读工具 `tools/list`/`tools/call`，无写库/Shell/文件/交易）。
 - 前端：个股详情页「AI 研究简报与证据链」卡片、`/system`「MCP 工具白名单」区块。
 
+## 9. Phase E 观察规则与站内提醒（本地）
+
+- 迁移增加到 `0005_alerts_and_notifications`（`alert_rules`/`alert_events`）；CI 的 `downgrade -1` 覆盖 `0005↔0004`。
+- 规则类型白名单：`PRICE_ABOVE` / `PRICE_BELOW` / `PCT_CHANGE_ABOVE` / `QUALITY_ALERT`；结构化参数校验，不执行任何用户输入代码；按 `disclosed_at` 防未来函数并支持冷却期与幂等去重。
+- 通知仅站内（DB 持久化 `alert_events`）+ 控制台/日志适配器；无 SMTP/Telegram/Webhook 密钥，不触发交易或修改账本。
+- API：`/api/v1/alerts/rules*`、`/api/v1/alerts/evaluate`、`/api/v1/alerts/events*`；MCP 只读新增 `get_alert_events`（无规则写工具）。
+- 手动扫描：`python -m app.worker.alert_job` 或 `POST /api/v1/alerts/evaluate`；前端提醒中心 `/alerts`。
+
+
 - 前端页面：`/portfolio`（持仓与账本）。
 
 
