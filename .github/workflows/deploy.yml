@@ -154,5 +154,6 @@ jobs:
           ssh -p "${SERVER_SSH_PORT}" -i ~/.ssh/id_ed25519 -o BatchMode=yes \
             "${SERVER_USER}@${SERVER_HOST}" \
             "docker ps --filter 'name=alphapilot-' --format '{{.Names}} {{.Status}} {{.Ports}}' && \
-             if docker port alphapilot-postgres-1 >/dev/null 2>&1; then echo '::error::PostgreSQL must not publish a port'; exit 1; fi; echo 'postgres not published OK'"
+             PG_PORTS=\$(docker port alphapilot-postgres-1 2>/dev/null || true); \
+             if [ -n \"\${PG_PORTS}\" ]; then echo '::error::PostgreSQL must not publish a port'; echo \"\$PG_PORTS\"; exit 1; fi; echo 'postgres not published OK'"
 
