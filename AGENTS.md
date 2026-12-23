@@ -6,8 +6,9 @@
 > 规范优先级：**AGENTS.md > README.md > docs/**。与本文冲突的其他文档一律以本文为准。
 >
 > 本仓库已完成 **Phase A（数据基础）**、**Phase B（MVP 研究工作台）**、**Phase C（投资账本与持仓派生层）**、
-> **Phase D（AI 证据链与只读 MCP 服务）** 与 **Phase E（观察规则与站内提醒引擎）**；
-> 当前为单用户本地模式（Mock 数据），等待下一阶段授权。规范与红线持续有效。
+> **Phase D（AI 证据链与只读 MCP 服务）**、**Phase E（观察规则与站内提醒引擎）** 与
+> **Phase F（真实数据源 AKShare 合规核实与可插拔适配器）**；当前默认为单用户本地 Mock 模式，
+> AKShare 仅可选个人研究/非商用，等待下一阶段授权。规范与红线持续有效。
 
 ---
 
@@ -132,6 +133,7 @@
 
 | 日期 | 记录 |
 |------|------|
+| 2026-12-23 | **Phase F 真实数据源（AKShare）合规核实与可插拔适配器完成**：`docs/data-sources.md` §5 与 ADR-0006 明确 AKShare 库 MIT ≠ 数据授权，**仅限个人研究/学习/非商用**；新增 `MARKET_DATA_PROVIDER=mock`（可选 `akshare`）与启动日志；可选依赖 `[akshare]` 隔离（核心/CI 不安装）；`app/providers/akshare.py` 实现 MarketDataProvider（capabilities/health/timeout/retry/rate-limit/provenance，保守 `disclosed_at`，结构化错误），`app/providers/factory.py` 与 `app/worker/akshare_ingestion.py`（质量过滤、多源冲突标记不覆盖）；`/api/v1/data-health` 与顶栏/系统页动态展示数据源与能力/风险；7 个离线 fixture 单测确保 CI 无外网请求。本地验证：`pytest 69 passed/0 skipped`、ruff/mypy 通过、`tsc/vitest(31)/build` 通过、0005 升降级通过。详见 `docs/reports/PHASE_F_COMPLETION_REPORT.md`。 |
 | 2026-12-23 | **Phase E 观察规则与站内提醒引擎完成**：新增 `alert_rules`/`alert_events`（迁移 `0005_alerts_and_notifications`，结构化参数 JSONB、幂等键、证据快照、已读状态）、纯函数 `app/domain/alerts.py`（4 类白名单规则、`as_of`/`disclosed_at` 防未来函数、冷却期与幂等去重、每条触发绑定 `EvidenceRef`）、站内+日志通知适配器（无 SMTP/Telegram/Webhook）、`app/worker/alert_job.py`（复用 `run_job` 落 `job_runs` + APScheduler 注册）；API（`/api/v1/alerts/rules*`、`/alerts/evaluate`、`/alerts/events*`，无交易/账本写入）、MCP 只读新增 `get_alert_events`；前端 `/alerts` 提醒中心与未读徽章。本地验证：`pytest 62 passed/0 skipped`、ruff/mypy 通过、`tsc/vitest(28)/build` 通过、0005 升降级通过。AKShare 仍待核实，未触碰策略回测、券商交易。详见 `docs/reports/PHASE_E_COMPLETION_REPORT.md`。 |
 | 2026-12-23 | **Phase D AI 证据链与只读 MCP 服务完成**：新增 `ai_research_notes`（迁移 `0004_ai_evidence`，JSONB 证据链/结构化输出）、纯函数 `app/domain/evidence.py`（`EvidenceRef`/`ResearchBrief`，`as_of` 防未来函数，每条结论绑定证据）、确定性 Provider（无真实 LLM Key）、零依赖只读 MCP 注册表与 JSON-RPC 适配器（5 个白名单工具，拒绝写库/Shell/文件/交易）、API（`/api/v1/ai/brief`、`/ai/notes`、`/mcp/tools`、`/mcp/rpc`）；前端个股详情页证据链卡片与 `/system` MCP 白名单区块，并修复 Next 14 `params` 500。本地验证：`pytest 51 passed/0 skipped`、ruff/mypy 通过、`tsc/vitest(23)/build` 通过、0004 升降级通过。AKShare 仍待核实，未触碰策略回测、券商交易。详见 `docs/reports/PHASE_D_COMPLETION_REPORT.md`。 |
 | 2026-12-23 | **Phase C 投资账本与持仓派生层完成**：新增 `accounts`/`ledger_transactions`（迁移 `0003_portfolio_ledger`，append-only + `idempotency_key` 唯一约束 + `reverses_tx_id` 审计冲正）、纯函数持仓派生引擎 `app/domain/ledger.py`（加权平均成本、已实现/未实现盈亏、现金流，覆盖买卖/分红/送转/配股/费用/手工调整/冲正）、API（`/api/v1/accounts`、`/api/v1/ledger/transactions*`、`/api/v1/portfolio/positions`，无 DELETE 接口，`data_source: "mock"`）；前端 `/portfolio` 持仓与账本页（总览卡片/明细/录入表单/冲正二次确认）。本地验证：`pytest 41 passed/0 skipped`（含 PG 集成）、ruff/mypy 通过、`tsc/vitest(20)/build` 通过、0003 升降级通过。AKShare 仍待核实，未触碰 AI/MCP、策略回测、券商交易。详见 `docs/reports/PHASE_C_COMPLETION_REPORT.md`。 |

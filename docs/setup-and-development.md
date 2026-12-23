@@ -95,6 +95,14 @@ cd ..\frontend; npm run dev   # http://localhost:3000
 - API：`/api/v1/alerts/rules*`、`/api/v1/alerts/evaluate`、`/api/v1/alerts/events*`；MCP 只读新增 `get_alert_events`（无规则写工具）。
 - 手动扫描：`python -m app.worker.alert_job` 或 `POST /api/v1/alerts/evaluate`；前端提醒中心 `/alerts`。
 
+## 10. Phase F 可选 AKShare 数据源（个人研究/非商用）
+
+- 默认 `MARKET_DATA_PROVIDER=mock`；`akshare` 需显式安装 `pip install -e ".[akshare]"` 并在 `backend/.env.local` 设置 `MARKET_DATA_PROVIDER=akshare`。
+- 合规边界见 `docs/data-sources.md` §5：库 MIT ≠ 数据授权，仅限个人研究/学习/非商用、不得对外服务或再分发；付费数据/券商接口一律不接入。
+- 手动本地沙盒采集：`python -m app.worker.akshare_ingestion`（或 `run_akshare_ingestion(codes=[("600000", "SH")])`）；经质量校验过滤，与 Mock 冲突时双向标记 `is_conflict`，不覆盖既有记录；故障返回结构化错误并降级 Mock。
+- CI 与 `pytest -q` 不安装/不调用真实 AKShare，全部走离线 fixture。
+
+
 
 - 前端页面：`/portfolio`（持仓与账本）。
 

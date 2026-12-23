@@ -1,7 +1,8 @@
 # AlphaPilot 文档地图
 
 > 规范优先级：**AGENTS.md > README.md > docs/**。文档与实现同步；只改代码不更新文档视为缺陷。
-> 当前已完成 **Phase A / Phase B / Phase C / Phase D / Phase E**（单用户本地模式，Mock 数据）；文档与实现同步更新。
+> 当前已完成 **Phase A / Phase B / Phase C / Phase D / Phase E / Phase F**（默认 Mock 数据；
+> AKShare 仅可选个人研究/非商用）；文档与实现同步更新。
 
 ## 文档索引
 
@@ -57,6 +58,7 @@
 | [reports/PHASE_C_COMPLETION_REPORT.md](reports/PHASE_C_COMPLETION_REPORT.md) | **Phase C 完成报告（投资账本与持仓派生层）** |
 | [reports/PHASE_D_COMPLETION_REPORT.md](reports/PHASE_D_COMPLETION_REPORT.md) | **Phase D 完成报告（AI 证据链与只读 MCP 服务）** |
 | [reports/PHASE_E_COMPLETION_REPORT.md](reports/PHASE_E_COMPLETION_REPORT.md) | **Phase E 完成报告（观察规则与站内提醒引擎）** |
+| [reports/PHASE_F_COMPLETION_REPORT.md](reports/PHASE_F_COMPLETION_REPORT.md) | **Phase F 完成报告（AKShare 合规核实与可插拔适配器）** |
 | [HANDOFF_CONTEXT.md](HANDOFF_CONTEXT.md) | **开发交接上下文（给下一个开发 Agent 的现状快照/接手步骤）** |
 
 ### Phase A 工程文档（新增）
