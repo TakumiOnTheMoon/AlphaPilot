@@ -102,6 +102,14 @@ cd ..\frontend; npm run dev   # http://localhost:3000
 - 手动本地沙盒采集：`python -m app.worker.akshare_ingestion`（或 `run_akshare_ingestion(codes=[("600000", "SH")])`）；经质量校验过滤，与 Mock 冲突时双向标记 `is_conflict`，不覆盖既有记录；故障返回结构化错误并降级 Mock。
 - CI 与 `pytest -q` 不安装/不调用真实 AKShare，全部走离线 fixture。
 
+## 11. Phase G 确定性策略与最小回测（本地模拟）
+
+- 迁移增加到 `0006_backtest_runs`；CI 的 `downgrade -1` 覆盖 `0006↔0005`。
+- 白名单策略 `MA_CROSS` / `MOMENTUM`（无 eval/exec），按 `disclosed_at` 防未来函数、T 日收盘信号 T+1 开盘成交，计入手续费与滑点，质量非 ok/冲突 bar 跳过。
+- 回测结果仅存 `backtest_runs`（模拟），**不写 `ledger_transactions`、不接入券商交易**；结果标注"历史模拟，不构成投资建议"。
+- API：`GET /api/v1/backtest/strategies`、`POST/GET /api/v1/backtest/runs`、`GET /api/v1/backtest/runs/{run_id}`；MCP 只读新增 `get_backtest_runs`。前端页面 `/backtest`（原生 SVG 净值曲线）。
+
+
 
 
 - 前端页面：`/portfolio`（持仓与账本）。
