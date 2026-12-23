@@ -51,10 +51,12 @@ class MarketDataProvider(Protocol):
 - **Source Priority**：多源优先级配置驱动（标准化/展示选择）；保留所有源原始记录。
 - **Data Provenance**：每条数据带 `source`/`captured_at`/`source_version`/`revision`（见 ADR-0004）。
 
-## AKShare 定位（红线 R6）
+## AKShare 定位（红线 R6；Phase F 核实更新）
 
-- AKShare 仍为**候选 Adapter**；**未核实数据授权前不得标记为"已通过"**，不得作为生产默认源。
-- 先通过 `docs/data-sources.md` 待核实清单（授权/频率/延迟/复权/历史覆盖）后再启用。
+- **库许可**：AKShare 代码为 MIT，但软件许可证 ≠ 数据授权；其聚合的公开数据源各有独立 ToS。
+- **核实结论**：仅限**个人研究/学习/非商用**（opt-in），不得对外服务或再分发；详见 `docs/data-sources.md` §5。
+- **默认基线**：`MARKET_DATA_PROVIDER=mock`；`akshare` 为可选依赖 `[project.optional-dependencies] akshare`，CI 与常规 `pytest -q` 永远不发起外网请求。
+- **边界**：超时/限流/依赖缺失返回结构化错误并降级到 Mock 基线，不覆盖既有记录，不伪造数据；UI 明确标注 `AKShare (Personal Research)`。
 
 ## 技术影响
 

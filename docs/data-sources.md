@@ -36,3 +36,24 @@
 
 - 数据源选择与授权确认。
 - 是否允许引入付费数据服务（成本/合规需用户确认）。
+
+## 5. AKShare 核实结论与风险边界（Phase F，2026-12-23）
+
+> 结论：**AKShare 仅作为可选的个人研究/学习用适配器（非商用、非默认源）**。
+> 软件许可证 ≠ 数据授权；未获得商业授权前，不得用于对外服务或再分发数据。
+
+| 维度 | 核实结论 | 依据 / 说明 |
+|------|----------|-------------|
+| 库来源与许可 | `https://github.com/akfamily/akshare`，MIT（库代码） | `docs/research/PROJECTS/AKSHARE_REVIEW.md`、`docs/research/LICENSE_AND_DEPENDENCY_AUDIT.md`（GitHub API 实测） |
+| 数据实际来源 | 聚合多家公开财经站点/接口，字段与可用性与目标站点强耦合 | 公开站点各自的 ToS、频率限制与版权条款**未逐一获得商用授权** |
+| 使用边界 | **仅限个人研究/学习/非商用**；禁止再分发、禁止公开服务、禁止自动化高频抓取 | 红线 R6；AKShare 项目文档与公开源条款均以个人研究为主 |
+| 延迟 / 复权 / 覆盖 | 日线通常为收盘后快照；不同接口复权口径（`none`/`qfq`/`hfq`）与历史覆盖随源变化，需逐标的校验 | 适配器默认仅请求 `none` 复权，并保留 `source_version` 与 `disclosed_at` |
+| 限流与反爬 | 客户端默认 QPS ≤ 5（由 `PROVIDER_RATE_LIMIT_PER_SECOND` 控制），有限重试 + 超时预算；触发限流即退避/降级 | ADR-0006 `ProviderInvoker`；避免高频请求导致目标站点封禁 |
+| 故障降级 | 依赖未安装 / 网络超时 / 限流 / 字段异常 → 返回结构化 `ProviderError` 并记录日志，**不崩溃、不伪造数据**；保留既有 Mock 记录，自动以 Mock 为基线展示 | 红线 R3；多源冲突保留而不覆盖（ADR-0005） |
+| 准入结论 | **可选启用（opt-in）**，默认 `MARKET_DATA_PROVIDER=mock`；UI 与 API 明确标注 `AKShare (Personal Research)` | 不得作为 CI/生产默认源；付费数据/券商接口一律不接入 |
+
+### 使用约束
+- 仅 `pip install -e ".[akshare]"` 后显式设置 `MARKET_DATA_PROVIDER=akshare` 才会加载 AKShare；核心依赖不含 `akshare`。
+- `pytest -q` 与 CI 永远只走 Mock + 本地固定 fixture，不发起外网请求。
+- 采集结果写入 `raw_market_data` 与 `market_bars` 时保留 `source="akshare"`、`source_version`、`revision`、`business_time`/`disclosed_at`/`captured_at`，经 `DataQualityValidator` 过滤；与 Mock 同日同标的共存时以 `is_conflict` 标记，不覆盖既有记录。
+

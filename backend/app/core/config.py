@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     scheduler_timezone: str = "Asia/Shanghai"
 
     # Provider governance defaults (ADR-0006)
+    market_data_provider: str = Field(default="mock", pattern="^(mock|akshare)$")
     provider_timeout_seconds: float = 10.0
     provider_max_retries: int = 3
     provider_rate_limit_per_second: float = 5.0
@@ -42,6 +43,10 @@ class Settings(BaseSettings):
     @property
     def is_postgres(self) -> bool:
         return self.database_url.startswith("postgresql")
+
+    @property
+    def is_mock_provider(self) -> bool:
+        return self.market_data_provider == "mock"
 
 
 @lru_cache
