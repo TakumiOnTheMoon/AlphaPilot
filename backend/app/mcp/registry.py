@@ -1,7 +1,7 @@
 """Read-only MCP tool registry with strict whitelist validation (Phase D / ADR-0008).
 
 Zero external MCP SDK dependency: lightweight JSON-RPC 2.0 dispatcher over the existing
-read-only query functions. Only five whitelisted tools are exposed; every tool has
+read-only query functions. Only whitelisted read-only tools are exposed; every tool has
 `read_only=True` and `side_effects="none"`. No write, shell, file or broker tools exist.
 """
 
@@ -95,6 +95,21 @@ READ_ONLY_TOOLS: dict[str, MCPToolDefinition] = {
                 "account_id": {"type": "integer", "minimum": 1},
             },
             "required": ["security_id"],
+            "additionalProperties": False,
+        },
+    ),
+    "get_alert_events": MCPToolDefinition(
+        name="get_alert_events",
+        description="查询站内提醒事件与证据快照（只读；不提供规则创建/修改/删除工具）。",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "is_read": {"type": "boolean"},
+                "rule_id": {"type": "integer", "minimum": 1},
+                "security_id": {"type": "integer", "minimum": 1},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 200, "default": 50},
+                "offset": {"type": "integer", "minimum": 0, "default": 0},
+            },
             "additionalProperties": False,
         },
     ),

@@ -37,7 +37,7 @@ def test_migration_0004_roundtrip():
     from app.db.session import get_engine
 
     cfg = Config("alembic.ini")
-    command.downgrade(cfg, "-1")
+    command.downgrade(cfg, "0003_portfolio_ledger")
     assert "ai_research_notes" not in inspect(get_engine()).get_table_names()
 
     command.upgrade(cfg, "head")
@@ -158,6 +158,7 @@ def test_mcp_tools_and_jsonrpc_readonly():
         "get_security_bars",
         "get_portfolio_positions",
         "build_evidence_brief",
+        "get_alert_events",
     }
     assert all(t["read_only"] and t["side_effects"] == "none" for t in tbody["tools"])
 
@@ -177,6 +178,7 @@ def test_mcp_tools_and_jsonrpc_readonly():
         ("get_security_bars", {"security_id": sid, "as_of": "2026-06-30T17:00:00+08:00"}),
         ("get_portfolio_positions", {}),
         ("build_evidence_brief", {"security_id": sid, "as_of": "2026-06-30T17:00:00+08:00"}),
+        ("get_alert_events", {}),
     ]
 
     # No MCP call may write to any table (compare counts before/after).

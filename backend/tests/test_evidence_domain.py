@@ -134,6 +134,7 @@ def test_mcp_read_only_whitelist_blocks_writes_shell_and_files():
         "get_security_bars",
         "get_portfolio_positions",
         "build_evidence_brief",
+        "get_alert_events",
     }
     assert all(d.read_only and d.side_effects == "none" for d in READ_ONLY_TOOLS.values())
     assert "Shell" in SAFETY_BOUNDARY
@@ -170,4 +171,4 @@ def test_mcp_read_only_whitelist_blocks_writes_shell_and_files():
 
     listed = handle_jsonrpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, None)  # type: ignore[arg-type]
     assert listed["result"]["read_only"] is True
-    assert len(listed["result"]["tools"]) == 5
+    assert len(listed["result"]["tools"]) == 6

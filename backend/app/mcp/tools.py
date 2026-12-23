@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api import ledger, research
+from app.api import alerts, ledger, research
 from app.core.logging import get_logger
 from app.db.enums import TransactionType
 from app.db.models import LedgerTransaction, MarketBar, SecurityMaster
@@ -182,6 +182,17 @@ def dispatch_tool(name: str, arguments: dict[str, Any] | None, db: Session) -> d
                     security_id=int(args["security_id"]),
                     as_of=parse_as_of(args.get("as_of")),
                     account_id=args.get("account_id"),
+                )
+            )
+        elif name == "get_alert_events":
+            result = _dump(
+                alerts.list_events(
+                    is_read=args.get("is_read"),
+                    rule_id=args.get("rule_id"),
+                    security_id=args.get("security_id"),
+                    limit=args.get("limit", 50),
+                    offset=args.get("offset", 0),
+                    db=db,
                 )
             )
         else:  # pragma: no cover - guarded by validate_tool_call
