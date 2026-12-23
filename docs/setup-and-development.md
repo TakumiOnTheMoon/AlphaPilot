@@ -114,4 +114,11 @@ cd ..\frontend; npm run dev   # http://localhost:3000
 
 - 前端页面：`/portfolio`（持仓与账本）。
 
+## 12. Phase H 回测拟真度增强（本地模拟）
+
+- 迁移增加到 `0007_backtest_realism`；CI 的 `downgrade -1` 覆盖 `0007↔0006`。
+- A 股规则（T+1、涨跌停、停牌跳过）、完整费用模型（最低佣金、卖出印花税、双向过户费、滑点）、基准对比（`benchmark_security_id`）与 IS/OOS 切分（`split_date` / `in_sample_ratio`）均可经 `POST /api/v1/backtest/runs` 可选参数启用，默认向后兼容。
+- 被拦截信号与费用拆解随 `backtest_runs` 持久化；结果仍为历史模拟，不写 `ledger_transactions`、不接券商。
+
+
 
