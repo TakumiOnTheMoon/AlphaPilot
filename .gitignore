@@ -1,8 +1,16 @@
 # ---- Secrets / local config (never commit) ----
 .env
+.env.*
+!.env.example
+!.env.*.example
 .env.local
 .env.*.local
 *.env.local
+backend/.env
+frontend/.env.local
+# Deployment & SSH local overrides
+.env.deploy
+deploy.local.*
 *.pem
 *.key
 

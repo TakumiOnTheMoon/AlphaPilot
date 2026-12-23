@@ -59,9 +59,43 @@ AlphaPilot/
 | [docs/reports/PHASE_A_PREFLIGHT_REPORT.md](docs/reports/PHASE_A_PREFLIGHT_REPORT.md) | Phase A 预检报告（阻塞项：ADR-0001 未批准） |
 | [docs/reports/PHASE_A_COMPLETION_REPORT.md](docs/reports/PHASE_A_COMPLETION_REPORT.md) | Phase A 状态报告（完成范围/阻塞/DoD 实际状态） |
 
+## 环境配置与敏感信息隔离
+
+真实配置只存在于本地/服务器，**永不入库**；仓库只提交 `*.example` 脱敏模板。
+
+| 模板（入库） | 本地真实配置（gitignore） | 用途 |
+|--------------|---------------------------|------|
+| `.env.example` | `.env.local` | 后端本地开发（数据库/Provider/调度等） |
+| `backend/.env.example` | `backend/.env` | 后端进程可直接读取的本地配置 |
+| `frontend/.env.example` | `frontend/.env.local` | 前端 `NEXT_PUBLIC_API_BASE` |
+| `.env.deploy.example` | `.env.deploy` | SSH 部署连接与远端目录/端口（本地） |
+| `.env.production.example` | `.env.production` | 服务器生产配置（`mode 600`，随机强密码） |
+
+### 3 步初始化
+
+```bash
+# 1) 从模板生成缺失的本地配置（不覆盖已有文件；敏感文件自动 chmod 600）
+bash scripts/init_env.sh
+# 需要同时生成 .env.production（随机 POSTGRES_PASSWORD，不回显）：
+bash scripts/init_env.sh --with-prod
+# 2) 按需编辑 .env.local / backend/.env / frontend/.env.local / .env.deploy
+# 3) 提交前安全自检：确认真实配置未被追踪、未被 Git 忽略规则放行
+```
+
+### 提交前安全自检
+
+```bash
+git status --short                                 # 不应出现任何真实 .env / 密钥文件
+git check-ignore -v .env.deploy .env.production backend/.env frontend/.env.local
+git ls-files | grep -E '\.env(\.|$)'               # 只应出现 *.example
+```
+
+> 红线 R5：`.env.local`、`.env.deploy`、`.env.production`、`*.pem`、`*.key` 均不得提交、不得输出到汇报或日志。
+> 部署与回滚详见 [docs/deployment-guide.md](docs/deployment-guide.md)。
+
 ## 开发约定
 
-- 密钥仅存 `.env.local`（gitignore）；仓库只允许 `.env.example` 模板。
+- 密钥仅存 `.env.local` / `.env.deploy` / `.env.production`（gitignore）；仓库只允许 `*.example` 模板。
 - 每次变更需通过质量门禁（lint / typecheck / tests / build），详见 AGENTS.md §7。
 
 ## 变更记录
@@ -69,3 +103,4 @@ AlphaPilot/
 | 日期 | 变更 |
 |------|------|
 | 2026-12-23 | Phase 0 启动：审计空仓库，创建方案文档体系与 ADR-0001（技术栈待确认） |
+
