@@ -27,6 +27,8 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      args:
+        INSTALL_AKSHARE: ${INSTALL_AKSHARE:-false}
     restart: unless-stopped
     environment:
       ENVIRONMENT: ${ENVIRONMENT:-production}
@@ -36,6 +38,14 @@ services:
       MARKET_DATA_PROVIDER: ${MARKET_DATA_PROVIDER:-mock}
       SCHEDULER_ENABLED: ${SCHEDULER_ENABLED:-false}
       SCHEDULER_TIMEZONE: Asia/Shanghai
+      # AKShare opt-in sync (personal research / non-commercial only; default off)
+      AKSHARE_SYNC_ENABLED: ${AKSHARE_SYNC_ENABLED:-false}
+      AKSHARE_SYNC_CRON: ${AKSHARE_SYNC_CRON:-30 16 * * 1-5}
+      AKSHARE_REQUEST_INTERVAL_SEC: ${AKSHARE_REQUEST_INTERVAL_SEC:-2.0}
+      AKSHARE_ADJUST: ${AKSHARE_ADJUST:-none}
+      AKSHARE_SYNC_LOOKBACK_DAYS: ${AKSHARE_SYNC_LOOKBACK_DAYS:-30}
+      AKSHARE_SYNC_COOLDOWN_SEC: ${AKSHARE_SYNC_COOLDOWN_SEC:-60}
+      AKSHARE_SYNC_INDICES: ${AKSHARE_SYNC_INDICES:-000001.SH,000300.SH,399006.SZ}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-alphapilot}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-alphapilot}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"

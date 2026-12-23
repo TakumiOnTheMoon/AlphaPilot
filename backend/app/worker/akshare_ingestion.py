@@ -126,6 +126,10 @@ def _persist_bars(
     return written
 
 
+# Public alias used by the Phase K market sync job.
+persist_akshare_bars = _persist_bars
+
+
 def run_akshare_ingestion(
     *,
     idempotency_key: str | None = None,

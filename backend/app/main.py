@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -12,9 +14,30 @@ from app.api.backtest import router as backtest_router
 from app.api.ledger import router as ledger_router
 from app.api.research import router as research_router
 from app.api.routes import router as system_router
+from app.api.system_sync import router as sync_router
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.logging import configure_logging, get_logger
+from app.worker.scheduler import SchedulerBoundary
+
+logger = get_logger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    """Start the single APScheduler boundary only when explicitly enabled (ADR-0007)."""
+    settings = get_settings()
+    boundary: SchedulerBoundary | None = None
+    if settings.scheduler_enabled:
+        boundary = SchedulerBoundary()
+        if not boundary.start():
+            logger.warning("scheduler not started (leader lock held by another instance)")
+            boundary = None
+    try:
+        yield
+    finally:
+        if boundary is not None:
+            boundary.shutdown()
 
 
 def create_app() -> FastAPI:
@@ -22,13 +45,14 @@ def create_app() -> FastAPI:
     settings = get_settings()
     logger = get_logger(__name__)
     logger.info(
-        "market data provider mode: %s (%s)",
+        "market data provider mode: %s (%s; scheduled sync %s)",
         settings.market_data_provider,
         "deterministic mock"
         if settings.is_mock_provider
         else "AKShare personal research / non-commercial",
+        "enabled" if settings.akshare_sync_active else "disabled",
     )
-    app = FastAPI(title=settings.app_name, version="0.1.0")
+    app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
 
     app.add_middleware(
         CORSMiddleware,
@@ -49,6 +73,7 @@ def create_app() -> FastAPI:
     app.include_router(ai_router, prefix=settings.api_prefix)
     app.include_router(alerts_router, prefix=settings.api_prefix)
     app.include_router(backtest_router, prefix=settings.api_prefix)
+    app.include_router(sync_router, prefix=settings.api_prefix)
 
     @app.exception_handler(AppError)
     async def _app_error_handler(_: Request, exc: AppError) -> JSONResponse:

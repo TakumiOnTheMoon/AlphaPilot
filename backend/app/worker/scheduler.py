@@ -7,10 +7,11 @@ schedulers across instances.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.interval import IntervalTrigger
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.core.logging import configure_logging, get_logger
@@ -19,6 +20,7 @@ from app.db.models import JobRun
 from app.db.session import session_scope
 from app.worker.alert_job import register_alert_job
 from app.worker.ingestion import run_mock_ingestion
+from app.worker.market_sync import register_akshare_sync_job
 
 logger = get_logger(__name__)
 
@@ -31,13 +33,39 @@ class SchedulerBoundary:
         self._leader_run_id: int | None = None
 
     def _acquire_leader(self) -> bool:
+        """Acquire/reclaim the singleton leader row; refuse another live scheduler."""
+        now = datetime.now(UTC)
         try:
             with session_scope() as session:
+                existing = session.execute(
+                    select(JobRun).where(JobRun.idempotency_key == LEADER_KEY)
+                ).scalar_one_or_none()
+                if existing is not None:
+                    updated = existing.updated_at
+                    if updated is not None and updated.tzinfo is None:
+                        updated = updated.replace(tzinfo=UTC)
+                    if (
+                        existing.status == JobStatus.RUNNING.value
+                        and updated is not None
+                        and now - updated < timedelta(minutes=5)
+                    ):
+                        logger.warning(
+                            "scheduler leader lock already held; refusing to start a second scheduler"
+                        )
+                        return False
+                    # Previous process shut down cleanly or crashed >5 min ago: reclaim.
+                    existing.status = JobStatus.RUNNING.value
+                    existing.started_at = now
+                    existing.finished_at = None
+                    existing.error = None
+                    session.flush()
+                    self._leader_run_id = existing.id
+                    return True
                 run = JobRun(
                     job_name="scheduler-leader",
                     idempotency_key=LEADER_KEY,
                     status=JobStatus.RUNNING.value,
-                    started_at=datetime.now(UTC),
+                    started_at=now,
                 )
                 session.add(run)
                 session.flush()
@@ -62,6 +90,7 @@ class SchedulerBoundary:
             replace_existing=True,
         )
         register_alert_job(self._scheduler)
+        register_akshare_sync_job(self._scheduler)
         self._scheduler.start()
         logger.info("scheduler started (single instance)")
         return True

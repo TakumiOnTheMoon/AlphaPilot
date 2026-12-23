@@ -356,3 +356,21 @@ class BacktestRun(Base, TimestampMixin):
     in_sample_metrics: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     oos_metrics: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     blocked_signals: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+
+
+class MarketSyncRun(Base, TimestampMixin):
+    """Phase K: per-run AKShare sync audit (trigger, status, partial errors, job linkage)."""
+
+    __tablename__ = "market_sync_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    provider: Mapped[str] = mapped_column(String(32), nullable=False, default="akshare")
+    trigger: Mapped[str] = mapped_column(String(16), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    targets_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    bars_written: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    errors: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    job_run_id: Mapped[int | None] = mapped_column(ForeignKey("job_runs.id"), nullable=True)
