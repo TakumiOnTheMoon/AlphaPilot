@@ -271,3 +271,50 @@ class AiResearchNote(Base, TimestampMixin):
     captured_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+
+
+class AlertRule(Base, TimestampMixin):
+    """Phase E: user-configured observation rule (structured params only; never eval code)."""
+
+    __tablename__ = "alert_rules"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    security_id: Mapped[int | None] = mapped_column(
+        ForeignKey("security_master.security_id"), nullable=True
+    )
+    rule_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    params: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    cooldown_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=60)
+    last_triggered_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    __table_args__ = (UniqueConstraint("name", name="uq_alert_rules_name"),)
+
+
+class AlertEvent(Base, TimestampMixin):
+    """Phase E: triggered in-app notification with immutable evidence snapshot."""
+
+    __tablename__ = "alert_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    rule_id: Mapped[int | None] = mapped_column(
+        ForeignKey("alert_rules.id", ondelete="SET NULL"), nullable=True
+    )
+    rule_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    security_id: Mapped[int | None] = mapped_column(
+        ForeignKey("security_master.security_id"), nullable=True
+    )
+    triggered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    business_time: Mapped[date | None] = mapped_column(Date, nullable=True)
+    disclosed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    idempotency_key: Mapped[str] = mapped_column(String(256), nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    evidence_refs: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    channel: Mapped[str] = mapped_column(String(32), nullable=False, default="in_app")
+    is_read: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (UniqueConstraint("idempotency_key", name="uq_alert_events_idempotency_key"),)

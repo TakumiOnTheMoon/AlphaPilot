@@ -70,3 +70,12 @@ class TransactionType(StrEnum):
     FEE = "FEE"
     ADJUSTMENT = "ADJUSTMENT"
     REVERSAL = "REVERSAL"
+
+
+class AlertRuleType(StrEnum):
+    """Read-only observation rule types (Phase E; no trading actions)."""
+
+    PRICE_ABOVE = "PRICE_ABOVE"
+    PRICE_BELOW = "PRICE_BELOW"
+    PCT_CHANGE_ABOVE = "PCT_CHANGE_ABOVE"
+    QUALITY_ALERT = "QUALITY_ALERT"

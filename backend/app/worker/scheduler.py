@@ -17,6 +17,7 @@ from app.core.logging import configure_logging, get_logger
 from app.db.enums import JobStatus
 from app.db.models import JobRun
 from app.db.session import session_scope
+from app.worker.alert_job import register_alert_job
 from app.worker.ingestion import run_mock_ingestion
 
 logger = get_logger(__name__)
@@ -60,6 +61,7 @@ class SchedulerBoundary:
             id="mock_ingestion",
             replace_existing=True,
         )
+        register_alert_job(self._scheduler)
         self._scheduler.start()
         logger.info("scheduler started (single instance)")
         return True

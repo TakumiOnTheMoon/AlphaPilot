@@ -3,6 +3,8 @@
 from app.db.base import Base
 from app.db.models import (
     AiResearchNote,
+    AlertEvent,
+    AlertRule,
     JobRun,
     MarketBar,
     RawMarketData,
@@ -14,6 +16,8 @@ from app.db.models import (
 
 __all__ = [
     "AiResearchNote",
+    "AlertEvent",
+    "AlertRule",
     "Base",
     "JobRun",
     "MarketBar",
