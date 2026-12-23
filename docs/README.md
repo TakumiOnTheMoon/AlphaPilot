@@ -54,6 +54,7 @@
 | [reports/PHASE_A_PREFLIGHT_REPORT.md](reports/PHASE_A_PREFLIGHT_REPORT.md) | Phase A 预检报告（仓库/ADR 状态/Git/阻塞项） |
 | [reports/PHASE_A_COMPLETION_REPORT.md](reports/PHASE_A_COMPLETION_REPORT.md) | Phase A 完成报告（数据基础） |
 | [reports/PHASE_B_COMPLETION_REPORT.md](reports/PHASE_B_COMPLETION_REPORT.md) | **Phase B 完成报告（MVP 研究工作台）** |
+| [HANDOFF_CONTEXT.md](HANDOFF_CONTEXT.md) | **开发交接上下文（给下一个开发 Agent 的现状快照/接手步骤）** |
 
 ### Phase A 工程文档（新增）
 | 文档 | 内容 |
