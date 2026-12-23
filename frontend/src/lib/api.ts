@@ -203,11 +203,13 @@ function deleteJson<T>(path: string): Promise<T> {
 }
 
 export function fetchHealth(): Promise<HealthResponse> {
-  return getJson<HealthResponse>("/health");
+  // Use the API-prefixed path so it routes through the same gateway as other endpoints
+  // (the backend exposes /health both at root and under the api prefix).
+  return getJson<HealthResponse>("/api/v1/health");
 }
 
 export function fetchReady(): Promise<ReadyResponse> {
-  return getJson<ReadyResponse>("/ready");
+  return getJson<ReadyResponse>("/api/v1/ready");
 }
 
 export function fetchMarketOverview(): Promise<MarketOverview> {
