@@ -2,17 +2,32 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { fetchAlertEvents } from "@/lib/api";
 
 const NAV_ITEMS = [
   { href: "/", label: "市场总览" },
   { href: "/securities", label: "标的搜索" },
   { href: "/watchlist", label: "自选股" },
   { href: "/portfolio", label: "持仓与账本" },
+  { href: "/alerts", label: "提醒中心" },
   { href: "/system", label: "数据健康" },
 ];
 
 export function Nav() {
   const pathname = usePathname();
+  const [unread, setUnread] = useState(0);
+  useEffect(() => {
+    let active = true;
+    fetchAlertEvents({ is_read: false, limit: 1 })
+      .then((res) => {
+        if (active) setUnread(res.total);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [pathname]);
   return (
     <header className="border-b border-slate-200 bg-white/90 dark:border-slate-700 dark:bg-slate-900/90">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2 px-4 py-3">
@@ -35,6 +50,14 @@ export function Nav() {
                 }`}
               >
                 {item.label}
+                {item.href === "/alerts" && unread > 0 && (
+                  <span
+                    data-testid="unread-badge"
+                    className="ml-1 rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] text-white"
+                  >
+                    {unread}
+                  </span>
+                )}
               </Link>
             );
           })}

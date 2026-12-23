@@ -494,3 +494,115 @@ export function fetchMcpTools(): Promise<MCPToolsResponse> {
   return getJson<MCPToolsResponse>("/api/v1/mcp/tools");
 }
 
+
+
+// ---- Phase E: observation rules and in-app alerts ----
+
+export type AlertRuleType = "PRICE_ABOVE" | "PRICE_BELOW" | "PCT_CHANGE_ABOVE" | "QUALITY_ALERT";
+
+export interface AlertRule {
+  id: number;
+  name: string;
+  security_id: number | null;
+  rule_type: AlertRuleType;
+  params: Record<string, unknown>;
+  enabled: boolean;
+  cooldown_minutes: number;
+  last_triggered_at: string | null;
+  created_at: string;
+}
+
+export interface AlertEvent {
+  id: number;
+  rule_id: number | null;
+  rule_name: string;
+  security_id: number | null;
+  triggered_at: string;
+  business_time: string | null;
+  disclosed_at: string | null;
+  idempotency_key: string;
+  message: string;
+  evidence_refs: EvidenceRef[];
+  channel: string;
+  is_read: boolean;
+  read_at: string | null;
+}
+
+export interface AlertEventListResponse {
+  items: AlertEvent[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface EvaluateResponse {
+  job_status: string;
+  rows_processed: number;
+  rules_scanned: number;
+  triggered: number;
+  skipped_disabled: number;
+  skipped_no_data: number;
+  skipped_cooldown: number;
+  skipped_duplicate: number;
+  skipped_no_hit: number;
+}
+
+export function fetchAlertRules(): Promise<AlertRule[]> {
+  return getJson<AlertRule[]>("/api/v1/alerts/rules");
+}
+
+export function createAlertRule(payload: {
+  name: string;
+  security_id?: number | null;
+  rule_type: AlertRuleType;
+  params: Record<string, unknown>;
+  cooldown_minutes?: number;
+  enabled?: boolean;
+}): Promise<AlertRule> {
+  return postJson<AlertRule>("/api/v1/alerts/rules", payload);
+}
+
+export function patchAlertRule(
+  ruleId: number,
+  payload: { enabled?: boolean; params?: Record<string, unknown>; name?: string; cooldown_minutes?: number },
+): Promise<AlertRule> {
+  return request<AlertRule>(`/api/v1/alerts/rules/${ruleId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteAlertRule(ruleId: number): Promise<{ deleted: boolean; id: number }> {
+  return request<{ deleted: boolean; id: number }>(`/api/v1/alerts/rules/${ruleId}`, {
+    method: "DELETE",
+  });
+}
+
+export function evaluateAlerts(idempotencyKey?: string): Promise<EvaluateResponse> {
+  return postJson<EvaluateResponse>("/api/v1/alerts/evaluate", {
+    idempotency_key: idempotencyKey,
+  });
+}
+
+export function fetchAlertEvents(
+  query: {
+    is_read?: boolean;
+    rule_id?: number;
+    security_id?: number;
+    limit?: number;
+    offset?: number;
+  } = {},
+): Promise<AlertEventListResponse> {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) {
+    if (v !== undefined && v !== null && String(v) !== "") params.set(k, String(v));
+  }
+  const qs = params.toString();
+  return getJson<AlertEventListResponse>(`/api/v1/alerts/events${qs ? `?${qs}` : ""}`);
+}
+
+export function markAlertEventRead(eventId: number): Promise<AlertEvent> {
+  return request<AlertEvent>(`/api/v1/alerts/events/${eventId}/read`, { method: "POST" });
+}
+
