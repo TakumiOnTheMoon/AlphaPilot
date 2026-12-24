@@ -201,3 +201,95 @@ def test_chart_data_api_with_ma_and_markers():
         ).status_code
         == 404
     )
+
+
+def test_migration_0014_roundtrip():
+    """0014_daily_digests must create/drop daily_digests cleanly (0013 <-> 0014)."""
+    from alembic.config import Config
+    from sqlalchemy import inspect
+
+    from alembic import command
+    from app.db.session import get_engine
+
+    cfg = Config("alembic.ini")
+    command.downgrade(cfg, "0013_portfolio_accounts")
+    assert "daily_digests" not in inspect(get_engine()).get_table_names()
+
+    command.upgrade(cfg, "head")
+    insp = inspect(get_engine())
+    assert "daily_digests" in insp.get_table_names()
+    cols = {c["name"] for c in insp.get_columns("daily_digests")}
+    assert {
+        "id",
+        "trade_date",
+        "title",
+        "summary",
+        "sections",
+        "warnings",
+        "market_snapshot",
+        "portfolio_snapshot",
+        "alert_snapshot",
+        "evidence_refs",
+        "data_source",
+        "generated_at",
+    } <= cols
+    uqs = {uq["name"] for uq in insp.get_unique_constraints("daily_digests")}
+    assert "uq_daily_digests_trade_date" in uqs
+
+
+def test_digest_generate_detail_list_flow():
+    from fastapi.testclient import TestClient
+
+    from app.db.models import DailyDigest, LedgerTransaction
+    from app.db.session import session_scope
+    from app.main import app
+
+    client = TestClient(app)
+    _seed_and_buy(client)
+    with session_scope() as session:
+        ledger_before = session.query(LedgerTransaction).count()
+
+    generated = client.post("/api/v1/digest/generate", json={"trade_date": "2026-06-30"})
+    assert generated.status_code == 200, generated.text
+    body = generated.json()
+    assert body["trade_date"] == "2026-06-30"
+    assert body["title"].startswith("2026-06-30")
+    assert body["summary"]
+    section_keys = [s["key"] for s in body["sections"]]
+    assert section_keys == ["market", "watchlist", "portfolio", "alerts"]
+    assert body["market_snapshot"]["indices"]
+    assert body["market_snapshot"]["breadth"]["total"] > 0
+    assert body["portfolio_snapshot"]["has_data"] is True
+    assert body["portfolio_snapshot"]["position_count"] >= 1
+    assert body["evidence_refs"]
+    assert any("不构成投资建议" in w for w in body["warnings"])
+
+    detail = client.get("/api/v1/digest/2026-06-30")
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["id"] == body["id"]
+
+    listed = client.get("/api/v1/digest/list", params={"limit": 10, "offset": 0})
+    assert listed.status_code == 200, listed.text
+    listed_body = listed.json()
+    assert listed_body["total"] >= 1
+    assert any(item["id"] == body["id"] for item in listed_body["items"])
+
+    # Regenerating the same date updates in place (unique trade_date, no duplicate row).
+    with session_scope() as session:
+        count_before = session.query(DailyDigest).count()
+    again = client.post("/api/v1/digest/generate", json={"trade_date": "2026-06-30"})
+    assert again.status_code == 200, again.text
+    assert again.json()["id"] == body["id"]
+    with session_scope() as session:
+        assert session.query(DailyDigest).count() == count_before
+        assert session.query(LedgerTransaction).count() == ledger_before
+
+    # Default trade date = latest stored market trade date.
+    default = client.post("/api/v1/digest/generate")
+    assert default.status_code == 200, default.text
+    assert default.json()["trade_date"]
+
+    assert client.get("/api/v1/digest/1999-01-01").status_code == 404
+    no_data = client.post("/api/v1/digest/generate", json={"trade_date": "1990-01-01"})
+    assert no_data.status_code == 422
+    assert no_data.json()["detail"]["error"]["code"] == "no_market_data"

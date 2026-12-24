@@ -1660,4 +1660,85 @@ export function deletePasskey(passkeyId: number): Promise<{ deleted: boolean; id
   return deleteJson<{ deleted: boolean; id: number }>(`/api/v1/auth/passkey/${passkeyId}`);
 }
 
+// ---- Phase Q Stage 3: deterministic daily digest ----
+
+export interface DigestSection {
+  key: string;
+  title: string;
+  lines: string[];
+}
+
+export interface DigestMarketSnapshot {
+  trade_date: string;
+  market_trade_date: string | null;
+  indices: Array<{ code: string; name: string; close: number | null; change_pct: number | null }>;
+  breadth: { advancers: number; decliners: number; flat: number; total: number };
+  top_movers: Array<{ code: string; name: string; close: number | null; change_pct: number | null }>;
+  quality_alert_count: number;
+  conflict_count: number;
+}
+
+export interface DigestPortfolioSnapshot {
+  has_data: boolean;
+  account_count: number;
+  position_count: number;
+  net_value: number;
+  total_return: number;
+  total_return_pct: number | null;
+  cash: number;
+  valuation_complete: boolean;
+}
+
+export interface DigestAlertSnapshot {
+  unread_count: number;
+  recent: Array<{
+    id: number;
+    rule_name: string;
+    message: string;
+    triggered_at: string;
+    is_read: boolean;
+  }>;
+}
+
+export interface DailyDigest {
+  id: number;
+  trade_date: string;
+  title: string;
+  summary: string;
+  sections: DigestSection[];
+  warnings: string[];
+  market_snapshot: DigestMarketSnapshot;
+  portfolio_snapshot: DigestPortfolioSnapshot;
+  alert_snapshot: DigestAlertSnapshot;
+  evidence_refs: Array<Record<string, unknown>>;
+  data_source: string;
+  generated_at: string;
+}
+
+export interface DailyDigestListResponse {
+  items: DailyDigest[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export function fetchDailyDigests(
+  query: { limit?: number; offset?: number } = {},
+): Promise<DailyDigestListResponse> {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) {
+    if (v !== undefined && v !== null) params.set(k, String(v));
+  }
+  const qs = params.toString();
+  return getJson<DailyDigestListResponse>(`/api/v1/digest/list${qs ? `?${qs}` : ""}`);
+}
+
+export function fetchDailyDigest(tradeDate: string): Promise<DailyDigest> {
+  return getJson<DailyDigest>(`/api/v1/digest/${encodeURIComponent(tradeDate)}`);
+}
+
+export function generateDailyDigest(tradeDate?: string): Promise<DailyDigest> {
+  return postJson<DailyDigest>("/api/v1/digest/generate", tradeDate ? { trade_date: tradeDate } : {});
+}
+
 

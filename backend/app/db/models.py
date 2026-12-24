@@ -458,3 +458,31 @@ class PortfolioAccount(Base, TimestampMixin):
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     __table_args__ = (UniqueConstraint("name", name="uq_portfolio_accounts_name"),)
+
+
+class DailyDigest(Base, TimestampMixin):
+    """Phase Q Stage 3: deterministic daily research digest snapshot (no news/financials).
+
+    Generated only from data already stored in AlphaPilot (market bars, watchlists,
+    portfolio ledger replay, alert events). One digest row per trade date; regenerating
+    the same date updates the snapshot in place. Never writes the ledger or places orders.
+    """
+
+    __tablename__ = "daily_digests"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    trade_date: Mapped[date] = mapped_column(Date, nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    summary: Mapped[str] = mapped_column(Text, nullable=False)
+    sections: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    warnings: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    market_snapshot: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    portfolio_snapshot: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    alert_snapshot: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    evidence_refs: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    data_source: Mapped[str] = mapped_column(String(32), nullable=False, default="mock")
+    generated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (UniqueConstraint("trade_date", name="uq_daily_digests_trade_date"),)

@@ -15,6 +15,7 @@ const NAV_ITEMS = [
   { href: "/backtest", label: "策略回测" },
   { href: "/alerts", label: "提醒中心" },
   { href: "/screener", label: "选股器" },
+  { href: "/digest", label: "每日简报" },
   { href: "/system", label: "数据健康" },
 ];
 
