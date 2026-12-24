@@ -48,6 +48,36 @@ const transactions = {
   total: 1, limit: 100, offset: 0,
 };
 
+const attribution = {
+  data_source: "mock",
+  cost_basis_method: "weighted_average",
+  attribution_note: "收益归因说明",
+  valuation_note: "Mock Data 估值",
+  realized_pnl: 20,
+  unrealized_pnl: 195,
+  total_fees: 5,
+  dividends: 0,
+  cash_flow: -1005,
+  total_market_value: 1200,
+  total_cost: 1005,
+  board_weights: [
+    { board_type: "MAIN", market_value: 1200, weight_pct: 100, position_count: 1 },
+  ],
+  top_gainers: [
+    {
+      security_id: 1, code: "600000", name: "测试银行(MOCK)", board_type: "MAIN", quantity: 100,
+      market_value: 1200, total_cost: 1005, unrealized_pnl: 195, realized_pnl: 0, fees: 5, contribution: 190,
+    },
+  ],
+  top_losers: [],
+  items: [
+    {
+      security_id: 1, code: "600000", name: "测试银行(MOCK)", board_type: "MAIN", quantity: 100,
+      market_value: 1200, total_cost: 1005, unrealized_pnl: 195, realized_pnl: 0, fees: 5, contribution: 190,
+    },
+  ],
+};
+
 function stubFetch(reverseSpy: ReturnType<typeof vi.fn>) {
   vi.stubGlobal(
     "fetch",
@@ -55,6 +85,7 @@ function stubFetch(reverseSpy: ReturnType<typeof vi.fn>) {
       if (url.includes("/api/v1/accounts")) return jsonResponse(accounts);
       if (url.includes("/api/v1/securities?")) return jsonResponse({ items: securities, total: 1, limit: 200, offset: 0 });
       if (url.includes("/api/v1/portfolio/positions")) return jsonResponse(positions);
+      if (url.includes("/api/v1/portfolio/attribution")) return jsonResponse(attribution);
       if (url.includes("/reverse")) {
         reverseSpy(url);
         return jsonResponse({ ...transactions.items[0], id: 8, tx_type: "REVERSAL", reverses_tx_id: 7 }, 201);
@@ -94,5 +125,17 @@ describe("PortfolioPage", () => {
     screen.getByRole("button", { name: "冲正" }).click();
     expect(confirmSpy).toHaveBeenCalled();
     expect(reverseSpy).not.toHaveBeenCalled();
+  });
+
+  it("renders attribution card and board weight chart", async () => {
+    stubFetch(vi.fn());
+    render(<PortfolioPage />);
+    await waitFor(() => expect(screen.getByTestId("attribution-card")).toBeInTheDocument());
+    expect(screen.getByTestId("board-weight-chart")).toBeInTheDocument();
+    expect(screen.getByTestId("attr-realized")).toBeInTheDocument();
+    expect(screen.getByTestId("attr-unrealized")).toBeInTheDocument();
+    expect(screen.getByTestId("attr-fees")).toBeInTheDocument();
+    expect(screen.getByText("主板")).toBeInTheDocument();
+    expect(screen.getByTestId("csv-import-panel")).toBeInTheDocument();
   });
 });

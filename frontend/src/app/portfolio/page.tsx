@@ -3,17 +3,22 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { EmptyState, ErrorState, LoadingState, QualityBadge } from "@/components/StateViews";
+import AttributionCard from "@/components/AttributionCard";
+import BoardWeightChart from "@/components/BoardWeightChart";
+import CsvImportPanel from "@/components/CsvImportPanel";
 import {
   ApiError,
   createAccount,
   createLedgerTransaction,
   fetchAccounts,
   fetchLedgerTransactions,
+  fetchPortfolioAttribution,
   fetchPortfolioPositions,
   fetchSecurities,
   reverseLedgerTransaction,
   type Account,
   type LedgerTransaction,
+  type PortfolioAttributionResponse,
   type PortfolioPositionsResponse,
   type SecuritySummary,
   type TransactionType,
@@ -64,6 +69,7 @@ export default function PortfolioPage() {
   const [accountId, setAccountId] = useState<number | 0>(0);
   const [securities, setSecurities] = useState<SecuritySummary[]>([]);
   const [portfolio, setPortfolio] = useState<PortfolioPositionsResponse | null>(null);
+  const [attribution, setAttribution] = useState<PortfolioAttributionResponse | null>(null);
   const [transactions, setTransactions] = useState<LedgerTransaction[]>([]);
   const [txTotal, setTxTotal] = useState(0);
   const [txTypeFilter, setTxTypeFilter] = useState<TransactionType | "">("");
@@ -97,6 +103,9 @@ export default function PortfolioPage() {
       setPortfolio(pos);
       setTransactions(txs.items);
       setTxTotal(txs.total);
+      setAttribution(
+        await fetchPortfolioAttribution(activeId || undefined).catch(() => null),
+      );
       setState("ok");
     } catch (err) {
       setError(errText(err));
@@ -222,6 +231,8 @@ export default function PortfolioPage() {
         </button>
       </div>
 
+      <CsvImportPanel accountId={accountId || undefined} onImported={() => void load(txTypeFilter)} />
+
       {state === "loading" && <LoadingState />}
       {state === "error" && <ErrorState message={error ?? "unknown"} onRetry={() => void load(txTypeFilter)} />}
 
@@ -291,7 +302,15 @@ export default function PortfolioPage() {
             </div>
           )}
 
-
+          {attribution && (
+            <section className="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <div className="rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+                <h2 className="mb-2 text-lg font-medium">持仓板块权重分布</h2>
+                <BoardWeightChart weights={attribution.board_weights} />
+              </div>
+              <AttributionCard attribution={attribution} />
+            </section>
+          )}
 
           <h2 className="mb-2 text-lg font-medium">录入交易流水</h2>
           <form

@@ -420,6 +420,116 @@ export function fetchPortfolioPositions(accountId?: number): Promise<PortfolioPo
   return getJson<PortfolioPositionsResponse>(`/api/v1/portfolio/positions${qs}`);
 }
 
+// ---- Phase M: broker CSV import (preview/commit) + attribution ----
+
+export interface CsvPreviewRow {
+  row_number: number;
+  trade_date: string;
+  code: string;
+  side: string;
+  quantity: number;
+  price: number;
+  commission: number;
+  stamp_tax: number;
+  transfer_fee: number;
+  note: string | null;
+  import_hash: string;
+  duplicate: boolean;
+}
+
+export interface CsvPreviewError {
+  row_number: number;
+  reason: string;
+}
+
+export interface CsvImportPreviewResponse {
+  total_rows: number;
+  valid_count: number;
+  duplicate_count: number;
+  error_count: number;
+  affected_security_count: number;
+  header_map: Record<string, string>;
+  valid_rows: CsvPreviewRow[];
+  duplicate_rows: CsvPreviewRow[];
+  errors: CsvPreviewError[];
+  account_id: number | null;
+}
+
+export interface CsvImportCommitResponse {
+  inserted_count: number;
+  skipped_duplicate_count: number;
+  skipped_error_count: number;
+  affected_security_count: number;
+  inserted_ids: number[];
+  account_id: number | null;
+}
+
+export interface BoardWeight {
+  board_type: string;
+  market_value: number;
+  weight_pct: number;
+  position_count: number;
+}
+
+export interface AttributionItem {
+  security_id: number;
+  code: string;
+  name: string;
+  board_type: string;
+  quantity: number;
+  market_value: number | null;
+  total_cost: number;
+  unrealized_pnl: number | null;
+  realized_pnl: number;
+  fees: number;
+  contribution: number;
+}
+
+export interface PortfolioAttributionResponse {
+  data_source: string;
+  cost_basis_method: string;
+  attribution_note: string;
+  valuation_note: string;
+  realized_pnl: number;
+  unrealized_pnl: number | null;
+  total_fees: number;
+  dividends: number;
+  cash_flow: number;
+  total_market_value: number;
+  total_cost: number;
+  board_weights: BoardWeight[];
+  top_gainers: AttributionItem[];
+  top_losers: AttributionItem[];
+  items: AttributionItem[];
+}
+
+export function previewCsvImport(
+  csvText: string,
+  accountId?: number,
+): Promise<CsvImportPreviewResponse> {
+  return postJson<CsvImportPreviewResponse>("/api/v1/portfolio/import/preview", {
+    csv_text: csvText,
+    account_id: accountId ?? null,
+  });
+}
+
+export function commitCsvImport(
+  csvText: string,
+  accountId?: number,
+): Promise<CsvImportCommitResponse> {
+  return postJson<CsvImportCommitResponse>("/api/v1/portfolio/import/commit", {
+    csv_text: csvText,
+    account_id: accountId ?? null,
+  });
+}
+
+export function fetchPortfolioAttribution(
+  accountId?: number,
+): Promise<PortfolioAttributionResponse> {
+  const qs = accountId !== undefined ? `?account_id=${accountId}` : "";
+  return getJson<PortfolioAttributionResponse>(`/api/v1/portfolio/attribution${qs}`);
+}
+
 
 
 
