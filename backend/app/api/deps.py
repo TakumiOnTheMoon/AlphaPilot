@@ -49,7 +49,7 @@ def get_current_user(request: Request) -> CurrentUser:
     token = request.cookies.get(settings.auth_cookie_name) if settings.auth_cookie_name else None
     if token and settings.auth_secret_key:
         try:
-            payload = verify_token(token, secret=settings.auth_secret_key)
+            payload = verify_token(token, secret=settings.auth_secret_key, purpose="session")
         except (TokenError, ValueError):
             payload = None
         if payload is not None:
@@ -74,3 +74,13 @@ def require_auth(user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
         status_code=401,
         detail={"error": {"code": "unauthorized", "message": "请先登录后再操作"}},
     )
+
+
+def require_authenticated_user(user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
+    """Require an actually logged-in user (used by 2FA / passkey management endpoints)."""
+    if not user.authenticated:
+        raise HTTPException(
+            status_code=401,
+            detail={"error": {"code": "unauthorized", "message": "请先登录后再操作"}},
+        )
+    return user

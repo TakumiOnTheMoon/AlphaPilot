@@ -67,6 +67,9 @@ class Settings(BaseSettings):
     auth_cookie_name: str = "alphapilot_session"
     auth_cookie_secure: bool = False
     auth_token_expire_hours: float = Field(default=12.0, gt=0, le=720)
+    # Phase O: optional TOTP 2FA (challenge token TTL + otpauth issuer).
+    mfa_challenge_ttl_seconds: int = Field(default=300, ge=60, le=1800)
+    totp_issuer: str = "AlphaPilot"
 
     @property
     def is_postgres(self) -> bool:

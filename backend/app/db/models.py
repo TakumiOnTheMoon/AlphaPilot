@@ -379,11 +379,11 @@ class MarketSyncRun(Base, TimestampMixin):
 
 
 class User(Base, TimestampMixin):
-    """Phase N: local login user (password stored only as a PBKDF2 hash).
+    """Phase N/O: local login user (password stored only as a PBKDF2 hash).
 
     Default deployment runs single-user without auth (AUTH_REQUIRED=false); enabling
     AUTH_REQUIRED=true gates personal write endpoints behind a session cookie.
-    The `username` uniqueness constraint reserves multi-user isolation for later.
+    Phase O adds optional TOTP 2FA (encrypted secret + PBKDF2-hashed recovery codes).
     """
 
     __tablename__ = "users"
@@ -393,5 +393,28 @@ class User(Base, TimestampMixin):
     password_hash: Mapped[str] = mapped_column(String(256), nullable=False)
     role: Mapped[str] = mapped_column(String(32), nullable=False, default="admin")
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    totp_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    totp_secret_encrypted: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    totp_verified_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    recovery_codes_hashes: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
 
     __table_args__ = (UniqueConstraint("username", name="uq_users_username"),)
+
+
+class UserPasskey(Base, TimestampMixin):
+    """Phase O: WebAuthn passkey binding for a user (one row per credential)."""
+
+    __tablename__ = "user_passkeys"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    credential_id: Mapped[str] = mapped_column(String(512), nullable=False)
+    public_key: Mapped[str] = mapped_column(Text, nullable=False)
+    sign_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    transports: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    device_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (UniqueConstraint("credential_id", name="uq_user_passkeys_credential_id"),)

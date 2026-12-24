@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from app.api.ai import router as ai_router
 from app.api.alerts import router as alerts_router
 from app.api.auth import router as auth_router
+from app.api.auth_mfa import router as auth_mfa_router
 from app.api.backtest import router as backtest_router
 from app.api.ledger import router as ledger_router
 from app.api.portfolio import router as portfolio_router
@@ -71,6 +72,7 @@ def create_app() -> FastAPI:
     app.include_router(system_router)
     app.include_router(system_router, prefix=settings.api_prefix)
     app.include_router(auth_router, prefix=settings.api_prefix)
+    app.include_router(auth_mfa_router, prefix=settings.api_prefix)
     app.include_router(research_router, prefix=settings.api_prefix)
     app.include_router(ledger_router, prefix=settings.api_prefix)
     app.include_router(portfolio_router, prefix=settings.api_prefix)

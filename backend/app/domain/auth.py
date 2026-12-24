@@ -70,6 +70,7 @@ class SessionToken:
     role: str
     issued_at: int
     expires_at: int
+    purpose: str = "session"
 
 
 def _b64encode(data: bytes) -> str:
@@ -92,9 +93,14 @@ def sign_token(
     role: str,
     secret: str,
     expires_hours: float = 12.0,
+    purpose: str = "session",
     now: datetime | None = None,
 ) -> str:
-    """Sign a session token: base64url(payload) + "." + base64url(hmac_sha256)."""
+    """Sign a token: base64url(payload) + "." + base64url(hmac_sha256).
+
+    `purpose` separates long-lived session cookies ("session") from short-lived MFA
+    challenge tokens ("mfa"); a challenge token is never accepted as a session.
+    """
     if not secret or len(secret) < MIN_SECRET_LENGTH:
         raise ValueError(f"AUTH_SECRET_KEY 未配置或长度不足 {MIN_SECRET_LENGTH} 位")
     if expires_hours <= 0:
@@ -102,7 +108,14 @@ def sign_token(
     issued = _now_timestamp(now)
     expires = issued + int(expires_hours * 3600)
     payload = json.dumps(
-        {"sub": user_id, "u": username, "r": role, "iat": issued, "exp": expires},
+        {
+            "sub": user_id,
+            "u": username,
+            "r": role,
+            "iat": issued,
+            "exp": expires,
+            "typ": purpose,
+        },
         separators=(",", ":"),
         sort_keys=True,
     ).encode("utf-8")
@@ -110,8 +123,13 @@ def sign_token(
     return f"{_b64encode(payload)}.{_b64encode(signature)}"
 
 
-def verify_token(token: str, *, secret: str, now: datetime | None = None) -> SessionToken:
-    """Verify token signature and expiry; raises TokenError when invalid."""
+def verify_token(
+    token: str, *, secret: str, now: datetime | None = None, purpose: str | None = None
+) -> SessionToken:
+    """Verify token signature and expiry; raises TokenError when invalid.
+
+    When `purpose` is given, the token's `typ` claim must match exactly.
+    """
     if not secret:
         raise TokenError("AUTH_SECRET_KEY 未配置")
     if not token or len(token) > TOKEN_MAX_LENGTH or "." not in token:
@@ -136,6 +154,7 @@ def verify_token(token: str, *, secret: str, now: datetime | None = None) -> Ses
     role = data.get("r")
     expires = data.get("exp")
     issued = data.get("iat")
+    typ = data.get("typ", "session")
     if (
         isinstance(sub, bool)
         or not isinstance(sub, int)
@@ -143,8 +162,11 @@ def verify_token(token: str, *, secret: str, now: datetime | None = None) -> Ses
         or not isinstance(role, str)
         or isinstance(expires, bool)
         or not isinstance(expires, int)
+        or not isinstance(typ, str)
     ):
         raise TokenError("会话令牌字段缺失")
+    if purpose is not None and typ != purpose:
+        raise TokenError("令牌用途不匹配")
     now_ts = _now_timestamp(now)
     if expires <= now_ts:
         raise TokenError("会话已过期，请重新登录")
@@ -156,4 +178,5 @@ def verify_token(token: str, *, secret: str, now: datetime | None = None) -> Ses
         if isinstance(issued, int) and not isinstance(issued, bool)
         else now_ts,
         expires_at=expires,
+        purpose=typ,
     )

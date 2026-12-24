@@ -33,10 +33,53 @@ class AuthMeOut(BaseModel):
     role: str | None = None
     user_id: int | None = None
     expires_at: datetime | None = None
+    # Phase O: 2FA gate on password login
+    mfa_required: bool = False
+    mfa_challenge_token: str | None = None
+    totp_enabled: bool = False
 
 
 def _error(status: int, code: str, message: str) -> HTTPException:
     return HTTPException(status_code=status, detail={"error": {"code": code, "message": message}})
+
+
+def issue_session_cookie(
+    response: Response,
+    *,
+    user_id: int,
+    username: str,
+    role: str,
+    totp_enabled: bool = False,
+) -> AuthMeOut:
+    """Sign a session token, set the HttpOnly cookie and build the auth response."""
+    settings = get_settings()
+    expires_hours = float(settings.auth_token_expire_hours)
+    token = sign_token(
+        user_id=user_id,
+        username=username,
+        role=role,
+        secret=settings.auth_secret_key,
+        expires_hours=expires_hours,
+        purpose="session",
+    )
+    response.set_cookie(
+        key=settings.auth_cookie_name,
+        value=token,
+        max_age=int(expires_hours * 3600),
+        httponly=True,
+        samesite="lax",
+        secure=settings.auth_cookie_secure,
+        path="/",
+    )
+    return AuthMeOut(
+        auth_required=settings.auth_required,
+        authenticated=True,
+        username=username,
+        role=role,
+        user_id=user_id,
+        expires_at=datetime.now(UTC) + timedelta(hours=expires_hours),
+        totp_enabled=totp_enabled,
+    )
 
 
 @router.get("/auth/me", response_model=AuthMeOut)
@@ -55,7 +98,11 @@ def auth_me(user: CurrentUser = Depends(get_current_user)) -> AuthMeOut:
 def auth_login(
     payload: LoginRequest, response: Response, db: Session = Depends(get_db)
 ) -> AuthMeOut:
-    """Verify username/password and issue a signed HttpOnly session cookie."""
+    """Verify username/password; if TOTP 2FA is enabled return a short-lived MFA challenge.
+
+    Without 2FA the session cookie is issued directly (non-mandatory 2FA flow).
+    With 2FA enabled nothing is authenticated until `POST /auth/2fa/verify-login`.
+    """
     settings = get_settings()
     username = payload.username.strip()
     user = db.execute(select(User).where(User.username == username)).scalars().first()
@@ -67,31 +114,24 @@ def auth_login(
         raise _error(401, "invalid_credentials", "用户名或密码错误")
     if len(settings.auth_secret_key or "") < MIN_SECRET_LENGTH:
         raise _error(503, "auth_not_configured", "服务端未配置 AUTH_SECRET_KEY，暂时无法登录")
-    expires_hours = float(settings.auth_token_expire_hours)
-    token = sign_token(
-        user_id=user.id,
-        username=user.username,
-        role=user.role,
-        secret=settings.auth_secret_key,
-        expires_hours=expires_hours,
-    )
-    response.set_cookie(
-        key=settings.auth_cookie_name,
-        value=token,
-        max_age=int(expires_hours * 3600),
-        httponly=True,
-        samesite="lax",
-        secure=settings.auth_cookie_secure,
-        path="/",
-    )
-    return AuthMeOut(
-        auth_required=settings.auth_required,
-        authenticated=True,
-        username=user.username,
-        role=user.role,
-        user_id=user.id,
-        expires_at=datetime.now(UTC) + timedelta(hours=expires_hours),
-    )
+    if user.totp_enabled:
+        ttl_seconds = int(settings.mfa_challenge_ttl_seconds)
+        challenge = sign_token(
+            user_id=user.id,
+            username=user.username,
+            role=user.role,
+            secret=settings.auth_secret_key,
+            expires_hours=ttl_seconds / 3600.0,
+            purpose="mfa",
+        )
+        return AuthMeOut(
+            auth_required=settings.auth_required,
+            authenticated=False,
+            mfa_required=True,
+            mfa_challenge_token=challenge,
+            totp_enabled=True,
+        )
+    return issue_session_cookie(response, user_id=user.id, username=user.username, role=user.role)
 
 
 @router.post("/auth/logout", response_model=AuthMeOut)
