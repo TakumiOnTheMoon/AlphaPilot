@@ -17,6 +17,9 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentUser, get_db, require_auth
 from app.api.system_sync_schemas import (
+    AutoSyncRunOut,
+    AutoSyncStatusResponse,
+    AutoSyncTriggerResponse,
     BackfillRequest,
     DataSourceResponse,
     SyncErrorOut,
@@ -25,9 +28,13 @@ from app.api.system_sync_schemas import (
     SyncRunOut,
 )
 from app.core.config import get_settings
-from app.db.models import MarketSyncRun
+from app.db.models import MarketSyncRun, SyncJobRun
 from app.providers.akshare import AKShareProvider
 from app.providers.factory import get_market_data_provider
+from app.services.auto_sync import (
+    get_auto_sync_next_run_at,
+    run_daily_sync_pipeline,
+)
 from app.worker.market_sync import (
     run_akshare_market_sync,
     validate_backfill_range,
@@ -91,12 +98,99 @@ def get_data_source(db: Session = Depends(get_db)) -> DataSourceResponse:
     )
 
 
+def _auto_sync_run_out(run: SyncJobRun) -> AutoSyncRunOut:
+    return AutoSyncRunOut(
+        id=run.id,
+        job_name=run.job_name,
+        trigger_type=run.trigger_type,
+        status=run.status,
+        started_at=run.started_at,
+        finished_at=run.finished_at,
+        duration_ms=run.duration_ms,
+        records_added=run.records_added,
+        records_updated=run.records_updated,
+        error_message=run.error_message,
+        details_json=run.details_json or {},
+    )
+
+
+def _auto_sync_message(outcome_status: str, outcome_error: str | None = None) -> str:
+    if outcome_status == "success":
+        return "盘后同步流水线执行成功"
+    if outcome_status == "skipped":
+        return "已有同步任务持有锁，本次跳过"
+    return outcome_error or "盘后同步流水线执行失败"
+
+
+@router.get("/system/sync-status", response_model=AutoSyncStatusResponse)
+def get_sync_status(
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> AutoSyncStatusResponse:
+    """Unattended sync pipeline status: cron plan, next run and recent 20 audit rows."""
+    settings = get_settings()
+    total = int(db.execute(select(func.count()).select_from(SyncJobRun)).scalar() or 0)
+    rows = db.execute(select(SyncJobRun).order_by(SyncJobRun.id.desc()).limit(20)).scalars().all()
+    return AutoSyncStatusResponse(
+        enabled=settings.auto_sync_enabled,
+        timezone=settings.auto_sync_timezone,
+        cron=f"{settings.auto_sync_cron_minute} {settings.auto_sync_cron_hour} * * 1-5",
+        retry_max=settings.auto_sync_retry_max,
+        next_run_at=get_auto_sync_next_run_at() if settings.auto_sync_enabled else None,
+        scheduler_enabled=settings.scheduler_enabled,
+        last_status=rows[0].status if rows else None,
+        total=total,
+        history=[_auto_sync_run_out(r) for r in rows],
+    )
+
+
+@router.post("/system/auto-sync/run", response_model=AutoSyncTriggerResponse)
+def trigger_auto_sync(
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> AutoSyncTriggerResponse:
+    """Manually run the daily sync pipeline once (shares advisory lock + audit table)."""
+    outcome = run_daily_sync_pipeline(trigger_type="manual")
+    run = db.get(SyncJobRun, outcome.run_id) if outcome.run_id is not None else None
+    if outcome.status == "failed":
+        raise _error(502, "sync_failed", outcome.error_message or "盘后同步流水线执行失败")
+    return AutoSyncTriggerResponse(
+        message=_auto_sync_message(outcome.status, outcome.error_message),
+        status=outcome.status,
+        run=_auto_sync_run_out(run) if run is not None else None,
+    )
+
+
 @router.post("/system/sync-now", response_model=SyncNowResponse)
 def sync_now(
     db: Session = Depends(get_db),
     _auth: CurrentUser = Depends(require_auth),
 ) -> SyncNowResponse:
     settings = get_settings()
+    if settings.auto_sync_enabled:
+        pipeline_outcome = run_daily_sync_pipeline(trigger_type="manual")
+        if pipeline_outcome.status == "skipped":
+            raise _error(409, "sync_duplicate", "已有同步任务正在执行，请稍后重试")
+        if pipeline_outcome.status == "failed":
+            raise _error(
+                502, "sync_failed", pipeline_outcome.error_message or "盘后同步流水线执行失败"
+            )
+        now = datetime.now(UTC)
+        return SyncNowResponse(
+            message=f"盘后同步流水线完成（新增 {pipeline_outcome.records_added}，更新 {pipeline_outcome.records_updated}）",
+            sync=SyncRunOut(
+                id=pipeline_outcome.run_id or 0,
+                provider="pipeline",
+                trigger="manual",
+                status=pipeline_outcome.status,
+                started_at=now,
+                finished_at=now,
+                duration_ms=pipeline_outcome.duration_ms,
+                targets_count=1,
+                bars_written=pipeline_outcome.records_added,
+                errors=[],
+            ),
+        )
     provider = get_market_data_provider()
     if settings.is_mock_provider:
         raise _error(

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -53,6 +54,18 @@ class Settings(BaseSettings):
     akshare_sync_indices: str = "000001.SH,000300.SH,399006.SZ"
     akshare_sync_timeout_seconds: float = 120.0
     akshare_backfill_timeout_seconds: float = 300.0
+
+    # Phase T: unattended post-close sync pipeline (APScheduler + advisory lock + audit).
+    auto_sync_enabled: bool = False
+    auto_sync_timezone: str = "Asia/Shanghai"
+    auto_sync_cron_hour: int = Field(default=15, ge=0, le=23)
+    auto_sync_cron_minute: int = Field(default=35, ge=0, le=59)
+    auto_sync_retry_max: int = Field(default=2, ge=0, le=5)
+
+    # Phase T: dual-mode realtime quotes (disabled by default for CI / local Mock baseline).
+    realtime_quotes_mode: Literal["disabled", "direct", "ingest"] = "disabled"
+    realtime_poll_interval_seconds: int = Field(default=5, ge=1, le=300)
+    quotes_ingest_token: str = ""
 
     # Phase L: risk-adjusted backtest ratio annual risk-free rate (default 2.0%).
     backtest_risk_free_rate: float = Field(default=0.02, ge=0, le=0.2)

@@ -40,7 +40,7 @@ async def lifespan(_: FastAPI):
     """Start the single APScheduler boundary only when explicitly enabled (ADR-0007)."""
     settings = get_settings()
     boundary: SchedulerBoundary | None = None
-    if settings.scheduler_enabled:
+    if settings.scheduler_enabled or settings.auto_sync_enabled:
         boundary = SchedulerBoundary()
         if not boundary.start():
             logger.warning("scheduler not started (leader lock held by another instance)")

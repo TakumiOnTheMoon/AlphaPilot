@@ -386,6 +386,35 @@ def list_digests(
     )
 
 
+def generate_daily_digest(db: Session, trade_date: date | None = None) -> DailyDigest:
+    """Generate (or regenerate in place) a deterministic digest for one trade date."""
+    requested = trade_date
+    target_date = requested or _latest_trade_date(db)
+    if target_date is None:
+        raise _error(422, "no_market_data", "暂无可用行情数据，无法生成每日简报")
+    digest_input = _build_digest_input(db, target_date)
+    if digest_input.market_trade_date is None:
+        raise _error(
+            422,
+            "no_market_data",
+            f"{target_date.isoformat()} 及之前暂无可用行情数据，无法生成每日简报",
+        )
+    draft = build_daily_digest(digest_input, generated_at=datetime.now(UTC))
+    row = (
+        db.execute(select(DailyDigest).where(DailyDigest.trade_date == target_date))
+        .scalars()
+        .first()
+    )
+    if row is None:
+        row = _apply_draft(DailyDigest(), draft)
+        db.add(row)
+    else:
+        _apply_draft(row, draft)
+    db.commit()
+    db.refresh(row)
+    return row
+
+
 @router.post("/digest/generate", response_model=DailyDigestOut)
 def generate_digest(
     payload: DigestGenerateRequest | None = None,
@@ -398,30 +427,7 @@ def generate_digest(
     only bars/ledger facts/alerts disclosed on or before that date (no look-ahead).
     """
     requested = payload.trade_date if payload is not None else None
-    trade_date = requested or _latest_trade_date(db)
-    if trade_date is None:
-        raise _error(422, "no_market_data", "暂无可用行情数据，无法生成每日简报")
-    digest_input = _build_digest_input(db, trade_date)
-    if digest_input.market_trade_date is None:
-        raise _error(
-            422,
-            "no_market_data",
-            f"{trade_date.isoformat()} 及之前暂无可用行情数据，无法生成每日简报",
-        )
-    draft = build_daily_digest(digest_input, generated_at=datetime.now(UTC))
-    row = (
-        db.execute(select(DailyDigest).where(DailyDigest.trade_date == trade_date))
-        .scalars()
-        .first()
-    )
-    if row is None:
-        row = _apply_draft(DailyDigest(), draft)
-        db.add(row)
-    else:
-        _apply_draft(row, draft)
-    db.commit()
-    db.refresh(row)
-    return _row_out(row)
+    return _row_out(generate_daily_digest(db, requested))
 
 
 @router.get("/digest/{trade_date}", response_model=DailyDigestOut)

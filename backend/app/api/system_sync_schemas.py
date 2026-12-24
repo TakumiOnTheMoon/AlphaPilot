@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -60,3 +61,38 @@ class SyncRunListResponse(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+# ---- Phase T: auto sync pipeline observation ----
+
+
+class AutoSyncRunOut(BaseModel):
+    id: int
+    job_name: str
+    trigger_type: str
+    status: str
+    started_at: datetime
+    finished_at: datetime | None = None
+    duration_ms: int | None = None
+    records_added: int = 0
+    records_updated: int = 0
+    error_message: str | None = None
+    details_json: dict[str, Any] = Field(default_factory=dict)
+
+
+class AutoSyncStatusResponse(BaseModel):
+    enabled: bool
+    timezone: str
+    cron: str
+    retry_max: int
+    next_run_at: datetime | None = None
+    scheduler_enabled: bool = False
+    last_status: str | None = None
+    total: int = 0
+    history: list[AutoSyncRunOut] = Field(default_factory=list)
+
+
+class AutoSyncTriggerResponse(BaseModel):
+    message: str
+    status: str
+    run: AutoSyncRunOut | None = None

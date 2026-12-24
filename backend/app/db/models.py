@@ -505,3 +505,28 @@ class DailyDigest(Base, TimestampMixin):
     )
 
     __table_args__ = (UniqueConstraint("trade_date", name="uq_daily_digests_trade_date"),)
+
+
+class SyncJobRun(Base, TimestampMixin):
+    """Phase T: audit log for the unattended post-close sync pipeline."""
+
+    __tablename__ = "sync_job_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    job_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    trigger_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    records_added: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    records_updated: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    details_json: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+
+    __table_args__ = (
+        Index("ix_sync_job_runs_started_at", "started_at"),
+        Index("ix_sync_job_runs_status", "status"),
+    )

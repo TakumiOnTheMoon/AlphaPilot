@@ -14,10 +14,12 @@ from apscheduler.triggers.interval import IntervalTrigger
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from app.core.config import get_settings
 from app.core.logging import configure_logging, get_logger
 from app.db.enums import JobStatus
 from app.db.models import JobRun
 from app.db.session import session_scope
+from app.services.auto_sync import register_auto_sync_job
 from app.worker.alert_job import register_alert_job
 from app.worker.ingestion import run_mock_ingestion
 from app.worker.market_sync import register_akshare_sync_job
@@ -91,8 +93,12 @@ class SchedulerBoundary:
         )
         register_alert_job(self._scheduler)
         register_akshare_sync_job(self._scheduler)
+        register_auto_sync_job(self._scheduler)
         self._scheduler.start()
-        logger.info("scheduler started (single instance)")
+        logger.info(
+            "scheduler started (single instance; auto_sync_enabled=%s)",
+            get_settings().auto_sync_enabled,
+        )
         return True
 
     def shutdown(self) -> None:
