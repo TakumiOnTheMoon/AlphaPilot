@@ -1947,4 +1947,108 @@ export function generateDailyDigest(tradeDate?: string): Promise<DailyDigest> {
   return postJson<DailyDigest>("/api/v1/digest/generate", tradeDate ? { trade_date: tradeDate } : {});
 }
 
+// ---- Phase S: Walk-Forward + Monte Carlo robustness ----
+
+export interface WalkForwardPayload {
+  security_id: number;
+  strategy: BacktestStrategy;
+  param_grid?: Record<string, number[]>;
+  train_days?: number;
+  test_days?: number;
+  step_days?: number;
+  initial_cash?: number;
+  fee_rate?: number;
+  slippage_bps?: number;
+  sort_by?: GridSortBy;
+  max_combinations?: number;
+}
+
+export interface WalkForwardWindow {
+  window_index: number;
+  train_start: string;
+  train_end: string;
+  test_start: string;
+  test_end: string;
+  best_params: Record<string, number>;
+  in_sample_metrics: BacktestMetrics;
+  oos_metrics: BacktestMetrics;
+  oos_degradation_pct: number;
+  is_candidates_evaluated: number;
+  is_skipped_invalid: number;
+}
+
+export interface WalkForwardResponse {
+  strategy: BacktestStrategy;
+  train_days: number;
+  test_days: number;
+  step_days: number;
+  sort_by: string;
+  window_count: number;
+  windows: WalkForwardWindow[];
+  oos_equity_curve: Array<{ date: string; equity: number; window?: number }>;
+  oos_metrics: {
+    total_return_pct?: number;
+    max_drawdown_pct?: number;
+    sharpe_ratio?: number;
+    final_equity?: number;
+    bar_count?: number;
+  };
+  avg_is_return_pct: number;
+  avg_oos_return_pct: number;
+  avg_is_sharpe: number;
+  avg_oos_sharpe: number;
+  avg_degradation_pct: number;
+  avg_degradation_rate_pct: number;
+  market_rules: Record<string, unknown>;
+  fee_model: Record<string, number>;
+  risk_free_rate: number;
+  notice: string;
+}
+
+export function runWalkForward(payload: WalkForwardPayload): Promise<WalkForwardResponse> {
+  return postJson<WalkForwardResponse>("/api/v1/backtest/walk-forward", payload);
+}
+
+export interface MonteCarloPayload {
+  run_id?: number;
+  returns?: number[];
+  equity_curve?: Array<{ date: string; equity: number }>;
+  n_paths?: number;
+  seed?: number;
+  horizon?: number;
+  initial_equity?: number;
+}
+
+export interface FanPoint {
+  index: number;
+  p5: number;
+  p25: number;
+  p50: number;
+  p75: number;
+  p95: number;
+}
+
+export interface MonteCarloResponse {
+  n_paths: number;
+  seed: number;
+  sample_size: number;
+  horizon: number;
+  initial_equity: number;
+  percentiles: number[];
+  fan_curve: FanPoint[];
+  terminal_percentiles: Record<string, number>;
+  max_drawdown_percentiles: Record<string, number>;
+  extreme_max_drawdown_pct: number;
+  tail_survival_probability: number;
+  loss_probability: number;
+  source: string;
+  run_id: number | null;
+  notice: string;
+}
+
+export function runMonteCarlo(payload: MonteCarloPayload): Promise<MonteCarloResponse> {
+  return postJson<MonteCarloResponse>("/api/v1/backtest/monte-carlo", payload);
+}
+
+
 

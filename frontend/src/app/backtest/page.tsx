@@ -6,6 +6,7 @@ import { DataSourceBanner } from "@/components/DataSourceBanner";
 import { EquityCurveChart } from "@/components/EquityCurveChart";
 import { GridHeatmap } from "@/components/GridHeatmap";
 import PortfolioBacktestPanel from "@/components/PortfolioBacktestPanel";
+import RobustnessPanel from "@/components/RobustnessPanel";
 import ReturnDistributionChart from "@/components/ReturnDistributionChart";
 import TopDrawdownsTable from "@/components/TopDrawdownsTable";
 import { EmptyState, ErrorState, LoadingState } from "@/components/StateViews";
@@ -50,7 +51,7 @@ function errText(err: unknown): string {
 
 export default function BacktestPage() {
   const [state, setState] = useState<LoadState>("loading");
-  const [tab, setTab] = useState<"single" | "portfolio">("single");
+  const [tab, setTab] = useState<"single" | "portfolio" | "robustness">("single");
   const [error, setError] = useState<string | null>(null);
   const [strategies, setStrategies] = useState<StrategyDefinition[]>([]);
   const [securities, setSecurities] = useState<SecuritySummary[]>([]);
@@ -113,6 +114,7 @@ export default function BacktestPage() {
     const params = new URLSearchParams(window.location.search);
     const modeParam = params.get("mode");
     if (modeParam === "portfolio") setTab("portfolio");
+    if (modeParam === "robustness") setTab("robustness");
     const symbolsParam = params.get("symbols");
     if (symbolsParam) {
       const ids = symbolsParam
@@ -140,15 +142,15 @@ export default function BacktestPage() {
         ? { fast_window: Number(form.fast_window), slow_window: Number(form.slow_window) }
         : { lookback_window: Number(form.lookback_window), threshold_pct: Number(form.threshold_pct) };
     return {
-      mode: tab === "single" ? "single" : "portfolio",
+      mode: tab === "portfolio" ? "portfolio" : "single",
       strategy_type: form.strategy,
       params_json: params,
       symbols_json:
-        tab === "single"
-          ? form.security_id
+        tab === "portfolio"
+          ? initialSymbols
+          : form.security_id
             ? [Number(form.security_id)]
-            : []
-          : initialSymbols,
+            : [],
     };
   }
 
@@ -391,6 +393,20 @@ export default function BacktestPage() {
           >
             多标的等权组合
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "robustness"}
+            data-testid="tab-robustness"
+            onClick={() => setTab("robustness")}
+            className={`rounded px-3 py-1.5 text-sm ${
+              tab === "robustness"
+                ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                : "border border-slate-300 dark:border-white/10"
+            }`}
+          >
+            稳健性检验
+          </button>
         </div>
       )}
 
@@ -463,6 +479,10 @@ export default function BacktestPage() {
 
       {state === "ok" && tab === "portfolio" && (
         <PortfolioBacktestPanel securities={securities} initialSelected={initialSymbols} />
+      )}
+
+      {state === "ok" && tab === "robustness" && (
+        <RobustnessPanel securities={securities} runs={runs} />
       )}
 
       {state === "ok" && tab === "single" && (

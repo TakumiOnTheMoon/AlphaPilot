@@ -17,15 +17,21 @@ from sqlalchemy.orm import Session
 from app.api.backtest_schemas import (
     BacktestRunCreate,
     BacktestRunOut,
+    FanPointOut,
     GridCandidateOut,
     GridSearchRequest,
     GridSearchResponse,
+    MonteCarloRequest,
+    MonteCarloResponse,
     PortfolioBacktestRequest,
     PortfolioBacktestResponse,
     PortfolioSymbolOut,
     StrategyOut,
     StrategyPresetCreate,
     StrategyPresetOut,
+    WalkForwardRequest,
+    WalkForwardResponse,
+    WalkForwardWindowOut,
 )
 from app.api.deps import CurrentUser, get_db, require_auth
 from app.core.config import get_settings
@@ -42,7 +48,8 @@ from app.domain.backtest import (
     run_portfolio_backtest,
     validate_backtest_params,
 )
-from app.domain.backtest_analytics import build_backtest_analytics
+from app.domain.backtest_analytics import build_backtest_analytics, equity_returns_pct
+from app.domain.backtest_robustness import run_monte_carlo, run_walk_forward
 
 router = APIRouter(tags=["backtest"])
 
@@ -575,3 +582,132 @@ def delete_strategy_preset(
     db.delete(preset)
     db.commit()
     return {"deleted": True, "id": preset_id}
+
+
+# ---- Phase S: Walk-Forward + Monte Carlo robustness (read-only) ----
+
+
+@router.post("/backtest/walk-forward", response_model=WalkForwardResponse)
+def walk_forward(payload: WalkForwardRequest, db: Session = Depends(get_db)) -> WalkForwardResponse:
+    """Rolling walk-forward validation: IS grid selection + OOS test, read-only simulation."""
+    sec = db.get(SecurityMaster, payload.security_id)
+    if sec is None:
+        raise _error(404, "not_found", f"security {payload.security_id} not found")
+    if payload.start_date and payload.end_date and payload.start_date > payload.end_date:
+        raise _error(422, "validation_error", "start_date 不能晚于 end_date")
+    bars = _load_bars(db, payload.security_id, payload.start_date, payload.end_date)
+    if not bars:
+        raise _error(422, "validation_error", "所选标的区间内没有可用行情")
+    try:
+        result = run_walk_forward(
+            bars,
+            strategy=payload.strategy.value,
+            param_grid=payload.param_grid,
+            train_days=payload.train_days,
+            test_days=payload.test_days,
+            step_days=payload.step_days,
+            initial_cash=payload.initial_cash,
+            fee_rate=payload.fee_rate,
+            slippage_bps=payload.slippage_bps,
+            risk_free_rate=_resolve_risk_free_rate(payload.risk_free_rate),
+            data_source=get_settings().market_data_provider,
+            market_rules=payload.market_rules,
+            fee_model=payload.fee_model,
+            code=sec.code,
+            exchange=sec.exchange,
+            security_type=sec.security_type,
+            name=sec.name,
+            sort_by=payload.sort_by.value,
+            max_combinations=payload.max_combinations,
+        )
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
+    return WalkForwardResponse(
+        strategy=result.strategy,
+        train_days=result.train_days,
+        test_days=result.test_days,
+        step_days=result.step_days,
+        sort_by=result.sort_by,
+        window_count=result.window_count,
+        windows=[
+            WalkForwardWindowOut(
+                window_index=w.window_index,
+                train_start=w.train_start,
+                train_end=w.train_end,
+                test_start=w.test_start,
+                test_end=w.test_end,
+                best_params=w.best_params,
+                in_sample_metrics=_metrics_dict(w.in_sample_metrics),
+                oos_metrics=_metrics_dict(w.oos_metrics),
+                oos_degradation_pct=w.oos_degradation_pct,
+                is_candidates_evaluated=w.is_candidates_evaluated,
+                is_skipped_invalid=w.is_skipped_invalid,
+            )
+            for w in result.windows
+        ],
+        oos_equity_curve=result.oos_equity_curve,
+        oos_metrics=result.oos_metrics,
+        avg_is_return_pct=result.avg_is_return_pct,
+        avg_oos_return_pct=result.avg_oos_return_pct,
+        avg_is_sharpe=result.avg_is_sharpe,
+        avg_oos_sharpe=result.avg_oos_sharpe,
+        avg_degradation_pct=result.avg_degradation_pct,
+        avg_degradation_rate_pct=result.avg_degradation_rate_pct,
+        market_rules=result.market_rules,
+        fee_model=result.fee_model,
+        risk_free_rate=result.risk_free_rate,
+        notice=result.notice,
+    )
+
+
+@router.post("/backtest/monte-carlo", response_model=MonteCarloResponse)
+def monte_carlo(payload: MonteCarloRequest, db: Session = Depends(get_db)) -> MonteCarloResponse:
+    """Fixed-seed bootstrap stress test from an equity curve, returns or a saved run (read-only)."""
+    source = "returns"
+    run_id: int | None = None
+    initial_equity = payload.initial_equity
+    returns: list[float]
+    if payload.run_id is not None:
+        run = db.get(BacktestRun, payload.run_id)
+        if run is None:
+            raise _error(404, "not_found", f"backtest run {payload.run_id} not found")
+        run_id = run.id
+        source = "run"
+        initial_equity = float(run.initial_cash or payload.initial_equity)
+        returns = equity_returns_pct(run.equity_curve or [])
+    elif payload.equity_curve is not None:
+        source = "equity_curve"
+        returns = equity_returns_pct(payload.equity_curve)
+    else:
+        returns = list(payload.returns or [])
+    if not returns:
+        raise _error(
+            422, "validation_error", "无可用日收益序列（请提供足够长度的回测记录/净值/收益）"
+        )
+    try:
+        result = run_monte_carlo(
+            returns,
+            initial_equity=initial_equity,
+            n_paths=payload.n_paths,
+            seed=payload.seed,
+            horizon=payload.horizon,
+        )
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
+    return MonteCarloResponse(
+        n_paths=result.n_paths,
+        seed=result.seed,
+        sample_size=result.sample_size,
+        horizon=result.horizon,
+        initial_equity=result.initial_equity,
+        percentiles=result.percentiles,
+        fan_curve=[FanPointOut(**asdict(p)) for p in result.fan_curve],
+        terminal_percentiles=result.terminal_percentiles,
+        max_drawdown_percentiles=result.max_drawdown_percentiles,
+        extreme_max_drawdown_pct=result.extreme_max_drawdown_pct,
+        tail_survival_probability=result.tail_survival_probability,
+        loss_probability=result.loss_probability,
+        source=source,
+        run_id=run_id,
+        notice=result.notice,
+    )

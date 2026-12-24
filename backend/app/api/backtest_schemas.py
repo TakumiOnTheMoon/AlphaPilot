@@ -196,3 +196,109 @@ class StrategyPresetOut(BaseModel):
     params_json: dict[str, Any] = Field(default_factory=dict)
     symbols_json: list[int] = Field(default_factory=list)
     created_at: datetime
+
+
+# ---- Phase S: Walk-Forward + Monte Carlo robustness ----
+
+
+class WalkForwardRequest(BaseModel):
+    security_id: int = Field(ge=1)
+    strategy: StrategyName
+    param_grid: dict[str, list[Any]] | None = None
+    train_days: int = Field(default=40, ge=2, le=1000)
+    test_days: int = Field(default=10, ge=1, le=500)
+    step_days: int = Field(default=10, ge=1, le=500)
+    initial_cash: float = Field(default=100000.0, gt=0, le=100000000.0)
+    fee_rate: float = Field(default=0.0003, ge=0, le=0.05)
+    slippage_bps: float = Field(default=5.0, ge=0, le=500)
+    risk_free_rate: float | None = Field(default=None, ge=0, le=0.2)
+    start_date: date | None = None
+    end_date: date | None = None
+    market_rules: dict[str, Any] = Field(default_factory=dict)
+    fee_model: dict[str, Any] = Field(default_factory=dict)
+    sort_by: GridSortBy = GridSortBy.IN_SAMPLE_TOTAL_RETURN
+    max_combinations: int = Field(default=25, ge=1, le=25)
+
+
+class WalkForwardWindowOut(BaseModel):
+    window_index: int
+    train_start: date
+    train_end: date
+    test_start: date
+    test_end: date
+    best_params: dict[str, Any]
+    in_sample_metrics: dict[str, Any]
+    oos_metrics: dict[str, Any]
+    oos_degradation_pct: float
+    is_candidates_evaluated: int = 0
+    is_skipped_invalid: int = 0
+
+
+class WalkForwardResponse(BaseModel):
+    strategy: str
+    train_days: int
+    test_days: int
+    step_days: int
+    sort_by: str
+    window_count: int
+    windows: list[WalkForwardWindowOut]
+    oos_equity_curve: list[dict[str, Any]]
+    oos_metrics: dict[str, Any] = Field(default_factory=dict)
+    avg_is_return_pct: float = 0.0
+    avg_oos_return_pct: float = 0.0
+    avg_is_sharpe: float = 0.0
+    avg_oos_sharpe: float = 0.0
+    avg_degradation_pct: float = 0.0
+    avg_degradation_rate_pct: float = 0.0
+    market_rules: dict[str, Any] = Field(default_factory=dict)
+    fee_model: dict[str, Any] = Field(default_factory=dict)
+    risk_free_rate: float = DEFAULT_RISK_FREE_RATE
+    notice: str
+
+
+class MonteCarloRequest(BaseModel):
+    run_id: int | None = Field(default=None, ge=1)
+    returns: list[float] | None = None
+    equity_curve: list[dict[str, Any]] | None = None
+    n_paths: int = Field(default=500, ge=2, le=5000)
+    seed: int = Field(default=42, ge=0, le=2147483647)
+    horizon: int | None = Field(default=None, ge=1, le=2000)
+    initial_equity: float = Field(default=100000.0, gt=0, le=100000000.0)
+
+    @model_validator(mode="after")
+    def _source(self) -> MonteCarloRequest:
+        provided = sum(
+            1 for value in (self.run_id, self.returns, self.equity_curve) if value is not None
+        )
+        if provided != 1:
+            raise ValueError("run_id / returns / equity_curve 必须且只能提供一项")
+        if self.equity_curve is not None and len(self.equity_curve) < 2:
+            raise ValueError("equity_curve 至少需要 2 个净值点")
+        return self
+
+
+class FanPointOut(BaseModel):
+    index: int
+    p5: float
+    p25: float
+    p50: float
+    p75: float
+    p95: float
+
+
+class MonteCarloResponse(BaseModel):
+    n_paths: int
+    seed: int
+    sample_size: int
+    horizon: int
+    initial_equity: float
+    percentiles: list[float] = Field(default_factory=list)
+    fan_curve: list[FanPointOut] = Field(default_factory=list)
+    terminal_percentiles: dict[str, float] = Field(default_factory=dict)
+    max_drawdown_percentiles: dict[str, float] = Field(default_factory=dict)
+    extreme_max_drawdown_pct: float = 0.0
+    tail_survival_probability: float = 0.0
+    loss_probability: float = 0.0
+    source: str = "returns"
+    run_id: int | None = None
+    notice: str
