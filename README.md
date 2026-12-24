@@ -13,6 +13,7 @@
 |------|------|------|
 | Phase 0–J | 部分 | ✅ 已完成（数据基础 / 研究工作台 / 账本 / AI 证据链与 MCP / 提醒 / AKShare 适配器 / 回测与拟真度 / 板块规则与参数网格） |
 | **Phase K** | **AKShare 合规启用与每日行情同步（个人研究/非商用，默认关闭）** | ✅ 已完成（本地质量门禁通过；默认仍为 Mock 离线模式） |
+| **Phase T** | **盘后自动同步流水线（APScheduler + Advisory Lock）+ 双模式实时报价（Direct 直连 / Ingest 推送 + SSE）** | ✅ 本地完成（默认 `AUTO_SYNC_ENABLED=false` / `REALTIME_QUOTES_MODE=disabled`；未 push/未发布，等待验收） |
 
 > 当前系统默认为**单用户本地 Mock 模式**；AKShare 为**可选 opt-in 个人研究/非商用数据源**（需显式安装与双开关启用，详见 `docs/data-sources.md` §5–§6）。系统不接入券商交易接口、不自动下单。
 
@@ -70,6 +71,48 @@ AlphaPilot/
 | `frontend/.env.example` | `frontend/.env.local` | 前端 `NEXT_PUBLIC_API_BASE` |
 | `.env.deploy.example` | `.env.deploy` | SSH 部署连接与远端目录/端口（本地） |
 | `.env.production.example` | `.env.production` | 服务器生产配置（`mode 600`，随机强密码） |
+
+## Phase T：盘后自动同步与双模式实时报价（开源部署兼容）
+
+### 盘后自动同步流水线
+- 默认 `AUTO_SYNC_ENABLED=false`（CI/本地零外网、Mock 安全）；开启后由单 APScheduler 在交易日
+  `AUTO_SYNC_CRON_HOUR:AUTO_SYNC_CRON_MINUTE`（默认 `15:35 Asia/Shanghai`）执行：
+  **增量日 K 同步（Mock 下自动跳过）→ 告警规则评估 → 每日复盘简报生成**。
+- PostgreSQL `pg_try_advisory_lock` 防止多请求/多实例并发；异常按 `AUTO_SYNC_RETRY_MAX` 指数退避重试，
+  结果审计落 `sync_job_runs`（迁移 `0017_sync_job_runs`），不写 `ledger_transactions`、不接券商。
+- 观测/手动触发：
+  - `GET /api/v1/system/sync-status`（启用态、cron、`next_run_at`、实时模式、最近 20 条历史）；
+  - `POST /api/v1/system/auto-sync/run`（始终可手动一键补跑，共用 advisory lock 与审计）；
+  - `POST /api/v1/system/sync-now`（`AUTO_SYNC_ENABLED=true` 时走同一流水线；默认关闭时保持既有 AKShare 手动同步语义）。
+
+### 双模式实时报价（默认 `disabled`）
+| 模式 | 适用部署 | 行为 |
+|------|----------|------|
+| `disabled`（默认） | 本地 / CI / 不需要实时 | 无后台轮询、无推送接口；前端平滑降级展示最新日 K 收盘 |
+| `direct` | 国内服务器（可访问腾讯/新浪） | 后端交易时段内按 `REALTIME_POLL_INTERVAL_SECONDS` 批量拉取腾讯（主）/新浪（备）；连续失败 3 次自动降级至新浪 |
+| `ingest` | 海外服务器（无法直连数据源） | 后端不外拉；仅开放 `POST /api/v1/market/quotes/ingest`，校验 `X-Ingest-Token`（`hmac.compare_digest`）写内存缓存并 SSE 广播 |
+
+- 实时数据仅保存在内存报价缓存 `LatestQuoteStore`（`symbol/price/change_pct/volume/timestamp/source`），**绝不高频写 PostgreSQL**。
+- API：`GET /api/v1/market/quotes/latest?symbols=600000.SH,000001.SZ`（首屏快照/降级）、
+  `GET /api/v1/market/quotes/stream?symbols=...`（SSE `text/event-stream`，断线自动清理订阅）。
+- 前端 `useRealtimeQuotes`：优先 `EventSource` 订阅，模式关闭或连接失败时平滑回退最新日 K 收盘；价格变化以柔红（涨）/翡翠绿（跌）短暂闪烁；顶栏显示 `实时 / 已休市 / 未启用` 状态圆点。
+
+### 国内设备独立推送脚本（海外 `ingest` 部署）
+`scripts/quote_pusher.py` 仅用 Python 标准库（`urllib`/`json`/`time`），放国内可联网设备运行即可；**不自动部署到任何外部设备**：
+
+```bash
+TARGET_URL="https://alpha.takumionthemoon.top" \
+INGEST_TOKEN="<与后端 QUOTES_INGEST_TOKEN 一致>" \
+SYMBOLS="600000.SH,000001.SZ" \
+INTERVAL_SECONDS=15 \
+python3 scripts/quote_pusher.py
+```
+
+- 脚本自带交易时段休眠与腾讯→新浪连续失败 3 次降级；推送目标若未以 `/ingest` 结尾会自动补全为 `/api/v1/market/quotes/ingest`。
+- 线上启用示例（`.env.production`，重启后端生效）：
+  - 国内直连：`REALTIME_QUOTES_MODE=direct`（默认每 5 秒轮询）
+  - 海外推送：`REALTIME_QUOTES_MODE=ingest` + 强随机 `QUOTES_INGEST_TOKEN=<secret>`
+  - 自动同步：`AUTO_SYNC_ENABLED=true`（可配合现有 `SCHEDULER_ENABLED=true`；即使仅开 `AUTO_SYNC_ENABLED` 也会启动单调度器注册 cron）
 
 ### 3 步初始化
 
