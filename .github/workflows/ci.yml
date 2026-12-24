@@ -50,7 +50,8 @@ jobs:
           alembic -c alembic.ini upgrade head
       - name: Pytest (unit + PostgreSQL integration; fail if any skipped)
         run: |
-          pytest -q | tee /tmp/pytest.log
+          set -o pipefail
+          pytest -q 2>&1 | tee /tmp/pytest.log
           if grep -q "skipped" /tmp/pytest.log; then
             echo "::error::Tests were skipped; PostgreSQL integration tests must run in CI"
             exit 1

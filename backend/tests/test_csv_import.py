@@ -122,6 +122,11 @@ def test_import_hash_is_deterministic_and_sensitive():
         transfer_fee=0,
     )
     assert compute_import_hash(a) != compute_import_hash(c)
+    # Phase Q: the same row is a distinct fact per account / note.
+    assert compute_import_hash(a, account_id=1) != compute_import_hash(a, account_id=2)
+    assert compute_import_hash(a, account_id=1) == compute_import_hash(b, account_id=1)
+    with_note = CsvTradeRow(**{**a.__dict__, "note": "建仓"})
+    assert compute_import_hash(a, account_id=1) != compute_import_hash(with_note, account_id=1)
 
 
 def test_parse_csv_date_formats():

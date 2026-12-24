@@ -51,6 +51,7 @@ class AccountSummary:
     total_return_pct: float | None = None
     position_ratio_pct: float | None = None
     valuation_complete: bool = True
+    ledger_valid: bool = True
 
 
 @dataclass
@@ -101,6 +102,7 @@ def account_summary(
     dividends: float = 0.0,
     fees: float = 0.0,
     valuation_complete: bool = True,
+    ledger_valid: bool = True,
     invested_cost: float = 0.0,
 ) -> AccountSummary:
     """Derive one account's summary from replayed ledger state + valued positions.
@@ -140,6 +142,7 @@ def account_summary(
         total_return_pct=total_return_pct,
         position_ratio_pct=position_ratio,
         valuation_complete=valuation_ok,
+        ledger_valid=ledger_valid,
     )
 
 

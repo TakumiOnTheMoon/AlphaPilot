@@ -326,7 +326,8 @@ describe("PortfolioPage", () => {
   it("renders the account switcher with ALL aggregate and per-account summary", async () => {
     stubFetch(vi.fn());
     render(<PortfolioPage />);
-    await waitFor(() => expect(screen.getByTestId("account-switcher")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId("account-tab-1")).toBeInTheDocument());
+    expect(screen.getByTestId("account-switcher")).toBeInTheDocument();
     expect(screen.getByTestId("account-tab-ALL")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("account-tab-1")).toBeInTheDocument();
     expect(screen.getByTestId("portfolio-accounts-overview")).toBeInTheDocument();

@@ -59,6 +59,7 @@ class PortfolioAccountOut(BaseModel):
     total_return_pct: float | None = None
     position_ratio_pct: float | None = None
     valuation_complete: bool = True
+    ledger_valid: bool = True
 
 
 class PortfolioAccountsResponse(BaseModel):
@@ -91,6 +92,7 @@ class PortfolioSummaryResponse(BaseModel):
     total_return_pct: float | None = None
     position_ratio_pct: float | None = None
     valuation_complete: bool = True
+    ledger_valid: bool = True
     accounts: list[PortfolioAccountOut] = []
 
 
@@ -155,14 +157,31 @@ def _account_events(db: Session, ledger_account_id: int) -> list:
     return [_to_event(tx) for tx in txs]
 
 
-def _derive_summary(db: Session, registry: PortfolioAccount) -> AccountSummary:
-    """Replay one account's ledger facts and derive its summary metrics."""
+def _derive_summary(
+    db: Session, registry: PortfolioAccount, *, strict: bool = True
+) -> AccountSummary:
+    """Replay one account's ledger facts and derive its summary metrics.
+
+    ``strict=False`` is used for list/ALL views so one account with an inconsistent
+    ledger cannot break the whole account switcher; it is surfaced as ``ledger_valid=False``.
+    """
     ledger_acc = _ledger_account_for(db, registry)
     events = _account_events(db, ledger_acc.id)
     try:
         state = replay_transactions(events)
     except LedgerValidationError as exc:
-        raise _error(422, "ledger_invalid", str(exc)) from exc
+        if strict:
+            raise _error(422, "ledger_invalid", str(exc)) from exc
+        return account_summary(
+            account_id=registry.id,
+            name=registry.name,
+            currency=registry.currency,
+            broker_label=registry.broker_label,
+            is_default=registry.is_default,
+            note=registry.note,
+            valuation_complete=False,
+            ledger_valid=False,
+        )
 
     total_mv = 0.0
     total_unrealized = 0.0
@@ -230,6 +249,7 @@ def _account_out(summary: AccountSummary, ledger_account_id: int | None) -> Port
         total_return_pct=summary.total_return_pct,
         position_ratio_pct=summary.position_ratio_pct,
         valuation_complete=summary.valuation_complete,
+        ledger_valid=summary.ledger_valid,
     )
 
 
@@ -241,12 +261,18 @@ def list_portfolio_accounts(
     """List every account with derived net value / cash / position count."""
     rows = _sync_registry(db)
     out: list[PortfolioAccountOut] = []
-    total_net = 0.0
+    summaries: list[AccountSummary] = []
     for registry in rows:
-        summary = _derive_summary(db, registry)
+        summary = _derive_summary(db, registry, strict=False)
+        summaries.append(summary)
         ledger_acc = _ledger_account_for(db, registry)
         out.append(_account_out(summary, ledger_acc.id))
-        total_net += summary.net_value
+    # Mirror aggregate_account_summaries(): any unvalued/invalid account makes the
+    # aggregate fall back to cost + cash for every account.
+    if all(s.valuation_complete for s in summaries):
+        total_net = sum(s.net_value for s in summaries)
+    else:
+        total_net = sum(s.total_cost + s.cash for s in summaries)
     return PortfolioAccountsResponse(
         count=len(out), total_net_value=round(total_net, 2), accounts=out
     )
@@ -318,12 +344,13 @@ def portfolio_summary(
         invested_total = 0.0
         out: list[PortfolioAccountOut] = []
         for registry in rows:
-            summary = _derive_summary(db, registry)
+            summary = _derive_summary(db, registry, strict=False)
             summaries.append(summary)
             invested_total += _invested_cost(db, registry)
             ledger_acc = _ledger_account_for(db, registry)
             out.append(_account_out(summary, ledger_acc.id))
         agg = aggregate_account_summaries(summaries, invested_cost=invested_total)
+        all_ledger_valid = all(s.ledger_valid for s in summaries)
         return PortfolioSummaryResponse(
             scope=ALL_ACCOUNTS,
             account_id=None,
@@ -343,6 +370,7 @@ def portfolio_summary(
             total_return_pct=agg.total_return_pct,
             position_ratio_pct=agg.position_ratio_pct,
             valuation_complete=agg.valuation_complete,
+            ledger_valid=all_ledger_valid,
             accounts=out,
         )
 
@@ -380,5 +408,6 @@ def portfolio_summary(
         total_return_pct=summary.total_return_pct,
         position_ratio_pct=summary.position_ratio_pct,
         valuation_complete=summary.valuation_complete,
+        ledger_valid=summary.ledger_valid,
         accounts=[_account_out(summary, ledger_acc.id)],
     )

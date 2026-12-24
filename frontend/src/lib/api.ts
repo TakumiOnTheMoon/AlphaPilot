@@ -776,6 +776,7 @@ export interface PortfolioAccountSummary {
   total_return_pct: number | null;
   position_ratio_pct: number | null;
   valuation_complete: boolean;
+  ledger_valid?: boolean;
 }
 
 export interface PortfolioAccountsResponse {
@@ -808,6 +809,7 @@ export interface PortfolioSummaryResponse {
   total_return_pct: number | null;
   position_ratio_pct: number | null;
   valuation_complete: boolean;
+  ledger_valid?: boolean;
   accounts: PortfolioAccountSummary[];
 }
 

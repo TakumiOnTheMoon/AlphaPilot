@@ -35,7 +35,12 @@ from app.api.portfolio_schemas import (
 )
 from app.core.config import get_settings
 from app.db.models import Account, LedgerTransaction, MarketBar, SecurityMaster
-from app.domain.csv_import import CsvTradeRow, compute_import_hash, parse_csv_text
+from app.domain.csv_import import (
+    CsvTradeRow,
+    compute_import_hash,
+    compute_legacy_import_hash,
+    parse_csv_text,
+)
 from app.domain.ledger import LedgerValidationError, replay_transactions
 from app.domain.portfolio import (
     AttributionInput,
@@ -109,7 +114,7 @@ def _existing_hashes(db: Session) -> set[str]:
     return {str(v) for v in rows if v is not None}
 
 
-def _preview_row(row: CsvTradeRow, duplicate: bool) -> CsvPreviewRowOut:
+def _preview_row(row: CsvTradeRow, duplicate: bool, account_id: int | None) -> CsvPreviewRowOut:
     return CsvPreviewRowOut(
         row_number=row.row_number,
         trade_date=row.trade_date,
@@ -121,7 +126,7 @@ def _preview_row(row: CsvTradeRow, duplicate: bool) -> CsvPreviewRowOut:
         stamp_tax=row.stamp_tax,
         transfer_fee=row.transfer_fee,
         note=row.note,
-        import_hash=compute_import_hash(row),
+        import_hash=compute_import_hash(row, account_id=account_id),
         duplicate=duplicate,
     )
 
@@ -142,12 +147,15 @@ def preview_csv_import(
     duplicate_rows: list[CsvPreviewRowOut] = []
     seen_in_batch: set[str] = set()
     for row in parsed.rows:
-        h = compute_import_hash(row)
-        is_dup = h in existing or h in seen_in_batch
+        h = compute_import_hash(row, account_id=acc.id)
+        legacy = compute_legacy_import_hash(row)
+        is_dup = (
+            h in existing or legacy in existing or h in seen_in_batch or legacy in seen_in_batch
+        )
         if is_dup:
-            duplicate_rows.append(_preview_row(row, duplicate=True))
+            duplicate_rows.append(_preview_row(row, True, acc.id))
         else:
-            valid_rows.append(_preview_row(row, duplicate=False))
+            valid_rows.append(_preview_row(row, False, acc.id))
             seen_in_batch.add(h)
 
     affected = {r.code for r in parsed.rows}
@@ -194,8 +202,9 @@ def commit_csv_import(
     batch_hashes: set[str] = set()
     try:
         for row in parsed.rows:
-            h = compute_import_hash(row)
-            if h in existing or h in batch_hashes:
+            h = compute_import_hash(row, account_id=acc.id)
+            legacy = compute_legacy_import_hash(row)
+            if h in existing or legacy in existing or h in batch_hashes:
                 skipped_dup += 1
                 continue
             sec = _security_by_code(db, row.code)

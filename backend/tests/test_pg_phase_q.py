@@ -167,12 +167,12 @@ def test_chart_data_api_with_ma_and_markers():
 
     r = client.get(
         f"/api/v1/securities/{sec_id}/chart-data",
-        params={"range": "6m", "account_id": ledger_id},
+        params={"range": "1y", "account_id": ledger_id},
     )
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["security_id"] == sec_id
-    assert body["range"] == "6m"
+    assert body["range"] == "1y"
     assert body["ma_windows"] == [5, 10, 20, 60]
     assert body["bars"]
     last = body["bars"][-1]

@@ -378,12 +378,34 @@ def parse_csv_text(text: str) -> CsvParseResult:
     return result
 
 
-def compute_import_hash(row: CsvTradeRow) -> str:
+def compute_import_hash(row: CsvTradeRow, *, account_id: int | None = None) -> str:
     """Deterministic idempotency fingerprint for a parsed CSV trade row.
 
-    Two uploads of the same CSV line produce the same hash, so repeated imports are
-    skipped instead of being double-counted in the append-only ledger.
+    Two uploads of the same CSV line (same account, including note) produce the same hash,
+    so repeated imports are skipped instead of being double-counted in the append-only
+    ledger. ``account_id`` is included so the same broker export can be imported into
+    multiple accounts (Phase Q multi-account ledger).
     """
+    payload = "|".join(
+        [
+            row.trade_date.isoformat(),
+            row.code,
+            row.side,
+            f"{row.quantity:.6f}",
+            f"{row.price:.6f}",
+            f"{row.commission:.6f}",
+            f"{row.stamp_tax:.6f}",
+            f"{row.transfer_fee:.6f}",
+            "" if account_id is None else str(account_id),
+            row.note or "",
+        ]
+    )
+    digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    return f"csv:{digest}"
+
+
+def compute_legacy_import_hash(row: CsvTradeRow) -> str:
+    """Pre-Phase-Q fingerprint (no account/note); used only for backward dedup checks."""
     payload = "|".join(
         [
             row.trade_date.isoformat(),
