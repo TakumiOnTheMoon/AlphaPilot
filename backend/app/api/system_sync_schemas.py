@@ -87,6 +87,7 @@ class AutoSyncStatusResponse(BaseModel):
     retry_max: int
     next_run_at: datetime | None = None
     scheduler_enabled: bool = False
+    realtime_quotes_mode: str = "disabled"
     last_status: str | None = None
     total: int = 0
     history: list[AutoSyncRunOut] = Field(default_factory=list)

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import AuthRequiredNotice from "@/components/AuthRequiredNotice";
+import AutoSyncStatusCard from "@/components/AutoSyncStatusCard";
 import { DataSourceBanner } from "@/components/DataSourceBanner";
 import { SystemSyncPanel } from "@/components/SystemSyncPanel";
 import { ErrorState, LoadingState } from "@/components/StateViews";
@@ -58,12 +59,15 @@ export default function SystemHealthPage() {
       {locked ? (
         <AuthRequiredNotice what="系统同步、回填与同步审计" />
       ) : (
-        <SystemSyncPanel
-          onChanged={() => {
-            setBannerRefresh((n) => n + 1);
-            void load(false);
-          }}
-        />
+        <>
+          <AutoSyncStatusCard />
+          <SystemSyncPanel
+            onChanged={() => {
+              setBannerRefresh((n) => n + 1);
+              void load(false);
+            }}
+          />
+        </>
       )}
 
       {state === "loading" && <LoadingState />}

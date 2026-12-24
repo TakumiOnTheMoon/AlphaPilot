@@ -83,3 +83,29 @@ kbd {
   }
 }
 
+/* Phase T: short soft flash when a realtime quote ticks up (red) or down (emerald). */
+@keyframes quote-flash-up-kf {
+  0% {
+    background-color: rgba(239, 68, 68, 0.26);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+@keyframes quote-flash-down-kf {
+  0% {
+    background-color: rgba(16, 185, 129, 0.26);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+.quote-flash-up {
+  animation: quote-flash-up-kf 0.7s ease-out;
+  border-radius: 0.375rem;
+}
+.quote-flash-down {
+  animation: quote-flash-down-kf 0.7s ease-out;
+  border-radius: 0.375rem;
+}
+

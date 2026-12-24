@@ -138,6 +138,7 @@ def get_sync_status(
         retry_max=settings.auto_sync_retry_max,
         next_run_at=get_auto_sync_next_run_at() if settings.auto_sync_enabled else None,
         scheduler_enabled=settings.scheduler_enabled,
+        realtime_quotes_mode=settings.realtime_quotes_mode,
         last_status=rows[0].status if rows else None,
         total=total,
         history=[_auto_sync_run_out(r) for r in rows],

@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { EmptyState, ErrorState, LoadingState, QualityBadge } from "@/components/StateViews";
 import AuthRequiredNotice from "@/components/AuthRequiredNotice";
 import CorrelationCard from "@/components/CorrelationCard";
+import { quoteKey, useRealtimeQuotes } from "@/hooks/useRealtimeQuotes";
 import {
   ApiError,
   addWatchlistItem,
@@ -44,6 +45,13 @@ export default function WatchlistPage() {
 
   const allTags = Array.from(new Set(items.flatMap((it) => itemTags(it))));
   const visibleItems = tagFilter ? items.filter((it) => itemTags(it).includes(tagFilter)) : items;
+  const realtimeSymbols = useMemo(
+    () => items.map((it) => quoteKey(it.code, it.exchange)),
+    [items],
+  );
+  const { quotes: realtimeQuotes, flashes: quoteFlashes } = useRealtimeQuotes({
+    symbols: realtimeSymbols,
+  });
 
   function startEdit(item: WatchlistItemOut) {
     setEditingId(item.id);
@@ -226,7 +234,14 @@ export default function WatchlistPage() {
               </tr>
             </thead>
             <tbody>
-              {visibleItems.map((it) => (
+              {visibleItems.map((it) => {
+                const liveKey = quoteKey(it.code, it.exchange);
+                const liveQuote = realtimeQuotes[liveKey];
+                const livePrice = liveQuote?.price ?? it.latest_close;
+                const liveChange = liveQuote?.change_pct ?? it.change_pct;
+                const flash = quoteFlashes[liveKey];
+                const flashClass = flash === "up" ? "quote-flash-up" : flash === "down" ? "quote-flash-down" : "";
+                return (
                 <tr key={it.id} className="border-t border-slate-100 dark:border-white/[0.06]">
                   <td className="px-3 py-2">{it.code}</td>
                   <td className="px-3 py-2">
@@ -235,9 +250,18 @@ export default function WatchlistPage() {
                     </Link>
                   </td>
                   <td className="px-3 py-2 text-slate-500">{it.industry ?? "--"}</td>
-                  <td className="px-3 py-2 text-right">{formatPrice(it.latest_close)}</td>
-                  <td className={`px-3 py-2 text-right ${changeColorClass(it.change_pct)}`}>
-                    {formatPercent(it.change_pct)}
+                  <td className="px-3 py-2 text-right">
+                    <span
+                      data-testid={`realtime-price-${it.id}`}
+                      className={`inline-block px-1 tabular-nums ${flashClass}`}
+                    >
+                      {formatPrice(livePrice)}
+                    </span>
+                  </td>
+                  <td className={`px-3 py-2 text-right ${changeColorClass(liveChange)}`}>
+                    <span className={`inline-block px-1 tabular-nums ${flashClass}`}>
+                      {formatPercent(liveChange)}
+                    </span>
                   </td>
                   <td className="px-3 py-2">
                     <QualityBadge status={it.quality_status} />
@@ -338,7 +362,8 @@ export default function WatchlistPage() {
                     )}
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

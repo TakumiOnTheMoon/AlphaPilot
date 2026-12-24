@@ -3,10 +3,18 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { fetchAlertEvents, fetchAuthMe, fetchDataSource, logoutAuth, type AuthMe } from "@/lib/api";
+import {
+  fetchAlertEvents,
+  fetchAuthMe,
+  fetchDataSource,
+  fetchLatestQuotes,
+  logoutAuth,
+  type AuthMe,
+} from "@/lib/api";
 import { dataSourceBadgeMeta } from "@/lib/data-source";
 import { formatDateTime } from "@/lib/format";
 import { THEME_MODE_LABELS, useTheme } from "@/components/ThemeProvider";
+import { isTradingSessionClient, type RealtimeMode } from "@/hooks/useRealtimeQuotes";
 
 interface NavItem {
   href: string;
@@ -204,6 +212,37 @@ export function Nav() {
   const [providerTitle, setProviderTitle] = useState("演示数据，非真实行情；不访问外部数据源");
   const [auth, setAuth] = useState<AuthMe | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [realtimeMode, setRealtimeMode] = useState<RealtimeMode>("unknown");
+  const [inSession, setInSession] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setInSession(isTradingSessionClient());
+    const loadMode = () => {
+      fetchLatestQuotes()
+        .then((res) => {
+          if (active) setRealtimeMode(res?.mode ?? "unknown");
+        })
+        .catch(() => undefined);
+    };
+    loadMode();
+    const timer = window.setInterval(() => {
+      setInSession(isTradingSessionClient());
+      loadMode();
+    }, 60_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const realtimeEnabled = realtimeMode === "direct" || realtimeMode === "ingest";
+  const realtimeLabel = !realtimeEnabled ? "未启用" : inSession ? "实时" : "已休市";
+  const realtimeDotClass = !realtimeEnabled
+    ? "bg-slate-400"
+    : inSession
+      ? "bg-emerald-500"
+      : "bg-amber-500";
 
   useEffect(() => {
     let active = true;
@@ -320,6 +359,14 @@ export function Nav() {
           </button>
 
           <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+            <span
+              data-testid="realtime-status-dot"
+              title={`实时报价：${realtimeLabel}（${realtimeMode}）`}
+              className="hidden items-center gap-1 rounded-full border border-slate-200 px-2 py-0.5 text-[11px] text-slate-500 dark:border-white/10 dark:text-slate-400 sm:inline-flex"
+            >
+              <span className={`inline-block h-1.5 w-1.5 rounded-full ${realtimeDotClass}`} />
+              {realtimeLabel}
+            </span>
             <span
               data-testid="provider-badge"
               title={providerTitle}

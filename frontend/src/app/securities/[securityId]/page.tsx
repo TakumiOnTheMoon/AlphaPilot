@@ -6,6 +6,7 @@ import { EvidenceBriefCard } from "@/components/EvidenceBriefCard";
 import { KlineChart } from "@/components/KlineChart";
 import ResearchNotesPanel from "@/components/ResearchNotesPanel";
 import { ErrorState, LoadingState, QualityBadge } from "@/components/StateViews";
+import { quoteKey, useRealtimeQuotes } from "@/hooks/useRealtimeQuotes";
 import {
   ApiError,
   addWatchlistItem,
@@ -86,6 +87,15 @@ export default function SecurityDetailPage({ params }: { params: { securityId: s
     }
   }
 
+  const detailKey = detail ? quoteKey(detail.code, detail.exchange) : "";
+  const { quotes: realtimeQuotes, flashes: quoteFlashes } = useRealtimeQuotes({
+    symbols: detailKey ? [detailKey] : [],
+  });
+  const liveQuote = detailKey ? realtimeQuotes[detailKey] : undefined;
+  const quoteFlash = detailKey ? quoteFlashes[detailKey] : undefined;
+  const flashClass =
+    quoteFlash === "up" ? "quote-flash-up" : quoteFlash === "down" ? "quote-flash-down" : "";
+
   let changePct: number | null = null;
   const chartBars = chart?.bars ?? [];
   if (chartBars.length >= 2) {
@@ -130,11 +140,17 @@ export default function SecurityDetailPage({ params }: { params: { securityId: s
           </div>
 
           <section className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <Stat label="最新价" value={formatPrice(detail.latest?.close)} />
+            <Stat
+              label="最新价"
+              value={formatPrice(liveQuote?.price ?? detail.latest?.close)}
+              className={flashClass}
+              data-testid="realtime-detail-price"
+            />
             <Stat
               label="涨跌幅"
-              value={formatPercent(changePct)}
-              className={changeColorClass(changePct)}
+              value={formatPercent(liveQuote?.change_pct ?? changePct)}
+              className={`${changeColorClass(liveQuote?.change_pct ?? changePct)} ${flashClass}`}
+              data-testid="realtime-detail-change"
             />
             <Stat label="行业" value={detail.industry ?? "--"} />
             <Stat label="类型 / 状态" value={`${detail.security_type} / ${detail.listing_status}`} />
@@ -191,15 +207,22 @@ function Stat({
   label,
   value,
   className,
+  "data-testid": testId,
 }: {
   label: string;
   value: string;
   className?: string;
+  "data-testid"?: string;
 }) {
   return (
-    <div className="rounded-xl border border-slate-200 p-3 dark:border-white/10">
+    <div
+      data-testid={testId}
+      className="rounded-xl border border-slate-200 p-3 dark:border-white/10"
+    >
       <div className="text-xs text-slate-500">{label}</div>
-      <div className={`mt-1 font-semibold tabular-nums ${className ?? ""}`}>{value}</div>
+      <div className={`mt-1 inline-block px-1 font-semibold tabular-nums ${className ?? ""}`}>
+        {value}
+      </div>
     </div>
   );
 }

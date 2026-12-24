@@ -2171,5 +2171,73 @@ export function fetchBacktestComparison(ids: number[]): Promise<BacktestCompareR
   );
 }
 
+// ---- Phase T: auto sync pipeline status + realtime quotes ----
+
+export interface AutoSyncRunOut {
+  id: number;
+  job_name: string;
+  trigger_type: string;
+  status: string;
+  started_at: string;
+  finished_at: string | null;
+  duration_ms: number | null;
+  records_added: number;
+  records_updated: number;
+  error_message: string | null;
+  details_json: Record<string, unknown>;
+}
+
+export interface AutoSyncStatusResponse {
+  enabled: boolean;
+  timezone: string;
+  cron: string;
+  retry_max: number;
+  next_run_at: string | null;
+  scheduler_enabled: boolean;
+  realtime_quotes_mode?: "disabled" | "direct" | "ingest" | string;
+  last_status: string | null;
+  total: number;
+  history: AutoSyncRunOut[];
+}
+
+export interface AutoSyncTriggerResponse {
+  message: string;
+  status: string;
+  run: AutoSyncRunOut | null;
+}
+
+export function fetchAutoSyncStatus(): Promise<AutoSyncStatusResponse> {
+  return getJson<AutoSyncStatusResponse>("/api/v1/system/sync-status");
+}
+
+export function triggerAutoSyncRun(): Promise<AutoSyncTriggerResponse> {
+  return postJson<AutoSyncTriggerResponse>("/api/v1/system/auto-sync/run", {});
+}
+
+export interface RealtimeQuoteOut {
+  symbol: string;
+  code: string;
+  exchange: string;
+  name: string | null;
+  price: number;
+  change_pct: number;
+  volume: number;
+  timestamp: string;
+  source: string;
+}
+
+export interface QuotesLatestResponse {
+  mode: "disabled" | "direct" | "ingest";
+  count: number;
+  items: RealtimeQuoteOut[];
+  quotes: RealtimeQuoteOut[];
+  as_of: string;
+}
+
+export function fetchLatestQuotes(symbols?: string[]): Promise<QuotesLatestResponse> {
+  const qs = symbols && symbols.length > 0 ? `?symbols=${encodeURIComponent(symbols.join(","))}` : "";
+  return getJson<QuotesLatestResponse>(`/api/v1/market/quotes/latest${qs}`);
+}
+
 
 
