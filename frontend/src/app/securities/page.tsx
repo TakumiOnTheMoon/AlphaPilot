@@ -56,7 +56,7 @@ export default function SecuritiesPage() {
   }, [debouncedQ, industry, market]);
 
   return (
-    <main className="mx-auto max-w-6xl p-4 sm:p-6">
+    <main className="mx-auto max-w-[1400px] p-4 sm:p-6 lg:p-7">
       <h1 className="mb-4 text-xl font-semibold">标的搜索</h1>
 
       <div className="mb-4 flex flex-wrap gap-2">
@@ -66,13 +66,13 @@ export default function SecuritiesPage() {
           onChange={(e) => setQ(e.target.value)}
           placeholder="按代码/名称搜索（如 600000 / 茅台）"
           aria-label="搜索标的"
-          className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm sm:w-64 dark:border-slate-600 dark:bg-slate-800"
+          className="w-full rounded border border-slate-300 px-3 py-1.5 text-sm sm:w-64 dark:border-white/10 dark:bg-white/[0.04]"
         />
         <select
           value={industry}
           onChange={(e) => setIndustry(e.target.value)}
           aria-label="行业筛选"
-          className="rounded border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+          className="rounded border border-slate-300 px-3 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
         >
           <option value="">全部行业</option>
           {["银行", "白酒", "保险", "证券", "有色金属", "电力", "光伏", "汽车", "电池", "电子", "家用电器", "指数"].map(
@@ -88,7 +88,7 @@ export default function SecuritiesPage() {
           onChange={(e) => setMarket(e.target.value)}
           placeholder="市场 (CN)"
           aria-label="市场筛选"
-          className="w-28 rounded border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+          className="w-28 rounded border border-slate-300 px-3 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
         />
         <span className="self-center text-xs text-slate-500">
           共 {state === "ok" ? total : "…"} 条
@@ -103,9 +103,9 @@ export default function SecuritiesPage() {
       )}
 
       {state === "ok" && items.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+        <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
           <table className="w-full text-sm tabular-nums">
-            <thead className="bg-slate-50 text-left text-slate-500 dark:bg-slate-800">
+            <thead className="bg-slate-50 text-left text-slate-500 dark:bg-white/[0.04]">
               <tr>
                 <th className="px-3 py-2">代码</th>
                 <th className="px-3 py-2">名称</th>
@@ -117,7 +117,7 @@ export default function SecuritiesPage() {
             </thead>
             <tbody>
               {items.map((s) => (
-                <tr key={s.security_id} className="border-t border-slate-100 dark:border-slate-800">
+                <tr key={s.security_id} className="border-t border-slate-100 dark:border-white/[0.06]">
                   <td className="px-3 py-2">{s.code}</td>
                   <td className="px-3 py-2">
                     <Link href={`/securities/${s.security_id}`} className="hover:underline">

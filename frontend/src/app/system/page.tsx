@@ -52,7 +52,7 @@ export default function SystemHealthPage() {
   const locked = Boolean(auth?.auth_required && !auth.authenticated);
 
   return (
-    <main className="mx-auto max-w-6xl p-4 sm:p-6">
+    <main className="mx-auto max-w-[1400px] p-4 sm:p-6 lg:p-7">
       <h1 className="mb-4 text-xl font-semibold">数据健康</h1>
       <DataSourceBanner refreshKey={bannerRefresh} onSynced={() => void load(false)} />
       {locked ? (
@@ -72,7 +72,7 @@ export default function SystemHealthPage() {
       {state === "ok" && data && (
         <>
           <section className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+            <div className="rounded-xl border border-slate-200 p-3 dark:border-white/10">
               <div className="text-xs text-slate-500">Provider</div>
               <div className="mt-1 font-semibold">
                 {data.provider.name}{" "}
@@ -126,7 +126,7 @@ export default function SystemHealthPage() {
             />
           </section>
 
-          <section data-testid="provider-capabilities" className="mb-6 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+          <section data-testid="provider-capabilities" className="mb-6 rounded-xl border border-slate-200 p-4 dark:border-white/10">
             <h2 className="mb-2 text-base font-medium">当前数据源能力与风险提示</h2>
             <p className="text-xs text-slate-500">{data.provider.message}</p>
             {data.provider.usage_boundary && (
@@ -142,7 +142,7 @@ export default function SystemHealthPage() {
                 {Object.entries(data.provider.capabilities).map(([key, value]) => (
                   <span
                     key={key}
-                    className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                    className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-600 dark:bg-white/[0.04] dark:text-slate-300"
                   >
                     {key}={String(value)}
                   </span>
@@ -173,9 +173,9 @@ export default function SystemHealthPage() {
                 </span>
                 <span className="text-xs text-slate-500">{mcp.safety_boundary}</span>
               </div>
-              <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+              <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
                 <table className="w-full text-sm">
-                  <thead className="bg-slate-50 text-left text-slate-500 dark:bg-slate-800">
+                  <thead className="bg-slate-50 text-left text-slate-500 dark:bg-white/[0.04]">
                     <tr>
                       <th className="px-3 py-2">工具名</th>
                       <th className="px-3 py-2">说明</th>
@@ -184,7 +184,7 @@ export default function SystemHealthPage() {
                   </thead>
                   <tbody>
                     {mcp.tools.map((t) => (
-                      <tr key={t.name} className="border-t border-slate-100 dark:border-slate-800">
+                      <tr key={t.name} className="border-t border-slate-100 dark:border-white/[0.06]">
                         <td className="px-3 py-2 font-mono text-xs">{t.name}</td>
                         <td className="px-3 py-2">{t.description}</td>
                         <td className="px-3 py-2 text-xs text-green-700 dark:text-green-400">
@@ -202,9 +202,9 @@ export default function SystemHealthPage() {
           {data.job_runs.length === 0 ? (
             <p className="text-sm text-slate-500">暂无任务记录</p>
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
               <table className="w-full text-sm tabular-nums">
-                <thead className="bg-slate-50 text-left text-slate-500 dark:bg-slate-800">
+                <thead className="bg-slate-50 text-left text-slate-500 dark:bg-white/[0.04]">
                   <tr>
                     <th className="px-3 py-2">ID</th>
                     <th className="px-3 py-2">任务</th>
@@ -216,7 +216,7 @@ export default function SystemHealthPage() {
                 </thead>
                 <tbody>
                   {data.job_runs.map((r) => (
-                    <tr key={r.id} className="border-t border-slate-100 dark:border-slate-800">
+                    <tr key={r.id} className="border-t border-slate-100 dark:border-white/[0.06]">
                       <td className="px-3 py-2">{r.id}</td>
                       <td className="px-3 py-2">{r.job_name}</td>
                       <td className="px-3 py-2">{r.status}</td>
@@ -237,7 +237,7 @@ export default function SystemHealthPage() {
 
 function Card({ label, value, small }: { label: string; value: string; small?: boolean }) {
   return (
-    <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+    <div className="rounded-xl border border-slate-200 p-3 dark:border-white/10">
       <div className="text-xs text-slate-500">{label}</div>
       <div className={`mt-1 font-semibold tabular-nums ${small ? "text-sm" : "text-lg"}`}>
         {value}

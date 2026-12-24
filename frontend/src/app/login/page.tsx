@@ -121,7 +121,7 @@ export default function LoginPage() {
             e.preventDefault();
             void onVerify2fa();
           }}
-          className="rounded-lg border border-slate-200 p-4 dark:border-slate-700"
+          className="rounded-xl border border-slate-200 p-4 dark:border-white/10"
         >
           <p className="mb-3 text-sm">两步验证：请输入 6 位动态码，或使用一次性恢复码。</p>
           <label className="mb-3 block text-xs text-slate-600 dark:text-slate-300">
@@ -132,7 +132,7 @@ export default function LoginPage() {
               onChange={(e) => setCode(e.target.value)}
               autoComplete="one-time-code"
               placeholder="123456 或 xxxx-xxxx"
-              className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+              className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
             />
           </label>
           <div className="flex flex-wrap items-center gap-3">
@@ -169,7 +169,7 @@ export default function LoginPage() {
           e.preventDefault();
           void onSubmit();
         }}
-        className="rounded-lg border border-slate-200 p-4 dark:border-slate-700"
+        className="rounded-xl border border-slate-200 p-4 dark:border-white/10"
       >
         <label className="mb-3 block text-xs text-slate-600 dark:text-slate-300">
           <span className="mb-1 block">用户名</span>
@@ -178,7 +178,7 @@ export default function LoginPage() {
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             autoComplete="username webauthn"
-            className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+            className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
           />
         </label>
         <label className="mb-3 block text-xs text-slate-600 dark:text-slate-300">
@@ -189,7 +189,7 @@ export default function LoginPage() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             autoComplete="current-password"
-            className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+            className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
           />
         </label>
         <div className="flex flex-wrap items-center gap-3">
@@ -219,7 +219,7 @@ export default function LoginPage() {
                 data-testid="login-passkey-btn"
                 onClick={() => void onPasskeyLogin()}
                 disabled={busy}
-                className="w-full rounded border border-slate-300 px-4 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-40 dark:border-slate-600 dark:hover:bg-slate-800"
+                className="w-full rounded border border-slate-300 px-4 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06]"
               >
                 {busy ? "等待通行密钥…" : "使用 Passkey 登录"}
               </button>

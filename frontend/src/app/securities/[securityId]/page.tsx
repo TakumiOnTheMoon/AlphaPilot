@@ -95,7 +95,7 @@ export default function SecurityDetailPage({ params }: { params: { securityId: s
   }
 
   return (
-    <main className="mx-auto max-w-6xl p-4 sm:p-6">
+    <main className="mx-auto max-w-[1400px] p-4 sm:p-6 lg:p-7">
       <div className="mb-4">
         <Link href="/securities" className="text-sm text-slate-500 hover:underline">
           ← 返回搜索
@@ -121,7 +121,7 @@ export default function SecurityDetailPage({ params }: { params: { securityId: s
               disabled={busy}
               className={`ml-auto rounded px-3 py-1.5 text-sm ${
                 inWatchlist
-                  ? "border border-slate-300 dark:border-slate-600"
+                  ? "border border-slate-300 dark:border-white/10"
                   : "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
               }`}
             >
@@ -141,7 +141,7 @@ export default function SecurityDetailPage({ params }: { params: { securityId: s
           </section>
 
           <h2 className="mb-2 text-lg font-medium">K 线 / 均线与个人买卖点</h2>
-          <div className="mb-6 rounded-lg border border-slate-200 p-2 dark:border-slate-700">
+          <div className="mb-6 rounded-xl border border-slate-200 p-2 dark:border-white/10">
             <KlineChart
               bars={chartBars}
               markers={chart?.markers ?? []}
@@ -162,7 +162,7 @@ export default function SecurityDetailPage({ params }: { params: { securityId: s
 
           <h2 className="mb-2 text-lg font-medium">数据溯源</h2>
           {detail.latest ? (
-            <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
               <table className="w-full text-sm">
                 <tbody>
                   <ProvRow label="source" value={detail.latest.source} />
@@ -197,7 +197,7 @@ function Stat({
   className?: string;
 }) {
   return (
-    <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+    <div className="rounded-xl border border-slate-200 p-3 dark:border-white/10">
       <div className="text-xs text-slate-500">{label}</div>
       <div className={`mt-1 font-semibold tabular-nums ${className ?? ""}`}>{value}</div>
     </div>
@@ -206,7 +206,7 @@ function Stat({
 
 function ProvRow({ label, value }: { label: string; value: string }) {
   return (
-    <tr className="border-t border-slate-100 dark:border-slate-800">
+    <tr className="border-t border-slate-100 dark:border-white/[0.06]">
       <td className="w-56 px-3 py-2 font-mono text-xs text-slate-500">{label}</td>
       <td className="px-3 py-2 font-mono text-xs">{value}</td>
     </tr>

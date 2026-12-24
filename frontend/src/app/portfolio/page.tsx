@@ -311,7 +311,7 @@ export default function PortfolioPage() {
 
 
   return (
-    <main className="mx-auto max-w-6xl p-4 sm:p-6">
+    <main className="mx-auto max-w-[1400px] p-4 sm:p-6 lg:p-7">
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-semibold">持仓与账本</h1>
         <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-200">
@@ -383,10 +383,10 @@ export default function PortfolioPage() {
           {isAll && summary && (
             <section
               data-testid="portfolio-accounts-overview"
-              className="mb-6 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700"
+              className="mb-6 overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10"
             >
               <table className="w-full text-sm tabular-nums">
-                <thead className="bg-slate-50 text-left text-slate-500 dark:bg-slate-800">
+                <thead className="bg-slate-50 text-left text-slate-500 dark:bg-white/[0.04]">
                   <tr>
                     <th className="px-3 py-2">账户</th>
                     <th className="px-3 py-2">券商标签</th>
@@ -403,7 +403,7 @@ export default function PortfolioPage() {
                     <tr
                       key={a.id}
                       data-testid={`account-row-${a.id}`}
-                      className="border-t border-slate-100 dark:border-slate-800"
+                      className="border-t border-slate-100 dark:border-white/[0.06]"
                     >
                       <td className="px-3 py-2">
                         <button
@@ -417,7 +417,7 @@ export default function PortfolioPage() {
                           {a.name}
                         </button>
                         {a.is_default && (
-                          <span className="ml-1 rounded bg-slate-100 px-1 text-[10px] dark:bg-slate-800">
+                          <span className="ml-1 rounded bg-slate-100 px-1 text-[10px] dark:bg-white/[0.04]">
                             默认
                           </span>
                         )}
@@ -449,9 +449,9 @@ export default function PortfolioPage() {
               <EmptyState message="暂无持仓" hint="在下方录入买入流水后，持仓将自动由流水派生。" />
             </div>
           ) : (
-            <div className="mb-6 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+            <div className="mb-6 overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
               <table className="w-full text-sm tabular-nums">
-                <thead className="bg-slate-50 text-left text-slate-500 dark:bg-slate-800">
+                <thead className="bg-slate-50 text-left text-slate-500 dark:bg-white/[0.04]">
                   <tr>
                     <th className="px-3 py-2">代码</th>
                     <th className="px-3 py-2">名称</th>
@@ -465,7 +465,7 @@ export default function PortfolioPage() {
                 </thead>
                 <tbody>
                   {portfolio.positions.map((p) => (
-                    <tr key={p.security_id} className="border-t border-slate-100 dark:border-slate-800">
+                    <tr key={p.security_id} className="border-t border-slate-100 dark:border-white/[0.06]">
                       <td className="px-3 py-2">{p.code}</td>
                       <td className="px-3 py-2">
                         <Link href={`/securities/${p.security_id}`} className="hover:underline">
@@ -491,11 +491,11 @@ export default function PortfolioPage() {
           {attribution && (
             <>
               <section className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-                <div className="rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+                <div className="rounded-xl border border-slate-200 p-4 dark:border-white/10">
                   <h2 className="mb-2 text-base font-medium">持仓板块权重分布</h2>
                   <BoardWeightChart weights={attribution.board_weights} />
                 </div>
-                <div className="rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+                <div className="rounded-xl border border-slate-200 p-4 dark:border-white/10">
                   <h2 className="mb-2 text-base font-medium">持仓行业权重分布</h2>
                   <IndustryWeightChart weights={attribution.industry_weights ?? []} />
                 </div>
@@ -541,14 +541,14 @@ export default function PortfolioPage() {
               e.preventDefault();
               void onSubmit();
             }}
-            className="mb-6 rounded-lg border border-slate-200 p-4 dark:border-slate-700"
+            className="mb-6 rounded-xl border border-slate-200 p-4 dark:border-white/10"
           >
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <Field label="交易类型">
                 <select
                   value={form.tx_type}
                   onChange={(e) => setField("tx_type", e.target.value as TransactionFormValues["tx_type"])}
-                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
                 >
                   {ENTRY_TYPES.map((t) => (
                     <option key={t} value={t}>
@@ -562,7 +562,7 @@ export default function PortfolioPage() {
                   value={form.security_id}
                   onChange={(e) => setField("security_id", e.target.value)}
                   disabled={form.tx_type === "FEE"}
-                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800"
+                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-40 dark:border-white/10 dark:bg-white/[0.04]"
                 >
                   <option value="">选择标的…</option>
                   {securities.map((s) => (
@@ -577,7 +577,7 @@ export default function PortfolioPage() {
                   type="datetime-local"
                   value={form.business_time}
                   onChange={(e) => setField("business_time", e.target.value)}
-                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
                 />
               </Field>
               <Field
@@ -589,7 +589,7 @@ export default function PortfolioPage() {
                   value={form.quantity}
                   onChange={(e) => setField("quantity", e.target.value)}
                   placeholder="例如 100 或 0.3"
-                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
                 />
               </Field>
               <Field
@@ -601,7 +601,7 @@ export default function PortfolioPage() {
                   value={form.price}
                   onChange={(e) => setField("price", e.target.value)}
                   placeholder="例如 10.50"
-                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
                 />
               </Field>
               <Field label="手续费" error={formErrors.fee}>
@@ -610,7 +610,7 @@ export default function PortfolioPage() {
                   value={form.fee}
                   onChange={(e) => setField("fee", e.target.value)}
                   placeholder="0"
-                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
                 />
               </Field>
               <Field label="税费" error={formErrors.tax}>
@@ -619,7 +619,7 @@ export default function PortfolioPage() {
                   value={form.tax}
                   onChange={(e) => setField("tax", e.target.value)}
                   placeholder="0"
-                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
                 />
               </Field>
               <Field label="其他费用" error={formErrors.other_fee}>
@@ -628,21 +628,21 @@ export default function PortfolioPage() {
                   value={form.other_fee}
                   onChange={(e) => setField("other_fee", e.target.value)}
                   placeholder="0"
-                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
                 />
               </Field>
               <Field label="备注">
                 <input
                   value={form.note}
                   onChange={(e) => setField("note", e.target.value)}
-                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
                 />
               </Field>
               <Field label="调整原因 (手工调整时填写)">
                 <input
                   value={form.reason}
                   onChange={(e) => setField("reason", e.target.value)}
-                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
                 />
               </Field>
             </div>
@@ -670,7 +670,7 @@ export default function PortfolioPage() {
                 setTxTypeFilter(next);
                 void load(next, accountScope);
               }}
-              className="rounded border border-slate-300 px-2 py-1 text-xs dark:border-slate-600 dark:bg-slate-800"
+              className="rounded border border-slate-300 px-2 py-1 text-xs dark:border-white/10 dark:bg-white/[0.04]"
             >
               <option value="">全部类型</option>
               {ENTRY_TYPES.map((t) => (
@@ -684,9 +684,9 @@ export default function PortfolioPage() {
           {transactions.length === 0 ? (
             <EmptyState message="暂无流水" hint="录入第一笔流水后，持仓与盈亏将自动派生。" />
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
               <table className="w-full text-sm tabular-nums">
-                <thead className="bg-slate-50 text-left text-slate-500 dark:bg-slate-800">
+                <thead className="bg-slate-50 text-left text-slate-500 dark:bg-white/[0.04]">
                   <tr>
                     <th className="px-3 py-2">ID</th>
                     <th className="px-3 py-2">类型</th>
@@ -702,10 +702,10 @@ export default function PortfolioPage() {
                   {transactions.map((tx) => {
                     const effective = !tx.is_reversed && tx.tx_type !== "REVERSAL";
                     return (
-                      <tr key={tx.id} className="border-t border-slate-100 dark:border-slate-800">
+                      <tr key={tx.id} className="border-t border-slate-100 dark:border-white/[0.06]">
                         <td className="px-3 py-2">#{tx.id}</td>
                         <td className="px-3 py-2">
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-slate-800">
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs dark:bg-white/[0.04]">
                             {TX_TYPE_LABELS[tx.tx_type]}
                           </span>
                           {tx.tx_type === "REVERSAL" && (
@@ -741,7 +741,7 @@ export default function PortfolioPage() {
                               type="button"
                               onClick={() => void onReverse(tx)}
                               disabled={busy}
-                              className="ml-2 rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-slate-600 dark:hover:bg-slate-800"
+                              className="ml-2 rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06]"
                             >
                               冲正
                             </button>
@@ -762,7 +762,7 @@ export default function PortfolioPage() {
 
 function SummaryCard({ label, value, valueClass }: { label: string; value: string; valueClass?: string }) {
   return (
-    <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+    <div className="rounded-xl border border-slate-200 p-3 dark:border-white/10">
       <div className="text-xs text-slate-500">{label}</div>
       <div className={`mt-1 font-semibold tabular-nums ${valueClass ?? ""}`}>{value}</div>
     </div>

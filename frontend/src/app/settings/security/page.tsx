@@ -219,7 +219,7 @@ export default function SecuritySettingsPage() {
       )}
       <section
         data-testid="totp-section"
-        className="mb-6 rounded-lg border border-slate-200 p-4 dark:border-slate-700"
+        className="mb-6 rounded-xl border border-slate-200 p-4 dark:border-white/10"
       >
         <div className="mb-2 flex items-center justify-between">
           <h2 className="text-base font-semibold">两步验证（TOTP）</h2>
@@ -228,7 +228,7 @@ export default function SecuritySettingsPage() {
             className={`rounded px-2 py-0.5 text-xs ${
               totp?.totp_enabled
                 ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200"
-                : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                : "bg-slate-100 text-slate-600 dark:bg-white/[0.04] dark:text-slate-300"
             }`}
           >
             {totp?.totp_enabled
@@ -254,7 +254,7 @@ export default function SecuritySettingsPage() {
             <p className="mb-2 text-xs text-slate-600 dark:text-slate-300">
               在验证器 App（如 Google Authenticator / 1Password / Aegis）中手动添加以下密钥，然后输入生成的 6 位动态码完成绑定。
             </p>
-            <div className="mb-3 rounded bg-slate-100 p-3 text-xs dark:bg-slate-800">
+            <div className="mb-3 rounded bg-slate-100 p-3 text-xs dark:bg-white/[0.04]">
               <p className="mb-1">
                 账号：<span className="font-mono">{setup.account}</span> · 发行方：
                 <span className="font-mono">{setup.issuer}</span>
@@ -275,7 +275,7 @@ export default function SecuritySettingsPage() {
                 onChange={(e) => setCode(e.target.value)}
                 placeholder="6 位动态码"
                 inputMode="numeric"
-                className="w-40 rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+                className="w-40 rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
               />
               <button
                 type="button"
@@ -310,14 +310,14 @@ export default function SecuritySettingsPage() {
                 value={disablePassword}
                 onChange={(e) => setDisablePassword(e.target.value)}
                 placeholder="当前密码"
-                className="w-40 rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+                className="w-40 rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
               />
               <input
                 data-testid="totp-disable-code"
                 value={disableCode}
                 onChange={(e) => setDisableCode(e.target.value)}
                 placeholder="动态码 / 恢复码"
-                className="w-40 rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+                className="w-40 rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
               />
               <button
                 type="button"
@@ -334,7 +334,7 @@ export default function SecuritySettingsPage() {
       </section>
       <section
         data-testid="passkey-section"
-        className="rounded-lg border border-slate-200 p-4 dark:border-slate-700"
+        className="rounded-xl border border-slate-200 p-4 dark:border-white/10"
       >
         <h2 className="mb-2 text-base font-semibold">Passkey / 通行密钥</h2>
         {!passkeySupported && (
@@ -349,7 +349,7 @@ export default function SecuritySettingsPage() {
               value={deviceName}
               onChange={(e) => setDeviceName(e.target.value)}
               placeholder="设备名称（可选），如 我的笔记本"
-              className="w-56 rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+              className="w-56 rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
             />
             <button
               type="button"
@@ -372,7 +372,7 @@ export default function SecuritySettingsPage() {
               <li
                 key={pk.id}
                 data-testid={`passkey-item-${pk.id}`}
-                className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 px-3 py-2 text-xs dark:border-slate-700"
+                className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 px-3 py-2 text-xs dark:border-white/10"
               >
                 <span>
                   <span className="font-medium">{pk.device_name || `Passkey #${pk.id}`}</span>

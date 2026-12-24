@@ -15,7 +15,7 @@ function MetricRow({
   testId?: string;
 }) {
   return (
-    <div className="flex items-center justify-between border-b border-slate-100 py-2 last:border-0 dark:border-slate-800">
+    <div className="flex items-center justify-between border-b border-slate-100 py-2 last:border-0 dark:border-white/[0.06]">
       <span className="text-sm text-slate-600 dark:text-slate-300">{label}</span>
       <span data-testid={testId} className={`text-sm font-semibold tabular-nums ${valueClass ?? ""}`}>
         {value}
@@ -30,7 +30,7 @@ export default function BenchmarkCompareCard({ comparison }: { comparison: Bench
     ? `${comparison.benchmark_name}${comparison.benchmark_code ? ` (${comparison.benchmark_code})` : ""}`
     : "未配置基准指数";
   return (
-    <section data-testid="benchmark-compare-card" className="rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+    <section data-testid="benchmark-compare-card" className="rounded-xl border border-slate-200 p-4 dark:border-white/10">
       <h3 className="mb-1 text-base font-medium">组合 vs 基准</h3>
       <p className="mb-2 text-xs text-slate-500">
         基准：{benchLabel}

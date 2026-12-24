@@ -288,7 +288,7 @@ export default function ScreenerPage() {
     }
   }
   return (
-    <main className="mx-auto max-w-6xl p-4 sm:p-6">
+    <main className="mx-auto max-w-[1400px] p-4 sm:p-6 lg:p-7">
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-semibold">选股器</h1>
         <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-200">
@@ -306,7 +306,7 @@ export default function ScreenerPage() {
           e.preventDefault();
           void onSearch();
         }}
-        className="mb-4 rounded-lg border border-slate-200 p-4 dark:border-slate-700"
+        className="mb-4 rounded-xl border border-slate-200 p-4 dark:border-white/10"
       >
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
           <Field label="板块">
@@ -314,7 +314,7 @@ export default function ScreenerPage() {
               data-testid="scr-board"
               value={board}
               onChange={(e) => setBoard(e.target.value)}
-              className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+              className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
             >
               {BOARDS.map((b) => (
                 <option key={b.value} value={b.value}>
@@ -352,7 +352,7 @@ export default function ScreenerPage() {
               value={changeMin}
               onChange={(e) => setChangeMin(e.target.value)}
               placeholder="例如 -5"
-              className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+              className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
             />
           </Field>
           <Field label="涨跌幅最大 (%)">
@@ -362,7 +362,7 @@ export default function ScreenerPage() {
               value={changeMax}
               onChange={(e) => setChangeMax(e.target.value)}
               placeholder="例如 10"
-              className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+              className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
             />
           </Field>
           <Field label="动量天数 N">
@@ -371,7 +371,7 @@ export default function ScreenerPage() {
               data-testid="scr-momentum-days"
               value={momentumDays}
               onChange={(e) => setMomentumDays(e.target.value)}
-              className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+              className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
             />
           </Field>
           <Field label="N 日动量最小 (%)">
@@ -381,7 +381,7 @@ export default function ScreenerPage() {
               value={momentumMin}
               onChange={(e) => setMomentumMin(e.target.value)}
               placeholder="例如 5"
-              className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+              className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
             />
           </Field>
           <Field label="N 日动量最大 (%)">
@@ -391,7 +391,7 @@ export default function ScreenerPage() {
               value={momentumMax}
               onChange={(e) => setMomentumMax(e.target.value)}
               placeholder="可选"
-              className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+              className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
             />
           </Field>
           <Field label="MA20">
@@ -399,7 +399,7 @@ export default function ScreenerPage() {
               data-testid="scr-above-ma20"
               value={aboveMa20}
               onChange={(e) => setAboveMa20(e.target.value as "any" | "yes" | "no")}
-              className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+              className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
             >
               <option value="any">不限</option>
               <option value="yes">站上 MA20</option>
@@ -410,7 +410,7 @@ export default function ScreenerPage() {
         </div>
         <div
           data-testid="factor-weights-panel"
-          className="mt-4 rounded border border-slate-200 p-3 dark:border-slate-700"
+          className="mt-4 rounded border border-slate-200 p-3 dark:border-white/10"
         >
           <div className="mb-2 text-xs font-medium">
             多因子权重
@@ -466,7 +466,7 @@ export default function ScreenerPage() {
 
       <section
         data-testid="screener-preset-panel"
-        className="mb-4 rounded-lg border border-slate-200 p-3 text-xs dark:border-slate-700"
+        className="mb-4 rounded-xl border border-slate-200 p-3 text-xs dark:border-white/10"
       >
         <div className="mb-2">
           <span className="font-medium">筛选方案</span>
@@ -479,7 +479,7 @@ export default function ScreenerPage() {
             data-testid="screener-preset-select"
             value={presetId}
             onChange={(e) => setPresetId(e.target.value)}
-            className="rounded border border-slate-300 px-2 py-1 dark:border-slate-600 dark:bg-slate-800"
+            className="rounded border border-slate-300 px-2 py-1 dark:border-white/10 dark:bg-white/[0.04]"
           >
             <option value="">选择已存方案…</option>
             {presets.map((p) => (
@@ -493,7 +493,7 @@ export default function ScreenerPage() {
             data-testid="screener-preset-load"
             onClick={() => onLoadPreset()}
             disabled={presetBusy || !presetId || locked}
-            className="rounded border border-slate-300 px-3 py-1 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-600 dark:hover:bg-slate-800"
+            className="rounded border border-slate-300 px-3 py-1 hover:bg-slate-100 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06]"
           >
             加载方案
           </button>
@@ -512,7 +512,7 @@ export default function ScreenerPage() {
             value={presetName}
             onChange={(e) => setPresetName(e.target.value)}
             placeholder="方案名称，如 动量主线"
-            className="w-44 rounded border border-slate-300 px-2 py-1 dark:border-slate-600 dark:bg-slate-800"
+            className="w-44 rounded border border-slate-300 px-2 py-1 dark:border-white/10 dark:bg-white/[0.04]"
           />
           <button
             type="button"
@@ -566,15 +566,15 @@ export default function ScreenerPage() {
                     type="button"
                     data-testid="scr-clear-selection"
                     onClick={() => setSelectedIds([])}
-                    className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+                    className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
                   >
                     清除选择
                   </button>
                 )}
               </div>
-              <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+              <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
                 <table data-testid="screener-table" className="w-full text-sm tabular-nums">
-                  <thead className="bg-slate-50 text-left text-slate-500 dark:bg-slate-800">
+                  <thead className="bg-slate-50 text-left text-slate-500 dark:bg-white/[0.04]">
                     <tr>
                       <th className="px-2 py-2">
                         <span className="sr-only">选择</span>
@@ -598,7 +598,7 @@ export default function ScreenerPage() {
                     <tr
                       key={it.security_id}
                       data-testid={`screener-row-${it.security_id}`}
-                      className="border-t border-slate-100 dark:border-slate-800"
+                      className="border-t border-slate-100 dark:border-white/[0.06]"
                     >
                       <td className="px-2 py-2">
                         <input
@@ -653,21 +653,21 @@ export default function ScreenerPage() {
                           <Link
                             href={`/backtest?symbol=${it.security_id}`}
                             data-testid={`screener-backtest-${it.security_id}`}
-                            className="rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+                            className="rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
                           >
                             一键回测
                           </Link>
                           <Link
                             href={`/alerts?symbol=${it.security_id}`}
                             data-testid={`screener-alert-${it.security_id}`}
-                            className="rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+                            className="rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
                           >
                             新建告警
                           </Link>
                           <Link
                             href={`/securities/${it.security_id}#research-notes`}
                             data-testid={`screener-notes-${it.security_id}`}
-                            className="rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+                            className="rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
                           >
                             相关笔记
                           </Link>
@@ -676,7 +676,7 @@ export default function ScreenerPage() {
                             data-testid={`screener-add-${it.security_id}`}
                             onClick={() => void onAddToWatchlist(it)}
                             disabled={busy}
-                            className="rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-slate-600 dark:hover:bg-slate-800"
+                            className="rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06]"
                           >
                             加入自选
                           </button>
@@ -739,7 +739,7 @@ function ScoreBadge({ item }: { item: ScreenerScoreItem }) {
       <span
         data-testid={`score-breakdown-${item.security_id}`}
         role="tooltip"
-        className="pointer-events-none absolute right-0 top-full z-20 mt-1 hidden w-64 whitespace-pre-line rounded border border-slate-300 bg-white p-2 text-left text-[11px] text-slate-700 shadow-lg group-hover:block group-focus:block dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
+        className="pointer-events-none absolute right-0 top-full z-20 mt-1 hidden w-64 whitespace-pre-line rounded border border-slate-300 bg-white p-2 text-left text-[11px] text-slate-700 shadow-lg group-hover:block group-focus:block dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-200"
       >
         {tip}
       </span>

@@ -61,7 +61,7 @@ export default function CorrelationCard({
   return (
     <section
       data-testid="correlation-card"
-      className="mb-6 rounded-lg border border-slate-200 p-4 dark:border-slate-700"
+      className="mb-6 rounded-xl border border-slate-200 p-4 dark:border-white/10"
     >
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <h2 className="text-base font-medium">{title}</h2>
@@ -76,7 +76,7 @@ export default function CorrelationCard({
               className={`rounded px-2 py-1 text-xs ${
                 window === w
                   ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-                  : "border border-slate-300 hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+                  : "border border-slate-300 hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
               }`}
             >
               {w} 日
@@ -102,7 +102,7 @@ export default function CorrelationCard({
               <button
                 type="button"
                 onClick={() => setReloadKey((n) => n + 1)}
-                className="rounded border border-slate-300 px-2 py-0.5 hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+                className="rounded border border-slate-300 px-2 py-0.5 hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
               >
                 重试
               </button>

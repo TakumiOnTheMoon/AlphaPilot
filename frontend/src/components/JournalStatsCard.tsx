@@ -5,7 +5,7 @@ import { changeColorClass, formatDate, formatMoney, formatPercent, pnlColorClass
 
 function Stat({ label, value, valueClass, testId }: { label: string; value: string; valueClass?: string; testId?: string }) {
   return (
-    <div className="rounded border border-slate-200 p-2 dark:border-slate-700">
+    <div className="rounded border border-slate-200 p-2 dark:border-white/10">
       <div className="text-[11px] text-slate-500">{label}</div>
       <div data-testid={testId} className={`mt-0.5 text-sm font-semibold tabular-nums ${valueClass ?? ""}`}>
         {value}
@@ -27,7 +27,7 @@ export default function JournalStatsCard({
   onExportCsv?: () => void;
 }) {
   return (
-    <section data-testid="journal-stats-card" className="mb-6 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+    <section data-testid="journal-stats-card" className="mb-6 rounded-xl border border-slate-200 p-4 dark:border-white/10">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <h2 className="text-base font-medium">交易日志统计（FIFO 已平仓）</h2>
         <div data-testid="journal-range-bar" className="ml-auto flex flex-wrap items-center gap-1">
@@ -41,7 +41,7 @@ export default function JournalStatsCard({
               className={`rounded px-2 py-1 text-xs ${
                 range === r
                   ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-                  : "border border-slate-300 hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+                  : "border border-slate-300 hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
               }`}
             >
               {JOURNAL_RANGE_LABELS[r]}
@@ -52,7 +52,7 @@ export default function JournalStatsCard({
               type="button"
               data-testid="journal-export-csv"
               onClick={onExportCsv}
-              className="ml-1 rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+              className="ml-1 rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
             >
               导出已平仓 CSV
             </button>
@@ -105,9 +105,9 @@ export default function JournalStatsCard({
           该区间暂无已平仓交易（需要卖出流水与已建立成本的多头持仓配对）。
         </p>
       ) : (
-        <div className="overflow-x-auto rounded border border-slate-200 dark:border-slate-700">
+        <div className="overflow-x-auto rounded border border-slate-200 dark:border-white/10">
           <table data-testid="journal-trades-table" className="w-full text-xs tabular-nums">
-            <thead className="bg-slate-50 text-left text-slate-500 dark:bg-slate-800">
+            <thead className="bg-slate-50 text-left text-slate-500 dark:bg-white/[0.04]">
               <tr>
                 <th className="px-2 py-1">标的</th>
                 <th className="px-2 py-1">开仓</th>
@@ -122,7 +122,7 @@ export default function JournalStatsCard({
             </thead>
             <tbody>
               {stats.trades.map((t, idx) => (
-                <tr key={`${t.security_id}-${t.close_time}-${idx}`} className="border-t border-slate-100 dark:border-slate-800">
+                <tr key={`${t.security_id}-${t.close_time}-${idx}`} className="border-t border-slate-100 dark:border-white/[0.06]">
                   <td className="px-2 py-1">{t.code ?? `#${t.security_id}`} {t.name ?? ""}</td>
                   <td className="px-2 py-1">{formatDate(t.open_time)}</td>
                   <td className="px-2 py-1">{formatDate(t.close_time)}</td>

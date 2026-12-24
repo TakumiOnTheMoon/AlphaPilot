@@ -346,7 +346,7 @@ export default function BacktestPage() {
   }
 
   return (
-    <main className="mx-auto max-w-6xl p-4 sm:p-6">
+    <main className="mx-auto max-w-[1400px] p-4 sm:p-6 lg:p-7">
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-semibold">策略回测</h1>
         <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-200">
@@ -372,7 +372,7 @@ export default function BacktestPage() {
             className={`rounded px-3 py-1.5 text-sm ${
               tab === "single"
                 ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-                : "border border-slate-300 dark:border-slate-600"
+                : "border border-slate-300 dark:border-white/10"
             }`}
           >
             单标的回测
@@ -386,7 +386,7 @@ export default function BacktestPage() {
             className={`rounded px-3 py-1.5 text-sm ${
               tab === "portfolio"
                 ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-                : "border border-slate-300 dark:border-slate-600"
+                : "border border-slate-300 dark:border-white/10"
             }`}
           >
             多标的等权组合
@@ -397,7 +397,7 @@ export default function BacktestPage() {
       {state === "ok" && (
         <section
           data-testid="preset-panel"
-          className="mb-4 rounded-lg border border-slate-200 p-3 text-xs dark:border-slate-700"
+          className="mb-4 rounded-xl border border-slate-200 p-3 text-xs dark:border-white/10"
         >
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <span className="font-medium">策略预设</span>
@@ -408,7 +408,7 @@ export default function BacktestPage() {
               data-testid="preset-select"
               value={presetId}
               onChange={(e) => setPresetId(e.target.value)}
-              className="rounded border border-slate-300 px-2 py-1 dark:border-slate-600 dark:bg-slate-800"
+              className="rounded border border-slate-300 px-2 py-1 dark:border-white/10 dark:bg-white/[0.04]"
             >
               <option value="">选择已存预设…</option>
               {presets.map((p) => (
@@ -422,7 +422,7 @@ export default function BacktestPage() {
               data-testid="preset-load"
               onClick={() => onLoadPreset()}
               disabled={presetBusy || !presetId}
-              className="rounded border border-slate-300 px-3 py-1 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-600 dark:hover:bg-slate-800"
+              className="rounded border border-slate-300 px-3 py-1 hover:bg-slate-100 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06]"
             >
               加载预设
             </button>
@@ -441,7 +441,7 @@ export default function BacktestPage() {
               value={presetName}
               onChange={(e) => setPresetName(e.target.value)}
               placeholder="预设名称，如 MA20 默认"
-              className="w-44 rounded border border-slate-300 px-2 py-1 dark:border-slate-600 dark:bg-slate-800"
+              className="w-44 rounded border border-slate-300 px-2 py-1 dark:border-white/10 dark:bg-white/[0.04]"
             />
             <button
               type="button"
@@ -473,14 +473,14 @@ export default function BacktestPage() {
               e.preventDefault();
               void onSubmit();
             }}
-            className="mb-6 rounded-lg border border-slate-200 p-4 dark:border-slate-700"
+            className="mb-6 rounded-xl border border-slate-200 p-4 dark:border-white/10"
           >
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
               <Field label="标的" error={errors.security_id}>
                 <select
                   value={form.security_id}
                   onChange={(e) => setField("security_id", e.target.value)}
-                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
                 >
                   <option value="">选择标的…</option>
                   {securities.map((s) => (
@@ -494,7 +494,7 @@ export default function BacktestPage() {
                 <select
                   value={form.strategy}
                   onChange={(e) => setField("strategy", e.target.value as BacktestStrategy)}
-                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
                 >
                   {strategies.map((s) => (
                     <option key={s.name} value={s.name}>
@@ -506,42 +506,42 @@ export default function BacktestPage() {
               {form.strategy === "MA_CROSS" ? (
                 <>
                   <Field label="快线窗口" error={errors.fast_window}>
-                    <input inputMode="numeric" value={form.fast_window} onChange={(e) => setField("fast_window", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+                    <input inputMode="numeric" value={form.fast_window} onChange={(e) => setField("fast_window", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]" />
                   </Field>
                   <Field label="慢线窗口" error={errors.slow_window}>
-                    <input inputMode="numeric" value={form.slow_window} onChange={(e) => setField("slow_window", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+                    <input inputMode="numeric" value={form.slow_window} onChange={(e) => setField("slow_window", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]" />
                   </Field>
                 </>
               ) : (
                 <>
                   <Field label="回看窗口(日)" error={errors.lookback_window}>
-                    <input inputMode="numeric" value={form.lookback_window} onChange={(e) => setField("lookback_window", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+                    <input inputMode="numeric" value={form.lookback_window} onChange={(e) => setField("lookback_window", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]" />
                   </Field>
                   <Field label="动量阈值(%)" error={errors.threshold_pct}>
-                    <input inputMode="decimal" value={form.threshold_pct} onChange={(e) => setField("threshold_pct", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+                    <input inputMode="decimal" value={form.threshold_pct} onChange={(e) => setField("threshold_pct", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]" />
                   </Field>
                 </>
               )}
               <Field label="开始日期">
-                <input type="date" value={form.start_date} onChange={(e) => setField("start_date", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+                <input type="date" value={form.start_date} onChange={(e) => setField("start_date", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]" />
               </Field>
               <Field label="结束日期" error={errors.end_date}>
-                <input type="date" value={form.end_date} onChange={(e) => setField("end_date", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+                <input type="date" value={form.end_date} onChange={(e) => setField("end_date", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]" />
               </Field>
               <Field label="初始资金" error={errors.initial_cash}>
-                <input inputMode="decimal" value={form.initial_cash} onChange={(e) => setField("initial_cash", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+                <input inputMode="decimal" value={form.initial_cash} onChange={(e) => setField("initial_cash", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]" />
               </Field>
               <Field label="手续费率" error={errors.fee_rate}>
-                <input inputMode="decimal" value={form.fee_rate} onChange={(e) => setField("fee_rate", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+                <input inputMode="decimal" value={form.fee_rate} onChange={(e) => setField("fee_rate", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]" />
               </Field>
               <Field label="滑点(bps)" error={errors.slippage_bps}>
-                <input inputMode="decimal" value={form.slippage_bps} onChange={(e) => setField("slippage_bps", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+                <input inputMode="decimal" value={form.slippage_bps} onChange={(e) => setField("slippage_bps", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]" />
               </Field>
               <Field label="基准指数(可选)">
                 <select
                   value={form.benchmark_security_id}
                   onChange={(e) => setField("benchmark_security_id", e.target.value)}
-                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
                 >
                   <option value="">不对比基准</option>
                   {securities.filter((s) => s.security_type === "index").map((s) => (
@@ -552,11 +552,11 @@ export default function BacktestPage() {
                 </select>
               </Field>
               <Field label="样本外切分日期" error={errors.split_date}>
-                <input type="date" value={form.split_date} onChange={(e) => setField("split_date", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+                <input type="date" value={form.split_date} onChange={(e) => setField("split_date", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]" />
               </Field>
             </div>
 
-            <details className="mt-3 rounded border border-slate-200 p-3 dark:border-slate-700">
+            <details className="mt-3 rounded border border-slate-200 p-3 dark:border-white/10">
               <summary className="cursor-pointer text-xs font-medium">A 股规则与费用模型（默认主板口径）</summary>
               <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <label className="flex items-center gap-2 text-xs">
@@ -572,19 +572,19 @@ export default function BacktestPage() {
                   自动识别板块涨跌停（主板10%/科创创业20%/北交所30%）
                 </label>
                 <Field label="涨停阈值(%)" error={errors.limit_up_pct}>
-                  <input inputMode="decimal" value={form.limit_up_pct} disabled={!form.enable_price_limits || form.auto_board_limits} onChange={(e) => setField("limit_up_pct", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800" />
+                  <input inputMode="decimal" value={form.limit_up_pct} disabled={!form.enable_price_limits || form.auto_board_limits} onChange={(e) => setField("limit_up_pct", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-40 dark:border-white/10 dark:bg-white/[0.04]" />
                 </Field>
                 <Field label="跌停阈值(%)" error={errors.limit_down_pct}>
-                  <input inputMode="decimal" value={form.limit_down_pct} disabled={!form.enable_price_limits || form.auto_board_limits} onChange={(e) => setField("limit_down_pct", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800" />
+                  <input inputMode="decimal" value={form.limit_down_pct} disabled={!form.enable_price_limits || form.auto_board_limits} onChange={(e) => setField("limit_down_pct", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-40 dark:border-white/10 dark:bg-white/[0.04]" />
                 </Field>
                 <Field label="最低佣金(元)" error={errors.min_commission}>
-                  <input inputMode="decimal" value={form.min_commission} onChange={(e) => setField("min_commission", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+                  <input inputMode="decimal" value={form.min_commission} onChange={(e) => setField("min_commission", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]" />
                 </Field>
                 <Field label="卖出印花税率" error={errors.stamp_tax_rate}>
-                  <input inputMode="decimal" value={form.stamp_tax_rate} onChange={(e) => setField("stamp_tax_rate", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+                  <input inputMode="decimal" value={form.stamp_tax_rate} onChange={(e) => setField("stamp_tax_rate", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]" />
                 </Field>
                 <Field label="双向过户费率" error={errors.transfer_fee_rate}>
-                  <input inputMode="decimal" value={form.transfer_fee_rate} onChange={(e) => setField("transfer_fee_rate", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+                  <input inputMode="decimal" value={form.transfer_fee_rate} onChange={(e) => setField("transfer_fee_rate", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]" />
                 </Field>
               </div>
               <p className="mt-2 text-[11px] text-slate-500">
@@ -615,7 +615,7 @@ export default function BacktestPage() {
                   type="button"
                   data-testid="note-draft-btn"
                   onClick={() => onBuildNoteDraft()}
-                  className="ml-auto rounded border border-slate-300 px-3 py-1 text-xs hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+                  className="ml-auto rounded border border-slate-300 px-3 py-1 text-xs hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
                 >
                   沉淀为研究笔记
                 </button>
@@ -623,7 +623,7 @@ export default function BacktestPage() {
               {noteDraft && (
                 <div
                   data-testid="note-draft-panel"
-                  className="mb-4 rounded-lg border border-slate-200 p-2 dark:border-slate-700"
+                  className="mb-4 rounded-xl border border-slate-200 p-2 dark:border-white/10"
                 >
                   <div className="mb-1 flex items-center gap-2 text-xs">
                     <span className="font-medium">研究笔记草稿（可复制到笔记）</span>
@@ -631,7 +631,7 @@ export default function BacktestPage() {
                       type="button"
                       data-testid="note-draft-copy"
                       onClick={() => void onCopyNoteDraft()}
-                      className="ml-auto rounded border border-slate-300 px-2 py-0.5 hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+                      className="ml-auto rounded border border-slate-300 px-2 py-0.5 hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
                     >
                       {noteCopied ? "已复制" : "复制草稿"}
                     </button>
@@ -639,7 +639,7 @@ export default function BacktestPage() {
                       type="button"
                       data-testid="note-draft-close"
                       onClick={() => setNoteDraft(null)}
-                      className="rounded border border-slate-300 px-2 py-0.5 hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+                      className="rounded border border-slate-300 px-2 py-0.5 hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
                     >
                       关闭
                     </button>
@@ -649,7 +649,7 @@ export default function BacktestPage() {
                     readOnly
                     value={noteDraft}
                     rows={10}
-                    className="w-full rounded border border-slate-200 p-2 font-mono text-[11px] dark:border-slate-700 dark:bg-slate-900"
+                    className="w-full rounded border border-slate-200 p-2 font-mono text-[11px] dark:border-white/10 dark:bg-[#131722]"
                   />
                 </div>
               )}
@@ -668,7 +668,7 @@ export default function BacktestPage() {
               {(current.in_sample_metrics && Object.keys(current.in_sample_metrics).length > 0 ||
                 current.oos_metrics && Object.keys(current.oos_metrics).length > 0) && (
                 <div data-testid="is-oos-comparison" className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="rounded border border-slate-200 p-3 text-xs dark:border-slate-700">
+                  <div className="rounded border border-slate-200 p-3 text-xs dark:border-white/10">
                     <div className="font-semibold">样本内 (IS)</div>
                     <div className="mt-1">
                       收益 {formatMetricPct(current.in_sample_metrics?.total_return_pct)} · 夏普{" "}
@@ -679,7 +679,7 @@ export default function BacktestPage() {
                       {current.in_sample_metrics?.trade_count ?? 0}
                     </div>
                   </div>
-                  <div className="rounded border border-slate-200 p-3 text-xs dark:border-slate-700">
+                  <div className="rounded border border-slate-200 p-3 text-xs dark:border-white/10">
                     <div className="font-semibold">样本外 (OOS)</div>
                     <div className="mt-1">
                       收益 {formatMetricPct(current.oos_metrics?.total_return_pct)} · 夏普{" "}
@@ -698,7 +698,7 @@ export default function BacktestPage() {
                 手续费率 {current.fee_rate} · 滑点 {current.slippage_bps} bps ·
                 {current.notice}
               </p>
-              <div className="mb-4 rounded-lg border border-slate-200 p-2 dark:border-slate-700">
+              <div className="mb-4 rounded-xl border border-slate-200 p-2 dark:border-white/10">
                 <EquityCurveChart
                   points={current.equity_curve}
                   benchmark={current.benchmark_curve}
@@ -712,7 +712,7 @@ export default function BacktestPage() {
                   <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                     <div
                       data-testid="single-return-distribution"
-                      className="rounded border border-slate-200 p-2 dark:border-slate-700"
+                      className="rounded border border-slate-200 p-2 dark:border-white/10"
                     >
                       <div className="mb-1 text-xs font-medium">日收益率分布</div>
                       <ReturnDistributionChart
@@ -721,7 +721,7 @@ export default function BacktestPage() {
                     </div>
                     <div
                       data-testid="single-top-drawdowns"
-                      className="rounded border border-slate-200 p-2 dark:border-slate-700"
+                      className="rounded border border-slate-200 p-2 dark:border-white/10"
                     >
                       <div className="mb-1 text-xs font-medium">Top 3 回撤区间</div>
                       <TopDrawdownsTable drawdowns={current.analytics.top_drawdowns} />
@@ -765,9 +765,9 @@ export default function BacktestPage() {
               {current.trades.length === 0 ? (
                 <EmptyState message="本次回测无模拟成交" />
               ) : (
-                <div className="mb-6 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+                <div className="mb-6 overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
                   <table className="w-full text-sm tabular-nums">
-                    <thead className="bg-slate-50 text-left text-slate-500 dark:bg-slate-800">
+                    <thead className="bg-slate-50 text-left text-slate-500 dark:bg-white/[0.04]">
                       <tr>
                         <th className="px-3 py-2">方向</th>
                         <th className="px-3 py-2">信号日</th>
@@ -782,7 +782,7 @@ export default function BacktestPage() {
                     </thead>
                     <tbody>
                       {current.trades.map((t, idx) => (
-                        <tr key={`${t.fill_date}-${idx}`} className="border-t border-slate-100 dark:border-slate-800">
+                        <tr key={`${t.fill_date}-${idx}`} className="border-t border-slate-100 dark:border-white/[0.06]">
                           <td className="px-3 py-2">{t.side}</td>
                           <td className="px-3 py-2">{t.signal_date}</td>
                           <td className="px-3 py-2">{t.fill_date}</td>
@@ -805,7 +805,7 @@ export default function BacktestPage() {
             <EmptyState message="尚未执行回测" hint="填写参数并点击「执行回测」生成历史模拟结果。" />
           )}
 
-          <section data-testid="backtest-grid" className="mb-6 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+          <section data-testid="backtest-grid" className="mb-6 rounded-xl border border-slate-200 p-4 dark:border-white/10">
             <h2 className="mb-1 text-lg font-medium">参数网格扫描（防过拟合：仅按样本内指标排序）</h2>
             <p className="mb-3 text-xs text-slate-500">
               对白名单策略做确定性网格扫描（单次最多 25 组，非法组合自动过滤）；必须填写样本外切分日期；结果严格按样本内（IS）总收益 / 夏普 / 卡玛排序，绝不按样本外（OOS）挑参，并标注过拟合退化值（IS−OOS）。
@@ -814,19 +814,19 @@ export default function BacktestPage() {
               {form.strategy === "MA_CROSS" ? (
                 <>
                   <Field label="快线候选（逗号分隔）" error={gridErrors.fast_windows}>
-                    <input value={gridForm.fast_windows} onChange={(e) => setGridField("fast_windows", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+                    <input value={gridForm.fast_windows} onChange={(e) => setGridField("fast_windows", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]" />
                   </Field>
                   <Field label="慢线候选（逗号分隔）" error={gridErrors.slow_windows}>
-                    <input value={gridForm.slow_windows} onChange={(e) => setGridField("slow_windows", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+                    <input value={gridForm.slow_windows} onChange={(e) => setGridField("slow_windows", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]" />
                   </Field>
                 </>
               ) : (
                 <>
                   <Field label="回看窗口候选（逗号分隔）" error={gridErrors.lookback_windows}>
-                    <input value={gridForm.lookback_windows} onChange={(e) => setGridField("lookback_windows", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+                    <input value={gridForm.lookback_windows} onChange={(e) => setGridField("lookback_windows", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]" />
                   </Field>
                   <Field label="动量阈值候选（逗号分隔）" error={gridErrors.threshold_pcts}>
-                    <input value={gridForm.threshold_pcts} onChange={(e) => setGridField("threshold_pcts", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+                    <input value={gridForm.threshold_pcts} onChange={(e) => setGridField("threshold_pcts", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]" />
                   </Field>
                 </>
               )}
@@ -835,7 +835,7 @@ export default function BacktestPage() {
                   aria-label="排序依据（仅样本内）"
                   value={gridForm.sort_by}
                   onChange={(e) => setGridField("sort_by", e.target.value as BacktestGridFormValues["sort_by"])}
-                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
                 >
                   <option value="in_sample_total_return">IS 总收益</option>
                   <option value="in_sample_sharpe">IS 夏普比率</option>
@@ -843,7 +843,7 @@ export default function BacktestPage() {
                 </select>
               </Field>
               <Field label="样本外切分日期（复用主表单）" error={gridErrors.split_date}>
-                <input type="date" aria-label="网格样本外切分日期" value={form.split_date} onChange={(e) => setField("split_date", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
+                <input type="date" aria-label="网格样本外切分日期" value={form.split_date} onChange={(e) => setField("split_date", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]" />
               </Field>
               <div className="flex items-end">
                 <button
@@ -859,9 +859,9 @@ export default function BacktestPage() {
             {gridNotice && <p data-testid="grid-notice" className="mt-2 text-xs text-amber-600 dark:text-amber-400">{gridNotice}</p>}
 
             {gridResult && (
-              <div data-testid="grid-result" className="mt-3 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+              <div data-testid="grid-result" className="mt-3 overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
                 <table className="w-full text-sm tabular-nums">
-                  <thead className="bg-slate-50 text-left text-slate-500 dark:bg-slate-800">
+                  <thead className="bg-slate-50 text-left text-slate-500 dark:bg-white/[0.04]">
                     <tr>
                       <th className="px-3 py-2">排名(按IS)</th>
                       <th className="px-3 py-2">参数组合</th>
@@ -877,7 +877,7 @@ export default function BacktestPage() {
                   </thead>
                   <tbody>
                     {gridResult.rows.map((row) => (
-                      <tr key={`${row.rank}-${JSON.stringify(row.params)}`} className="border-t border-slate-100 dark:border-slate-800">
+                      <tr key={`${row.rank}-${JSON.stringify(row.params)}`} className="border-t border-slate-100 dark:border-white/[0.06]">
                         <td className="px-3 py-2">#{row.rank}</td>
                         <td className="px-3 py-2 font-mono text-xs">
                           {Object.entries(row.params)
@@ -895,7 +895,7 @@ export default function BacktestPage() {
                           <button
                             type="button"
                             onClick={() => onBackfill(row)}
-                            className="rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+                            className="rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
                           >
                             回填参数
                           </button>
@@ -913,9 +913,9 @@ export default function BacktestPage() {
           {runs.length === 0 ? (
             <EmptyState message="暂无历史回测记录" />
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
               <table className="w-full text-sm tabular-nums">
-                <thead className="bg-slate-50 text-left text-slate-500 dark:bg-slate-800">
+                <thead className="bg-slate-50 text-left text-slate-500 dark:bg-white/[0.04]">
                   <tr>
                     <th className="px-3 py-2">ID</th>
                     <th className="px-3 py-2">策略</th>
@@ -930,7 +930,7 @@ export default function BacktestPage() {
                 </thead>
                 <tbody>
                   {runs.map((r) => (
-                    <tr key={r.id} className="border-t border-slate-100 dark:border-slate-800">
+                    <tr key={r.id} className="border-t border-slate-100 dark:border-white/[0.06]">
                       <td className="px-3 py-2">#{r.id}</td>
                       <td className="px-3 py-2">{r.strategy_name}</td>
                       <td className="px-3 py-2">
@@ -947,7 +947,7 @@ export default function BacktestPage() {
                         <button
                           type="button"
                           onClick={() => setCurrent(r)}
-                          className="rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-slate-600 dark:hover:bg-slate-800"
+                          className="rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06]"
                         >
                           加载
                         </button>
@@ -976,7 +976,7 @@ function Field({ label, error, children }: { label: string; error?: string; chil
 
 function MetricCard({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+    <div className="rounded-xl border border-slate-200 p-3 dark:border-white/10">
       <div className="text-xs text-slate-500">{label}</div>
       <div className="mt-1 font-semibold tabular-nums">{value}</div>
     </div>

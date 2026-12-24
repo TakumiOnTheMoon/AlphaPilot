@@ -40,7 +40,7 @@ export default function MarketOverviewPage() {
   }, [load]);
 
   return (
-    <main className="mx-auto max-w-6xl p-4 sm:p-6">
+    <main className="mx-auto max-w-[1400px] p-4 sm:p-6 lg:p-7">
       <div className="mb-4 flex items-center justify-between">
         <h1 className="text-xl font-semibold">市场总览</h1>
         <span
@@ -48,7 +48,7 @@ export default function MarketOverviewPage() {
           className={`rounded px-2 py-1 text-xs ${
             health?.status === "ok"
               ? "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200"
-              : "bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200"
+              : "bg-slate-200 text-slate-700 dark:bg-white/[0.08] dark:text-slate-200"
           }`}
         >
           后端: {health?.status ?? "…"}
@@ -79,9 +79,9 @@ export default function MarketOverviewPage() {
 
 
           <h2 className="mb-2 text-lg font-medium">主要指数</h2>
-          <div className="mb-6 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+          <div className="mb-6 overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
             <table className="w-full text-sm tabular-nums">
-              <thead className="bg-slate-50 text-left text-slate-500 dark:bg-slate-800">
+              <thead className="bg-slate-50 text-left text-slate-500 dark:bg-white/[0.04]">
                 <tr>
                   <th className="px-3 py-2">名称</th>
                   <th className="px-3 py-2 text-right">最新价</th>
@@ -90,7 +90,7 @@ export default function MarketOverviewPage() {
               </thead>
               <tbody>
                 {overview.indices.map((s) => (
-                  <tr key={s.security_id} className="border-t border-slate-100 dark:border-slate-800">
+                  <tr key={s.security_id} className="border-t border-slate-100 dark:border-white/[0.06]">
                     <td className="px-3 py-2">
                       <Link href={`/securities/${s.security_id}`} className="hover:underline">
                         {s.name}
@@ -107,9 +107,9 @@ export default function MarketOverviewPage() {
           </div>
 
           <h2 className="mb-2 text-lg font-medium">涨跌异动（核心标的）</h2>
-          <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+          <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
             <table className="w-full text-sm tabular-nums">
-              <thead className="bg-slate-50 text-left text-slate-500 dark:bg-slate-800">
+              <thead className="bg-slate-50 text-left text-slate-500 dark:bg-white/[0.04]">
                 <tr>
                   <th className="px-3 py-2">代码</th>
                   <th className="px-3 py-2">名称</th>
@@ -120,7 +120,7 @@ export default function MarketOverviewPage() {
               </thead>
               <tbody>
                 {overview.top_movers.map((s) => (
-                  <tr key={s.security_id} className="border-t border-slate-100 dark:border-slate-800">
+                  <tr key={s.security_id} className="border-t border-slate-100 dark:border-white/[0.06]">
                     <td className="px-3 py-2">{s.code}</td>
                     <td className="px-3 py-2">
                       <Link href={`/securities/${s.security_id}`} className="hover:underline">
@@ -145,7 +145,7 @@ export default function MarketOverviewPage() {
 
 function Card({ label, value, small }: { label: string; value: string; small?: boolean }) {
   return (
-    <div className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+    <div className="rounded-xl border border-slate-200 p-3 dark:border-white/10">
       <div className="text-xs text-slate-500">{label}</div>
       <div className={`mt-1 font-semibold tabular-nums ${small ? "text-sm" : "text-lg"}`}>
         {value}

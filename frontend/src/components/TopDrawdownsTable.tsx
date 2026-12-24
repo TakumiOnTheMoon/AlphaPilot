@@ -16,9 +16,9 @@ export default function TopDrawdownsTable({
     );
   }
   return (
-    <div className="overflow-x-auto rounded border border-slate-200 dark:border-slate-700">
+    <div className="overflow-x-auto rounded border border-slate-200 dark:border-white/10">
       <table data-testid="top-drawdowns-table" className="w-full text-xs tabular-nums">
-        <thead className="bg-slate-50 text-left text-slate-500 dark:bg-slate-800">
+        <thead className="bg-slate-50 text-left text-slate-500 dark:bg-white/[0.04]">
           <tr>
             <th className="px-2 py-1">#</th>
             <th className="px-2 py-1 text-right">回撤深度</th>
@@ -34,7 +34,7 @@ export default function TopDrawdownsTable({
             <tr
               key={`${ep.start_date}-${ep.trough_date}-${idx}`}
               data-testid={`drawdown-row-${idx}`}
-              className="border-t border-slate-100 dark:border-slate-800"
+              className="border-t border-slate-100 dark:border-white/[0.06]"
             >
               <td className="px-2 py-1">{idx + 1}</td>
               <td className="px-2 py-1 text-right text-red-600 dark:text-red-400">

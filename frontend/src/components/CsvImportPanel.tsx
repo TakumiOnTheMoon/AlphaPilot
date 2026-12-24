@@ -35,7 +35,7 @@ const SIDE_META: Record<string, { label: string; className: string }> = {
 function SideBadge({ side }: { side: string }) {
   const meta = SIDE_META[side];
   const cls =
-    meta?.className ?? "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200";
+    meta?.className ?? "bg-slate-100 text-slate-700 dark:bg-white/[0.04] dark:text-slate-200";
   return (
     <span
       data-testid={`csv-side-${side}`}
@@ -106,7 +106,7 @@ export default function CsvImportPanel({ accountId, onImported }: CsvImportPanel
   const canCommit = preview !== null && preview.valid_count > 0 && !busy;
 
   return (
-    <section data-testid="csv-import-panel" className="mb-6 rounded-lg border border-slate-200 dark:border-slate-700">
+    <section data-testid="csv-import-panel" className="mb-6 rounded-xl border border-slate-200 dark:border-white/10">
       <button
         type="button"
         aria-expanded={open}
@@ -118,7 +118,7 @@ export default function CsvImportPanel({ accountId, onImported }: CsvImportPanel
       </button>
 
       {open && (
-        <div className="border-t border-slate-200 p-4 dark:border-slate-700">
+        <div className="border-t border-slate-200 p-4 dark:border-white/10">
           <p className="mb-3 text-xs text-slate-500">
             表头支持中英文别名（成交日期/证券代码/买卖方向/成交数量/成交均价/佣金/印花税/过户费）。
             除 BUY/SELL 成交流水外，还支持 分红（DIVIDEND，数量=股数、均价=每股分红）
@@ -147,7 +147,7 @@ export default function CsvImportPanel({ accountId, onImported }: CsvImportPanel
             }}
             rows={6}
             placeholder="trade_date,code,side,quantity,price,commission,stamp_tax,transfer_fee,note"
-            className="mb-3 w-full rounded border border-slate-300 p-2 font-mono text-xs dark:border-slate-600 dark:bg-slate-800"
+            className="mb-3 w-full rounded border border-slate-300 p-2 font-mono text-xs dark:border-white/10 dark:bg-white/[0.04]"
           />
 
           <div className="flex flex-wrap items-center gap-2">
@@ -156,7 +156,7 @@ export default function CsvImportPanel({ accountId, onImported }: CsvImportPanel
               data-testid="csv-preview-btn"
               disabled={!canPreview}
               onClick={() => void onPreview()}
-              className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-40 dark:border-slate-600 dark:hover:bg-slate-800"
+              className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06]"
             >
               预览校验
             </button>
@@ -186,9 +186,9 @@ export default function CsvImportPanel({ accountId, onImported }: CsvImportPanel
               </div>
 
               {preview.valid_rows.length > 0 && (
-                <div className="overflow-x-auto rounded border border-slate-200 dark:border-slate-700">
+                <div className="overflow-x-auto rounded border border-slate-200 dark:border-white/10">
                   <table className="w-full text-xs tabular-nums">
-                    <thead className="bg-slate-50 text-left text-slate-500 dark:bg-slate-800">
+                    <thead className="bg-slate-50 text-left text-slate-500 dark:bg-white/[0.04]">
                       <tr>
                         <th className="px-2 py-1">行</th>
                         <th className="px-2 py-1">日期</th>
@@ -201,7 +201,7 @@ export default function CsvImportPanel({ accountId, onImported }: CsvImportPanel
                     </thead>
                     <tbody>
                       {preview.valid_rows.map((r) => (
-                        <tr key={`v-${r.row_number}`} className="border-t border-slate-100 dark:border-slate-800">
+                        <tr key={`v-${r.row_number}`} className="border-t border-slate-100 dark:border-white/[0.06]">
                           <td className="px-2 py-1">{r.row_number}</td>
                           <td className="px-2 py-1">{r.trade_date}</td>
                           <td className="px-2 py-1">{r.code}</td>

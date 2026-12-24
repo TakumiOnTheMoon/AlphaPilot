@@ -60,7 +60,7 @@ export default function AccountSwitcher({
   return (
     <div
       data-testid="account-switcher"
-      className="mb-4 rounded-lg border border-slate-200 p-3 dark:border-slate-700"
+      className="mb-4 rounded-xl border border-slate-200 p-3 dark:border-white/10"
     >
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs text-slate-500">账户</span>
@@ -72,7 +72,7 @@ export default function AccountSwitcher({
           className={`rounded px-3 py-1 text-sm ${
             value === "ALL"
               ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-              : "border border-slate-300 hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+              : "border border-slate-300 hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
           }`}
         >
           全部汇总
@@ -89,7 +89,7 @@ export default function AccountSwitcher({
             className={`rounded px-3 py-1 text-sm ${
               value === a.id
                 ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-                : "border border-slate-300 hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+                : "border border-slate-300 hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
             }`}
           >
             {a.name}
@@ -100,7 +100,7 @@ export default function AccountSwitcher({
           type="button"
           data-testid="account-new"
           onClick={() => setModalOpen(true)}
-          className="rounded border border-dashed border-slate-400 px-3 py-1 text-sm text-slate-600 hover:bg-slate-100 dark:border-slate-500 dark:text-slate-300 dark:hover:bg-slate-800"
+          className="rounded border border-dashed border-slate-400 px-3 py-1 text-sm text-slate-600 hover:bg-slate-100 dark:border-slate-500 dark:text-slate-300 dark:hover:bg-white/[0.06]"
         >
           + 新建账户
         </button>
@@ -166,7 +166,7 @@ function AccountModal({
       aria-modal="true"
       aria-label="新建账户"
     >
-      <div className="w-full max-w-sm rounded-lg bg-white p-4 shadow-lg dark:bg-slate-900">
+      <div className="w-full max-w-sm rounded-lg bg-white p-4 shadow-lg dark:bg-[#131722]">
         <h3 className="mb-3 text-base font-medium">新建账户</h3>
         <label className="mb-2 block text-xs text-slate-600 dark:text-slate-300">
           <span className="mb-1 block">账户名称</span>
@@ -175,7 +175,7 @@ function AccountModal({
             value={name}
             onChange={(e) => onName(e.target.value)}
             placeholder="例如 华泰主账户"
-            className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+            className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
           />
         </label>
         <label className="mb-2 block text-xs text-slate-600 dark:text-slate-300">
@@ -185,7 +185,7 @@ function AccountModal({
             value={broker}
             onChange={(e) => onBroker(e.target.value)}
             placeholder="例如 华泰证券"
-            className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+            className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
           />
         </label>
         <label className="mb-3 block text-xs text-slate-600 dark:text-slate-300">
@@ -194,7 +194,7 @@ function AccountModal({
             aria-label="备注"
             value={note}
             onChange={(e) => onNote(e.target.value)}
-            className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+            className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
           />
         </label>
         {error && (
@@ -206,7 +206,7 @@ function AccountModal({
           <button
             type="button"
             onClick={onCancel}
-            className="rounded border border-slate-300 px-3 py-1 text-sm dark:border-slate-600"
+            className="rounded border border-slate-300 px-3 py-1 text-sm dark:border-white/10"
           >
             取消
           </button>

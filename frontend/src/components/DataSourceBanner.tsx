@@ -72,7 +72,7 @@ export function DataSourceBanner({ compact = false, onSynced, refreshKey = 0 }: 
   return (
     <div
       data-testid="data-source-banner"
-      className={`rounded-lg border border-slate-200 dark:border-slate-700 ${
+      className={`rounded-xl border border-slate-200 dark:border-white/10 ${
         compact ? "mb-4 px-3 py-2" : "mb-6 p-4"
       }`}
     >
@@ -106,7 +106,7 @@ export function DataSourceBanner({ compact = false, onSynced, refreshKey = 0 }: 
             data-testid="sync-now-button"
             onClick={() => void onSync()}
             disabled={syncing || remaining > 0}
-            className="ml-auto rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-600 dark:hover:bg-slate-800"
+            className="ml-auto rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:hover:bg-white/[0.06]"
           >
             {syncing ? "同步中…" : remaining > 0 ? `冷却中 (${remaining}s)` : "立即同步"}
           </button>

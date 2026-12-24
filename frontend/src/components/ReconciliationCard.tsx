@@ -80,7 +80,7 @@ function Row({
   valueClass?: string;
 }) {
   return (
-    <div className="flex items-center justify-between border-b border-slate-100 py-1.5 text-xs last:border-0 dark:border-slate-800">
+    <div className="flex items-center justify-between border-b border-slate-100 py-1.5 text-xs last:border-0 dark:border-white/[0.06]">
       <span className="text-slate-600 dark:text-slate-300">{label}</span>
       <span data-testid={testId} className={`font-semibold tabular-nums ${valueClass ?? ""}`}>
         {value}
@@ -113,7 +113,7 @@ export default function ReconciliationCard({ report }: { report: ReconciliationR
   return (
     <section
       data-testid="reconciliation-card"
-      className="mb-6 rounded-lg border border-slate-200 p-4 dark:border-slate-700"
+      className="mb-6 rounded-xl border border-slate-200 p-4 dark:border-white/10"
     >
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <h2 className="text-base font-medium">账本对账</h2>
@@ -140,7 +140,7 @@ export default function ReconciliationCard({ report }: { report: ReconciliationR
             type="button"
             data-testid="recon-export-csv"
             onClick={onExportCsv}
-            className="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+            className="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
           >
             导出 CSV
           </button>
@@ -148,7 +148,7 @@ export default function ReconciliationCard({ report }: { report: ReconciliationR
             type="button"
             data-testid="recon-export-json"
             onClick={onExportJson}
-            className="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+            className="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
           >
             导出 JSON
           </button>
@@ -156,7 +156,7 @@ export default function ReconciliationCard({ report }: { report: ReconciliationR
             type="button"
             data-testid="recon-toggle"
             onClick={() => setExpanded((v) => !v)}
-            className="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+            className="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
           >
             {expanded ? "收起明细" : "展开明细"}
           </button>
@@ -206,10 +206,10 @@ export default function ReconciliationCard({ report }: { report: ReconciliationR
       {expanded && (
         <div
           data-testid="recon-positions"
-          className="overflow-x-auto rounded border border-slate-200 dark:border-slate-700"
+          className="overflow-x-auto rounded border border-slate-200 dark:border-white/10"
         >
           <table className="w-full text-xs tabular-nums">
-            <thead className="bg-slate-50 text-left text-slate-500 dark:bg-slate-800">
+            <thead className="bg-slate-50 text-left text-slate-500 dark:bg-white/[0.04]">
               <tr>
                 <th className="px-2 py-1">代码</th>
                 <th className="px-2 py-1">名称</th>
@@ -226,7 +226,7 @@ export default function ReconciliationCard({ report }: { report: ReconciliationR
                 <tr
                   key={p.security_id}
                   data-testid={`recon-pos-${p.security_id}`}
-                  className="border-t border-slate-100 dark:border-slate-800"
+                  className="border-t border-slate-100 dark:border-white/[0.06]"
                 >
                   <td className="px-2 py-1">{p.code}</td>
                   <td className="px-2 py-1">{p.name}</td>

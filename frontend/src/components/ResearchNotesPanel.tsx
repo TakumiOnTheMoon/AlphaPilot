@@ -30,7 +30,7 @@ export default function ResearchNotesPanel({ securityId }: { securityId: number 
     <section
       id="research-notes"
       data-testid="research-notes-panel"
-      className="mb-6 rounded-lg border border-slate-200 p-4 dark:border-slate-700"
+      className="mb-6 rounded-xl border border-slate-200 p-4 dark:border-white/10"
     >
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <h2 className="text-base font-medium">相关研究笔记</h2>
@@ -51,12 +51,12 @@ export default function ResearchNotesPanel({ securityId }: { securityId: number 
             <li
               key={n.id}
               data-testid={`research-note-${n.id}`}
-              className="rounded border border-slate-200 p-2 dark:border-slate-700"
+              className="rounded border border-slate-200 p-2 dark:border-white/10"
             >
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">#{n.id}</span>
                 <span className="text-slate-500">{formatDateTime(n.captured_at)}</span>
-                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] dark:bg-slate-800">
+                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] dark:bg-white/[0.04]">
                   {n.provider} · {n.model}
                 </span>
                 {n.query_params && typeof n.query_params.source === "string" && (

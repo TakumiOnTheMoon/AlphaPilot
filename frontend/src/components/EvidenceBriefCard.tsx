@@ -35,7 +35,7 @@ export function EvidenceBriefCard({ securityId, asOf }: { securityId: number; as
           Deterministic / Mock Data
         </span>
       </div>
-      <div className="mb-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+      <div className="mb-3 rounded-xl border border-slate-200 p-3 dark:border-white/10">
         <div className="flex flex-wrap items-center gap-2">
           <label className="text-xs text-slate-500" htmlFor="brief-as-of">
             as_of 时间点（留空表示最新已披露）
@@ -45,7 +45,7 @@ export function EvidenceBriefCard({ securityId, asOf }: { securityId: number; as
             type="datetime-local"
             value={asOfInput}
             onChange={(e) => setAsOfInput(e.target.value)}
-            className="rounded border border-slate-300 px-2 py-1 text-xs dark:border-slate-600 dark:bg-slate-800"
+            className="rounded border border-slate-300 px-2 py-1 text-xs dark:border-white/10 dark:bg-white/[0.04]"
           />
           <button
             type="button"
@@ -65,7 +65,7 @@ export function EvidenceBriefCard({ securityId, asOf }: { securityId: number; as
       {error && <ErrorState message={error} onRetry={() => void generate()} />}
 
       {brief && !loading && (
-        <div className="rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+        <div className="rounded-xl border border-slate-200 p-4 dark:border-white/10">
           <p data-testid="brief-summary" className="text-sm font-medium">
             {brief.summary}
           </p>
@@ -79,10 +79,10 @@ export function EvidenceBriefCard({ securityId, asOf }: { securityId: number; as
           ) : (
             <div className="mt-2 space-y-3">
               {brief.statements.map((st, idx) => (
-                <div key={`${st.label}-${idx}`} className="rounded border border-slate-100 p-3 dark:border-slate-800">
+                <div key={`${st.label}-${idx}`} className="rounded border border-slate-100 p-3 dark:border-white/[0.06]">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs font-semibold">{st.label}</span>
-                    <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500 dark:bg-slate-800">
+                    <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500 dark:bg-white/[0.04]">
                       {st.kind}
                     </span>
                   </div>
@@ -101,7 +101,7 @@ export function EvidenceBriefCard({ securityId, asOf }: { securityId: number; as
                       </thead>
                       <tbody>
                         {st.evidence_refs.map((ref, rIdx) => (
-                          <tr key={`${ref.table}-${ref.record_id}-${rIdx}`} className="border-t border-slate-100 dark:border-slate-800">
+                          <tr key={`${ref.table}-${ref.record_id}-${rIdx}`} className="border-t border-slate-100 dark:border-white/[0.06]">
                             <td className="pr-2">{ref.table}#{ref.record_id}</td>
                             <td className="pr-2">
                               {ref.source}

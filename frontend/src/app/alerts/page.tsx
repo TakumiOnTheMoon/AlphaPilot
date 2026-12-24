@@ -183,7 +183,7 @@ export default function AlertsPage() {
 
 
   return (
-    <main className="mx-auto max-w-6xl p-4 sm:p-6">
+    <main className="mx-auto max-w-[1400px] p-4 sm:p-6 lg:p-7">
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-semibold">提醒中心</h1>
         <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-200">
@@ -216,7 +216,7 @@ export default function AlertsPage() {
               )}
             </div>
             {evalResult && (
-              <div data-testid="evaluate-result" className="mb-3 rounded border border-slate-200 p-2 text-xs dark:border-slate-700">
+              <div data-testid="evaluate-result" className="mb-3 rounded border border-slate-200 p-2 text-xs dark:border-white/10">
                 job={evalResult.job_status} · 扫描规则 {evalResult.rules_scanned} · 新触发 {evalResult.triggered} ·
                 冷却跳过 {evalResult.skipped_cooldown} · 重复跳过 {evalResult.skipped_duplicate}（Mock Data）
               </div>
@@ -230,7 +230,7 @@ export default function AlertsPage() {
                 e.preventDefault();
                 void onCreateRule();
               }}
-              className="mb-4 rounded-lg border border-slate-200 p-4 dark:border-slate-700"
+              className="mb-4 rounded-xl border border-slate-200 p-4 dark:border-white/10"
             >
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-4 lg:grid-cols-7">
                 <AlertField label="规则名称" error={formErrors.name}>
@@ -238,14 +238,14 @@ export default function AlertsPage() {
                     value={form.name}
                     onChange={(e) => setField("name", e.target.value)}
                     placeholder="例如 浦发上破10"
-                    className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+                    className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
                   />
                 </AlertField>
                 <AlertField label="规则类型">
                   <select
                     value={form.rule_type}
                     onChange={(e) => setField("rule_type", e.target.value as AlertRuleType)}
-                    className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+                    className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
                   >
                     {ALERT_RULE_TYPES.map((t) => (
                       <option key={t} value={t}>
@@ -259,7 +259,7 @@ export default function AlertsPage() {
                     value={form.security_id}
                     onChange={(e) => setField("security_id", e.target.value)}
                     disabled={form.rule_type === "QUALITY_ALERT"}
-                    className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800"
+                    className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-40 dark:border-white/10 dark:bg-white/[0.04]"
                   >
                     <option value="">{form.rule_type === "QUALITY_ALERT" ? "全局范围" : "选择标的…"}</option>
                     {securities.map((s) => (
@@ -287,7 +287,7 @@ export default function AlertsPage() {
                             ? "例如 2.0"
                             : "例如 10"
                     }
-                    className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800"
+                    className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-40 dark:border-white/10 dark:bg-white/[0.04]"
                   />
                 </AlertField>
                 <AlertField
@@ -309,7 +309,7 @@ export default function AlertsPage() {
                           ? "例如 5"
                           : "不适用"
                     }
-                    className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800"
+                    className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-40 dark:border-white/10 dark:bg-white/[0.04]"
                   />
                 </AlertField>
                 <AlertField label="冷却期(分钟)" error={formErrors.cooldown_minutes}>
@@ -317,7 +317,7 @@ export default function AlertsPage() {
                     inputMode="numeric"
                     value={form.cooldown_minutes}
                     onChange={(e) => setField("cooldown_minutes", e.target.value)}
-                    className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+                    className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
                   />
                 </AlertField>
               </div>
@@ -335,9 +335,9 @@ export default function AlertsPage() {
             {rules.length === 0 ? (
               <EmptyState message="暂无观察规则" hint="使用上方表单新增规则，再点击「一键执行扫描」。" />
             ) : (
-              <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+              <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
                 <table className="w-full text-sm">
-                  <thead className="bg-slate-50 text-left text-slate-500 dark:bg-slate-800">
+                  <thead className="bg-slate-50 text-left text-slate-500 dark:bg-white/[0.04]">
                     <tr>
                       <th className="px-3 py-2">名称</th>
                       <th className="px-3 py-2">类型</th>
@@ -350,7 +350,7 @@ export default function AlertsPage() {
                   </thead>
                   <tbody>
                     {rules.map((r) => (
-                      <tr key={r.id} className="border-t border-slate-100 dark:border-slate-800">
+                      <tr key={r.id} className="border-t border-slate-100 dark:border-white/[0.06]">
                         <td className="px-3 py-2">{r.name}</td>
                         <td className="px-3 py-2">{ALERT_RULE_LABELS[r.rule_type]}</td>
                         <td className="px-3 py-2">
@@ -376,7 +376,7 @@ export default function AlertsPage() {
                                 type="button"
                                 onClick={() => void onToggleRule(r)}
                                 disabled={busy}
-                                className="mr-2 rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-slate-600 dark:hover:bg-slate-800"
+                                className="mr-2 rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06]"
                               >
                                 {r.enabled ? "停用" : "启用"}
                               </button>
@@ -384,7 +384,7 @@ export default function AlertsPage() {
                                 type="button"
                                 onClick={() => void onDeleteRule(r)}
                                 disabled={busy}
-                                className="rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-slate-600 dark:hover:bg-slate-800"
+                                className="rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06]"
                               >
                                 删除规则
                               </button>
@@ -424,7 +424,7 @@ export default function AlertsPage() {
                     data-testid="alert-event"
                     className={`rounded-lg border p-3 text-sm ${
                       ev.is_read
-                        ? "border-slate-200 opacity-75 dark:border-slate-800"
+                        ? "border-slate-200 opacity-75 dark:border-white/[0.06]"
                         : "border-amber-300 dark:border-amber-800"
                     }`}
                   >
@@ -446,7 +446,7 @@ export default function AlertsPage() {
                           type="button"
                           onClick={() => void onMarkRead(ev)}
                           disabled={busy}
-                          className="ml-auto rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-slate-600 dark:hover:bg-slate-800"
+                          className="ml-auto rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06]"
                         >
                           标为已读
                         </button>
@@ -466,7 +466,7 @@ export default function AlertsPage() {
                         </thead>
                         <tbody>
                           {ev.evidence_refs.map((ref, idx) => (
-                            <tr key={`${ref.table}-${ref.record_id}-${idx}`} className="border-t border-slate-100 dark:border-slate-800">
+                            <tr key={`${ref.table}-${ref.record_id}-${idx}`} className="border-t border-slate-100 dark:border-white/[0.06]">
                               <td className="pr-2">{ref.source}</td>
                               <td className="pr-2">{ref.revision ?? "--"}</td>
                               <td className="pr-2">{ref.business_time ?? "--"}</td>

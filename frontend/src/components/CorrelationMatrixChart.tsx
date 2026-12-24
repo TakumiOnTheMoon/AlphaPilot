@@ -10,10 +10,10 @@ function cellFill(value: number | null): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "#e5e7eb";
   const magnitude = Math.min(1, Math.abs(value));
   if (value > 0.05) {
-    return `rgba(220, 38, 38, ${(0.12 + magnitude * 0.78).toFixed(2)})`;
+    return `rgba(239, 68, 68, ${(0.12 + magnitude * 0.78).toFixed(2)})`;
   }
   if (value < -0.05) {
-    return `rgba(37, 99, 235, ${(0.12 + magnitude * 0.78).toFixed(2)})`;
+    return `rgba(59, 130, 246, ${(0.12 + magnitude * 0.78).toFixed(2)})`;
   }
   return "#cbd5e1";
 }

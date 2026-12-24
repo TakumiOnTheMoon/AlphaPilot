@@ -15,7 +15,7 @@ function AttributionRow({
   testId?: string;
 }) {
   return (
-    <div className="flex items-center justify-between border-b border-slate-100 py-2 last:border-0 dark:border-slate-800">
+    <div className="flex items-center justify-between border-b border-slate-100 py-2 last:border-0 dark:border-white/[0.06]">
       <span className="text-sm text-slate-600 dark:text-slate-300">{label}</span>
       <span data-testid={testId} className={`text-sm font-semibold tabular-nums ${valueClass ?? ""}`}>
         {value}
@@ -27,7 +27,7 @@ function AttributionRow({
 /** Return attribution card: realized vs unrealized vs cumulative fees. */
 export default function AttributionCard({ attribution }: { attribution: PortfolioAttributionResponse }) {
   return (
-    <section data-testid="attribution-card" className="rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+    <section data-testid="attribution-card" className="rounded-xl border border-slate-200 p-4 dark:border-white/10">
       <h3 className="mb-2 text-base font-medium">收益归因</h3>
       <AttributionRow
         label="已实现盈亏"

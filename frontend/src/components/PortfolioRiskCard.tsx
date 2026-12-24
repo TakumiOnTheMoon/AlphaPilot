@@ -6,7 +6,7 @@ import { formatMoney, formatPercent } from "@/lib/format";
 
 function Metric({ label, value, testId }: { label: string; value: string; testId?: string }) {
   return (
-    <div className="rounded border border-slate-200 p-2 dark:border-slate-700">
+    <div className="rounded border border-slate-200 p-2 dark:border-white/10">
       <div className="text-[11px] text-slate-500">{label}</div>
       <div data-testid={testId} className="mt-0.5 text-sm font-semibold tabular-nums">
         {value}
@@ -26,7 +26,7 @@ export default function PortfolioRiskCard({ report }: { report: PortfolioRiskRep
   return (
     <section
       data-testid="portfolio-risk-card"
-      className="mb-6 rounded-lg border border-slate-200 p-4 dark:border-slate-700"
+      className="mb-6 rounded-xl border border-slate-200 p-4 dark:border-white/10"
     >
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <h2 className="text-base font-medium">组合风险体检</h2>
@@ -52,7 +52,7 @@ export default function PortfolioRiskCard({ report }: { report: PortfolioRiskRep
                 className={`rounded px-2 py-0.5 text-xs ${
                   h.level === "warning"
                     ? "bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200"
-                    : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    : "bg-slate-100 text-slate-700 dark:bg-white/[0.04] dark:text-slate-200"
                 }`}
               >
                 {h.code}

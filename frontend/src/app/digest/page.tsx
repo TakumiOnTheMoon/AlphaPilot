@@ -89,10 +89,10 @@ export default function DigestPage() {
   }
 
   return (
-    <main className="mx-auto max-w-6xl p-4 sm:p-6">
+    <main className="mx-auto max-w-[1400px] p-4 sm:p-6 lg:p-7">
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-semibold">每日简报</h1>
-        <span className="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+        <span className="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600 dark:bg-white/[0.04] dark:text-slate-300">
           确定性汇总 · 不含新闻/财务数据
         </span>
       </div>
@@ -113,7 +113,7 @@ export default function DigestPage() {
               e.preventDefault();
               void onGenerate();
             }}
-            className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 p-4 dark:border-slate-700"
+            className="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 p-4 dark:border-white/10"
           >
             <label className="block text-xs text-slate-600 dark:text-slate-300">
               <span className="mb-1 block">简报日期（可选，留空取最近交易日）</span>
@@ -122,7 +122,7 @@ export default function DigestPage() {
                 aria-label="简报日期"
                 value={tradeDate}
                 onChange={(e) => setTradeDate(e.target.value)}
-                className="rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+                className="rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
               />
             </label>
             <button
@@ -156,7 +156,7 @@ export default function DigestPage() {
                       className={`block w-full rounded-lg border p-3 text-left text-sm ${
                         selected?.trade_date === d.trade_date
                           ? "border-slate-900 dark:border-slate-100"
-                          : "border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                          : "border-slate-200 hover:bg-slate-50 dark:border-white/10 dark:hover:bg-white/[0.06]"
                       }`}
                     >
                       <div className="font-medium">{d.trade_date}</div>
@@ -174,11 +174,11 @@ export default function DigestPage() {
               {selected ? (
                 <article
                   data-testid="digest-detail"
-                  className="rounded-lg border border-slate-200 p-4 dark:border-slate-700"
+                  className="rounded-xl border border-slate-200 p-4 dark:border-white/10"
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="text-lg font-medium">{selected.title}</h2>
-                    <span className="rounded bg-slate-100 px-2 py-0.5 text-xs dark:bg-slate-800">
+                    <span className="rounded bg-slate-100 px-2 py-0.5 text-xs dark:bg-white/[0.04]">
                       {selected.trade_date}
                     </span>
                     <span className="ml-auto text-xs text-slate-500">

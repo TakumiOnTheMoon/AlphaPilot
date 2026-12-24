@@ -126,7 +126,7 @@ export function KlineChart({
             className={`rounded px-2 py-1 text-xs ${
               mode === "candle"
                 ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-                : "border border-slate-300 hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+                : "border border-slate-300 hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
             }`}
           >
             蜡烛图
@@ -139,7 +139,7 @@ export function KlineChart({
             className={`rounded px-2 py-1 text-xs ${
               mode === "line"
                 ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-                : "border border-slate-300 hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+                : "border border-slate-300 hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
             }`}
           >
             折线图
@@ -156,7 +156,7 @@ export function KlineChart({
               className={`rounded px-2 py-1 text-xs ${
                 range === r.key
                   ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
-                  : "border border-slate-300 hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+                  : "border border-slate-300 hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
               }`}
             >
               {r.label}
@@ -212,7 +212,7 @@ export function KlineChart({
                   const cx = xAt(i);
                   const candleW = Math.max(1, Math.min(9, slot * 0.62));
                   const up = b.close >= b.open;
-                  const color = up ? "#dc2626" : "#16a34a";
+                  const color = up ? "#ef4444" : "#10b981";
                   const top = yPrice(Math.max(b.open, b.close));
                   const bottom = yPrice(Math.min(b.open, b.close));
                   return (
@@ -245,7 +245,7 @@ export function KlineChart({
               <polyline
                 data-testid="kline-line"
                 fill="none"
-                stroke="#0f172a"
+                stroke="#3b82f6"
                 strokeWidth="1.4"
                 points={bars.map((b, i) => `${xAt(i)},${yPrice(b.close)}`).join(" ")}
               />
@@ -286,7 +286,7 @@ export function KlineChart({
                     y={volumeBottom - h}
                     width={barW}
                     height={h}
-                    fill={up ? "#dc2626" : "#16a34a"}
+                    fill={up ? "#ef4444" : "#10b981"}
                     fillOpacity="0.55"
                   />
                 );
@@ -299,7 +299,7 @@ export function KlineChart({
               const anchorPrice = marker.price > 0 ? marker.price : b.close;
               const my = yPrice(anchorPrice);
               const buy = marker.side === "B";
-              const color = buy ? "#dc2626" : "#16a34a";
+              const color = buy ? "#ef4444" : "#10b981";
               const offset = buy ? -16 : 16;
               return (
                 <g

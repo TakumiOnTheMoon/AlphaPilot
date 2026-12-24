@@ -35,7 +35,7 @@ function heatColor(value: number | null, maxAbs: number): string {
   if (value === null) return "#e2e8f0";
   const intensity = Math.min(1, Math.abs(value) / Math.max(maxAbs, 1e-9));
   const alpha = 0.14 + 0.58 * intensity;
-  return value >= 0 ? `rgba(22, 163, 74, ${alpha})` : `rgba(220, 38, 38, ${alpha})`;
+  return value >= 0 ? `rgba(16, 185, 129, ${alpha})` : `rgba(239, 68, 68, ${alpha})`;
 }
 
 function formatHeatValue(value: number | null): string {

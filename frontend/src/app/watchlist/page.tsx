@@ -82,7 +82,7 @@ export default function WatchlistPage() {
   }
 
   return (
-    <main className="mx-auto max-w-6xl p-4 sm:p-6">
+    <main className="mx-auto max-w-[1400px] p-4 sm:p-6 lg:p-7">
       <h1 className="mb-4 text-xl font-semibold">自选股</h1>
 
       {locked ? (
@@ -93,7 +93,7 @@ export default function WatchlistPage() {
             value={selected}
             onChange={(e) => setSelected(e.target.value)}
             aria-label="选择要添加的标的"
-            className="rounded border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
           >
             <option value="">选择标的…</option>
             {securities.map((s) => (
@@ -124,9 +124,9 @@ export default function WatchlistPage() {
       )}
 
       {state === "ok" && items.length > 0 && (
-        <div className="mb-6 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+        <div className="mb-6 overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
           <table className="w-full text-sm tabular-nums">
-            <thead className="bg-slate-50 text-left text-slate-500 dark:bg-slate-800">
+            <thead className="bg-slate-50 text-left text-slate-500 dark:bg-white/[0.04]">
               <tr>
                 <th className="px-3 py-2">代码</th>
                 <th className="px-3 py-2">名称</th>
@@ -139,7 +139,7 @@ export default function WatchlistPage() {
             </thead>
             <tbody>
               {items.map((it) => (
-                <tr key={it.id} className="border-t border-slate-100 dark:border-slate-800">
+                <tr key={it.id} className="border-t border-slate-100 dark:border-white/[0.06]">
                   <td className="px-3 py-2">{it.code}</td>
                   <td className="px-3 py-2">
                     <Link href={`/securities/${it.security_id}`} className="hover:underline">
@@ -160,7 +160,7 @@ export default function WatchlistPage() {
                         type="button"
                         onClick={() => void onRemove(it.id)}
                         disabled={busy}
-                        className="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-slate-600 dark:hover:bg-slate-800"
+                        className="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06]"
                       >
                         移除
                       </button>

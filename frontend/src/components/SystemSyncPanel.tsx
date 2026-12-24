@@ -44,7 +44,7 @@ function statusBadgeClass(status: string): string {
   if (status === "failed") {
     return "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200";
   }
-  return "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300";
+  return "bg-slate-100 text-slate-700 dark:bg-white/[0.04] dark:text-slate-300";
 }
 
 interface Props {
@@ -124,7 +124,7 @@ export function SystemSyncPanel({ onChanged }: Props) {
 
   return (
     <section data-testid="sync-tools" className="mb-6 space-y-6">
-      <div className="rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+      <div className="rounded-xl border border-slate-200 p-4 dark:border-white/10">
         <h2 className="mb-1 text-lg font-medium">历史数据回填（受控）</h2>
         <p className="mb-3 text-xs text-slate-500">
           单次跨度上限 365 天；复用 AKShare 请求节流、重试与单实例锁；写入 source=akshare
@@ -145,7 +145,7 @@ export function SystemSyncPanel({ onChanged }: Props) {
               value={form.start_date}
               disabled={!isAkshare || busy}
               onChange={(e) => setField("start_date", e.target.value)}
-              className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800"
+              className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-40 dark:border-white/10 dark:bg-white/[0.04]"
             />
           </Field>
           <Field label="回填结束日期" error={errors.end_date}>
@@ -155,7 +155,7 @@ export function SystemSyncPanel({ onChanged }: Props) {
               value={form.end_date}
               disabled={!isAkshare || busy}
               onChange={(e) => setField("end_date", e.target.value)}
-              className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800"
+              className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-40 dark:border-white/10 dark:bg-white/[0.04]"
             />
           </Field>
           <Field label="回填标的（可选，多选；不选默认自选股 + 核心指数）" error={errors.security_codes}>
@@ -171,7 +171,7 @@ export function SystemSyncPanel({ onChanged }: Props) {
                   Array.from(e.target.selectedOptions).map((o) => o.value),
                 )
               }
-              className="w-full rounded border border-slate-300 px-2 py-1 text-xs disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800"
+              className="w-full rounded border border-slate-300 px-2 py-1 text-xs disabled:opacity-40 dark:border-white/10 dark:bg-white/[0.04]"
             >
               {securities.map((s) => (
                 <option key={s.security_id} value={`${s.code}.${s.exchange}`}>
@@ -210,9 +210,9 @@ export function SystemSyncPanel({ onChanged }: Props) {
           <p className="text-sm text-slate-500">暂无同步记录</p>
         ) : (
           <>
-            <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
               <table data-testid="sync-runs-table" className="w-full text-sm tabular-nums">
-                <thead className="bg-slate-50 text-left text-slate-500 dark:bg-slate-800">
+                <thead className="bg-slate-50 text-left text-slate-500 dark:bg-white/[0.04]">
                   <tr>
                     <th className="px-3 py-2">ID</th>
                     <th className="px-3 py-2">触发</th>
@@ -226,7 +226,7 @@ export function SystemSyncPanel({ onChanged }: Props) {
                 </thead>
                 <tbody>
                   {runs.items.map((r) => (
-                    <tr key={r.id} className="border-t border-slate-100 dark:border-slate-800">
+                    <tr key={r.id} className="border-t border-slate-100 dark:border-white/[0.06]">
                       <td className="px-3 py-2">#{r.id}</td>
                       <td className="px-3 py-2">{TRIGGER_LABELS[r.trigger] ?? r.trigger}</td>
                       <td className="px-3 py-2">
@@ -267,7 +267,7 @@ export function SystemSyncPanel({ onChanged }: Props) {
                 data-testid="sync-runs-prev"
                 disabled={offset <= 0}
                 onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
-                className="rounded border border-slate-300 px-2 py-0.5 disabled:opacity-40 dark:border-slate-600"
+                className="rounded border border-slate-300 px-2 py-0.5 disabled:opacity-40 dark:border-white/10"
               >
                 上一页
               </button>
@@ -279,7 +279,7 @@ export function SystemSyncPanel({ onChanged }: Props) {
                 data-testid="sync-runs-next"
                 disabled={offset + PAGE_SIZE >= total}
                 onClick={() => setOffset(offset + PAGE_SIZE)}
-                className="rounded border border-slate-300 px-2 py-0.5 disabled:opacity-40 dark:border-slate-600"
+                className="rounded border border-slate-300 px-2 py-0.5 disabled:opacity-40 dark:border-white/10"
               >
                 下一页
               </button>
