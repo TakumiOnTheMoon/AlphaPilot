@@ -153,3 +153,51 @@ def test_portfolio_accounts_api_and_all_summary():
     )
     assert txs.status_code == 200
     assert txs.json()["total"] >= 1
+
+
+def test_chart_data_api_with_ma_and_markers():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    client = TestClient(app)
+    acc_id, sec_id = _seed_and_buy(client)
+    accounts = client.get("/api/v1/portfolio/accounts").json()["accounts"]
+    ledger_id = next(a["ledger_account_id"] for a in accounts if a["id"] == acc_id)
+
+    r = client.get(
+        f"/api/v1/securities/{sec_id}/chart-data",
+        params={"range": "6m", "account_id": ledger_id},
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["security_id"] == sec_id
+    assert body["range"] == "6m"
+    assert body["ma_windows"] == [5, 10, 20, 60]
+    assert body["bars"]
+    last = body["bars"][-1]
+    assert {"open", "high", "low", "close", "volume", "ma5", "ma10", "ma20", "ma60"} <= set(last)
+    assert last["ma5"] is not None and last["ma20"] is not None and last["ma60"] is not None
+    assert body["markers_visible"] is True
+    buy_markers = [m for m in body["markers"] if m["side"] == "B"]
+    assert buy_markers
+    assert buy_markers[0]["quantity"] == 100
+    assert buy_markers[0]["account_id"] == ledger_id
+    bar_dates = {b["trade_date"] for b in body["bars"]}
+    assert buy_markers[0]["trade_date"] in bar_dates
+
+    one_month = client.get(f"/api/v1/securities/{sec_id}/chart-data", params={"range": "1m"})
+    assert one_month.status_code == 200
+    assert len(one_month.json()["bars"]) <= len(body["bars"])
+
+    # Range validation / not found.
+    bad_range = client.get(f"/api/v1/securities/{sec_id}/chart-data", params={"range": "5y"})
+    assert bad_range.status_code == 422
+    assert bad_range.json()["detail"]["error"]["code"] == "validation_error"
+    assert client.get("/api/v1/securities/999999/chart-data").status_code == 404
+    assert (
+        client.get(
+            f"/api/v1/securities/{sec_id}/chart-data", params={"account_id": 999999}
+        ).status_code
+        == 404
+    )

@@ -3,17 +3,18 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { EvidenceBriefCard } from "@/components/EvidenceBriefCard";
-import { PriceChart } from "@/components/PriceChart";
+import { KlineChart } from "@/components/KlineChart";
 import ResearchNotesPanel from "@/components/ResearchNotesPanel";
 import { ErrorState, LoadingState, QualityBadge } from "@/components/StateViews";
 import {
   ApiError,
   addWatchlistItem,
+  fetchChartData,
   fetchSecurity,
-  fetchSecurityBars,
   fetchWatchlists,
   removeWatchlistItem,
-  type BarPoint,
+  type ChartDataResponse,
+  type ChartRange,
   type SecurityDetail,
 } from "@/lib/api";
 import { changeColorClass, formatDateTime, formatPercent, formatPrice } from "@/lib/format";
@@ -25,7 +26,8 @@ export default function SecurityDetailPage({ params }: { params: { securityId: s
 
   const [state, setState] = useState<LoadState>("loading");
   const [detail, setDetail] = useState<SecurityDetail | null>(null);
-  const [bars, setBars] = useState<BarPoint[]>([]);
+  const [chart, setChart] = useState<ChartDataResponse | null>(null);
+  const [chartRange, setChartRange] = useState<ChartRange>("6m");
   const [error, setError] = useState<string | null>(null);
   const [inWatchlist, setInWatchlist] = useState(false);
   const [itemId, setItemId] = useState<number | null>(null);
@@ -35,13 +37,14 @@ export default function SecurityDetailPage({ params }: { params: { securityId: s
     setState("loading");
     setError(null);
     try {
-      const [d, b, wls] = await Promise.all([
+      const [d, c, wls] = await Promise.all([
         fetchSecurity(sid),
-        fetchSecurityBars(sid, { limit: 130 }),
+        fetchChartData(sid, { range: chartRange }),
         fetchWatchlists(),
       ]);
       setDetail(d);
-      setBars(b.items);
+      setChart(c);
+      setChartRange(c.range);
       const found = wls.flatMap((w) => w.items).find((i) => i.security_id === sid);
       setInWatchlist(!!found);
       setItemId(found ? found.id : null);
@@ -50,11 +53,22 @@ export default function SecurityDetailPage({ params }: { params: { securityId: s
       setError(err instanceof ApiError ? `${err.code}: ${err.message}` : "unknown error");
       setState("error");
     }
-  }, [sid]);
+  }, [sid, chartRange]);
 
   useEffect(() => {
     void load();
-  }, [load]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sid]);
+
+  async function onChartRangeChange(next: ChartRange) {
+    setChartRange(next);
+    try {
+      const res = await fetchChartData(sid, { range: next });
+      setChart(res);
+    } catch (err) {
+      setError(err instanceof ApiError ? `${err.code}: ${err.message}` : "unknown error");
+    }
+  }
 
   async function toggleWatchlist() {
     setBusy(true);
@@ -73,9 +87,10 @@ export default function SecurityDetailPage({ params }: { params: { securityId: s
   }
 
   let changePct: number | null = null;
-  if (bars.length >= 2) {
-    const prev = bars[bars.length - 2].close;
-    const last = bars[bars.length - 1].close;
+  const chartBars = chart?.bars ?? [];
+  if (chartBars.length >= 2) {
+    const prev = chartBars[chartBars.length - 2].close;
+    const last = chartBars[chartBars.length - 1].close;
     if (prev > 0) changePct = ((last - prev) / prev) * 100;
   }
 
@@ -125,12 +140,24 @@ export default function SecurityDetailPage({ params }: { params: { securityId: s
             <Stat label="类型 / 状态" value={`${detail.security_type} / ${detail.listing_status}`} />
           </section>
 
-          <h2 className="mb-2 text-lg font-medium">K 线 / 收盘价趋势</h2>
+          <h2 className="mb-2 text-lg font-medium">K 线 / 均线与个人买卖点</h2>
           <div className="mb-6 rounded-lg border border-slate-200 p-2 dark:border-slate-700">
-            <PriceChart bars={bars} />
+            <KlineChart
+              bars={chartBars}
+              markers={chart?.markers ?? []}
+              range={chartRange}
+              onRangeChange={(next) => void onChartRangeChange(next)}
+            />
+            {chart?.markers_note && (
+              <p data-testid="markers-note" className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+                {chart.markers_note}
+              </p>
+            )}
             <p className="mt-1 text-xs text-slate-500">
-              {bars.length} 个交易日 · 复权口径 none · 数据源 mock（演示数据）
+              {chartBars.length} 个交易日 · 复权口径 {chart?.adjust_type ?? "none"} · 数据源{" "}
+              {chart?.data_source ?? "--"} · 均线 MA5/10/20/60
             </p>
+            {chart?.notice && <p className="mt-1 text-[11px] text-slate-500">{chart.notice}</p>}
           </div>
 
           <h2 className="mb-2 text-lg font-medium">数据溯源</h2>

@@ -252,6 +252,69 @@ export function fetchSecurityBars(
   return getJson<BarsResponse>(`/api/v1/securities/${securityId}/bars${qs ? `?${qs}` : ""}`);
 }
 
+// ---- Phase Q Stage 2: chart data (OHLCV + MA5/10/20/60 + personal B/S markers) ----
+
+export type ChartRange = "1m" | "3m" | "6m" | "1y";
+
+export interface ChartBarPoint {
+  trade_date: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  amount: number;
+  ma5: number | null;
+  ma10: number | null;
+  ma20: number | null;
+  ma60: number | null;
+  source: string;
+  quality_status: string;
+}
+
+export interface ChartMarker {
+  trade_date: string;
+  side: "B" | "S";
+  price: number;
+  quantity: number;
+  tx_id: number;
+  account_id: number | null;
+  note: string | null;
+}
+
+export interface ChartDataResponse {
+  security_id: number;
+  code: string;
+  exchange: string;
+  name: string;
+  security_type: string;
+  range: ChartRange;
+  adjust_type: string;
+  data_source: string;
+  start_date: string | null;
+  end_date: string | null;
+  ma_windows: number[];
+  bars: ChartBarPoint[];
+  markers: ChartMarker[];
+  markers_visible: boolean;
+  markers_note: string | null;
+  notice: string;
+}
+
+export function fetchChartData(
+  securityId: number,
+  opts: { range?: ChartRange; adjustType?: string; accountId?: number } = {},
+): Promise<ChartDataResponse> {
+  const params = new URLSearchParams();
+  if (opts.range) params.set("range", opts.range);
+  if (opts.adjustType) params.set("adjust_type", opts.adjustType);
+  if (opts.accountId !== undefined) params.set("account_id", String(opts.accountId));
+  const qs = params.toString();
+  return getJson<ChartDataResponse>(
+    `/api/v1/securities/${securityId}/chart-data${qs ? `?${qs}` : ""}`,
+  );
+}
+
 export function fetchWatchlists(): Promise<WatchlistOut[]> {
   return getJson<WatchlistOut[]>("/api/v1/watchlists");
 }
