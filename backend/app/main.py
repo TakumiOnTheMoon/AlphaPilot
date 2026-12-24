@@ -12,6 +12,7 @@ from app.api.ai import router as ai_router
 from app.api.alerts import router as alerts_router
 from app.api.backtest import router as backtest_router
 from app.api.ledger import router as ledger_router
+from app.api.portfolio import router as portfolio_router
 from app.api.research import router as research_router
 from app.api.routes import router as system_router
 from app.api.system_sync import router as sync_router
@@ -70,6 +71,7 @@ def create_app() -> FastAPI:
     app.include_router(system_router, prefix=settings.api_prefix)
     app.include_router(research_router, prefix=settings.api_prefix)
     app.include_router(ledger_router, prefix=settings.api_prefix)
+    app.include_router(portfolio_router, prefix=settings.api_prefix)
     app.include_router(ai_router, prefix=settings.api_prefix)
     app.include_router(alerts_router, prefix=settings.api_prefix)
     app.include_router(backtest_router, prefix=settings.api_prefix)

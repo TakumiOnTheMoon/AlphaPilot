@@ -235,6 +235,8 @@ class LedgerTransaction(Base, TimestampMixin):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     idempotency_key: Mapped[str] = mapped_column(String(256), nullable=False)
+    source: Mapped[str] = mapped_column(String(32), nullable=False, default="manual")
+    external_ref: Mapped[str | None] = mapped_column(String(128), nullable=True)
     reverses_tx_id: Mapped[int | None] = mapped_column(
         ForeignKey("ledger_transactions.id"), nullable=True
     )
