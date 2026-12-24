@@ -142,3 +142,9 @@ class DataHealthResponse(BaseModel):
     quality_alert_count: int
     conflict_count: int
     latest_disclosed_at: datetime | None
+    # Phase R-3: analysis readiness (factor scoring / correlation need trusted history).
+    stock_count: int = 0
+    trusted_bar_count: int = 0
+    quality_ok_pct: float | None = None
+    analysis_ready_symbols: int = 0
+    latest_trade_date: date | None = None

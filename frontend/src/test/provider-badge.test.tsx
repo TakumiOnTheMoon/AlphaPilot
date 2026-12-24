@@ -51,6 +51,11 @@ function stub(provider: Record<string, unknown>, mode: string) {
           quality_alert_count: 0,
           conflict_count: 0,
           latest_disclosed_at: null,
+          stock_count: 15,
+          trusted_bar_count: 1800,
+          quality_ok_pct: 99.5,
+          analysis_ready_symbols: 12,
+          latest_trade_date: "2026-06-30",
         });
       }
       return jsonResponse({});
@@ -110,6 +115,9 @@ describe("dynamic data source indicator", () => {
     expect(screen.getAllByText(/Personal research \/ non-commercial only/).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/不覆盖已有记录、不伪造数据/)).toBeInTheDocument();
     expect(screen.getByText(/calls=2/)).toBeInTheDocument();
+    expect(screen.getByTestId("analysis-readiness")).toHaveTextContent("99.50%");
+    expect(screen.getByTestId("analysis-readiness")).toHaveTextContent("可分析标的 (≥61 日)");
+    expect(screen.getByTestId("analysis-readiness")).toHaveTextContent("2026-06-30");
     await waitFor(() =>
       expect(screen.getByTestId("data-source-badge")).toHaveTextContent("AKShare 实盘研究"),
     );

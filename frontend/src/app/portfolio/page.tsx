@@ -8,6 +8,7 @@ import AttributionCard from "@/components/AttributionCard";
 import AuthRequiredNotice from "@/components/AuthRequiredNotice";
 import BenchmarkCompareCard from "@/components/BenchmarkCompareCard";
 import BoardWeightChart from "@/components/BoardWeightChart";
+import CorrelationCard from "@/components/CorrelationCard";
 import CsvImportPanel from "@/components/CsvImportPanel";
 import IndustryWeightChart from "@/components/IndustryWeightChart";
 import JournalStatsCard from "@/components/JournalStatsCard";
@@ -22,6 +23,7 @@ import {
   fetchLedgerTransactions,
   fetchPortfolioAccounts,
   fetchPortfolioAttribution,
+  fetchPortfolioCorrelation,
   fetchPortfolioPositions,
   fetchPortfolioRiskReport,
   fetchPortfolioSummary,
@@ -517,6 +519,18 @@ export default function PortfolioPage() {
           )}
 
           {riskReport && <PortfolioRiskCard report={riskReport} />}
+
+          <CorrelationCard
+            title="持仓相关性矩阵"
+            symbolCount={portfolio.positions.length}
+            depsKey={`${ledgerAccountId ?? "ALL"}-${portfolio.positions
+              .map((p) => p.security_id)
+              .join(",")}`}
+            emptyHint="当前账户至少需要 2 只持仓标的才能计算相关性矩阵。"
+            fetcher={(window) =>
+              fetchPortfolioCorrelation({ account_id: ledgerAccountId, window })
+            }
+          />
 
           {reconciliation && <ReconciliationCard report={reconciliation} />}
 

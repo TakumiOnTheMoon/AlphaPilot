@@ -414,6 +414,37 @@ def data_health(db: Session = Depends(get_db)) -> DataHealthResponse:
         or 0
     )
     latest_disclosed = db.execute(select(func.max(MarketBar.disclosed_at))).scalar()
+    trusted_filter = (
+        MarketBar.adjust_type == "none",
+        MarketBar.is_conflict.is_(False),
+        MarketBar.disclosed_at.is_not(None),
+        MarketBar.quality_status == "ok",
+    )
+    total_bar_count = db.execute(select(func.count()).select_from(MarketBar)).scalar() or 0
+    trusted_bar_count = (
+        db.execute(select(func.count()).select_from(MarketBar).where(*trusted_filter)).scalar() or 0
+    )
+    stock_count = (
+        db.execute(
+            select(func.count())
+            .select_from(SecurityMaster)
+            .where(SecurityMaster.security_type == "stock")
+        ).scalar()
+        or 0
+    )
+    analysis_ready_symbols = len(
+        db.execute(
+            select(MarketBar.security_id)
+            .where(*trusted_filter)
+            .group_by(MarketBar.security_id)
+            .having(func.count() >= 61)
+        )
+        .scalars()
+        .all()
+    )
+    latest_trade_date = db.execute(
+        select(func.max(MarketBar.trade_date)).where(*trusted_filter)
+    ).scalar()
     diag = getattr(provider, "diagnostics", {}) or {}
     return DataHealthResponse(
         mock_data=settings.is_mock_provider,
@@ -447,4 +478,11 @@ def data_health(db: Session = Depends(get_db)) -> DataHealthResponse:
         quality_alert_count=quality_alert_count,
         conflict_count=conflict_count,
         latest_disclosed_at=latest_disclosed,
+        stock_count=stock_count,
+        trusted_bar_count=trusted_bar_count,
+        quality_ok_pct=(
+            round(trusted_bar_count / total_bar_count * 100, 2) if total_bar_count > 0 else None
+        ),
+        analysis_ready_symbols=analysis_ready_symbols,
+        latest_trade_date=latest_trade_date,
     )

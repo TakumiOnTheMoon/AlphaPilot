@@ -133,6 +133,100 @@ def test_backtest_analytics_and_portfolio_rebalance_api():
         assert session.query(LedgerTransaction).count() == tx_before
 
 
+def test_correlation_portfolio_and_market_api():
+    from fastapi.testclient import TestClient
+
+    from app.db.models import LedgerTransaction
+    from app.db.session import session_scope
+    from app.main import app
+    from app.worker.seed_mock import seed_mock_data
+
+    seed_mock_data()
+    client = TestClient(app)
+    with session_scope() as session:
+        tx_before = session.query(LedgerTransaction).count()
+    securities = client.get("/api/v1/securities", params={"limit": 50}).json()["items"]
+    stocks = [s for s in securities if s["security_type"] == "stock"]
+    assert len(stocks) >= 2
+    sec_a, sec_b = stocks[0]["security_id"], stocks[1]["security_id"]
+
+    acc = client.post("/api/v1/accounts", json={"name": f"corr-{uuid4().hex[:8]}"})
+    assert acc.status_code == 201, acc.text
+    acc_id = acc.json()["id"]
+    for sid in (sec_a, sec_b):
+        tx = client.post(
+            "/api/v1/ledger/transactions",
+            json={
+                "account_id": acc_id,
+                "security_id": sid,
+                "tx_type": "BUY",
+                "quantity": 100,
+                "price": 10,
+                "fee": 5,
+                "business_time": "2026-01-10T09:30:00Z",
+            },
+        )
+        assert tx.status_code == 201, tx.text
+
+    port = client.get("/api/v1/portfolio/correlation", params={"account_id": acc_id, "window": 60})
+    assert port.status_code == 200, port.text
+    body = port.json()
+    assert body["window"] == 60
+    assert [s["security_id"] for s in body["symbols"]] == sorted([sec_a, sec_b])
+    assert len(body["matrix"]) == 2
+    assert body["matrix"][0][0] == 1.0 and body["matrix"][1][1] == 1.0
+    assert body["matrix"][0][1] == body["matrix"][1][0]
+    assert body["common_dates"] >= 60
+    assert body["returns_used"] >= 60
+    assert body["insufficient_data"] is False
+    assert body["note"]
+
+    # Account with one holding -> graceful insufficient_data response.
+    one_acc = client.post("/api/v1/accounts", json={"name": f"corr1-{uuid4().hex[:8]}"})
+    one_id = one_acc.json()["id"]
+    tx = client.post(
+        "/api/v1/ledger/transactions",
+        json={
+            "account_id": one_id,
+            "security_id": sec_a,
+            "tx_type": "BUY",
+            "quantity": 100,
+            "price": 10,
+            "fee": 5,
+            "business_time": "2026-01-10T09:30:00Z",
+        },
+    )
+    assert tx.status_code == 201
+    one = client.get("/api/v1/portfolio/correlation", params={"account_id": one_id})
+    assert one.status_code == 200
+    assert one.json()["insufficient_data"] is True
+    assert one.json()["matrix"] == []
+    assert (
+        client.get("/api/v1/portfolio/correlation", params={"account_id": 999999}).status_code
+        == 404
+    )
+
+    market = client.post(
+        "/api/v1/market/correlation",
+        json={"symbols": [sec_a, sec_b], "window": 120},
+    )
+    assert market.status_code == 200, market.text
+    mbody = market.json()
+    assert mbody["window"] == 120
+    assert len(mbody["symbols"]) == 2
+    assert len(mbody["matrix"]) == 2
+    assert mbody["matrix"][0][0] == 1.0
+    assert mbody["insufficient_data"] is False
+
+    bad_count = client.post("/api/v1/market/correlation", json={"symbols": [sec_a]})
+    assert bad_count.status_code == 422
+    missing = client.post("/api/v1/market/correlation", json={"symbols": [sec_a, 999999]})
+    assert missing.status_code == 404
+
+    with session_scope() as session:
+        assert session.query(LedgerTransaction).count() == tx_before + 3
+
+
 def test_screener_factor_score_and_presets_api():
     from fastapi.testclient import TestClient
 

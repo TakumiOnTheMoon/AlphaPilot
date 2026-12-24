@@ -4,10 +4,12 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { EmptyState, ErrorState, LoadingState, QualityBadge } from "@/components/StateViews";
 import AuthRequiredNotice from "@/components/AuthRequiredNotice";
+import CorrelationCard from "@/components/CorrelationCard";
 import {
   ApiError,
   addWatchlistItem,
   fetchAuthMe,
+  fetchMarketCorrelation,
   fetchSecurities,
   fetchWatchlists,
   removeWatchlistItem,
@@ -122,7 +124,7 @@ export default function WatchlistPage() {
       )}
 
       {state === "ok" && items.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+        <div className="mb-6 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
           <table className="w-full text-sm tabular-nums">
             <thead className="bg-slate-50 text-left text-slate-500 dark:bg-slate-800">
               <tr>
@@ -169,6 +171,21 @@ export default function WatchlistPage() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {state === "ok" && (
+        <CorrelationCard
+          title="自选股相关性矩阵"
+          symbolCount={items.length}
+          depsKey={items.map((it) => it.security_id).join(",")}
+          emptyHint="自选股至少需要 2 只标的才能计算相关性矩阵。"
+          fetcher={(window) =>
+            fetchMarketCorrelation({
+              symbols: items.map((it) => it.security_id),
+              window,
+            })
+          }
+        />
       )}
     </main>
   );

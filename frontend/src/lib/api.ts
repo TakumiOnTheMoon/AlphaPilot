@@ -142,6 +142,11 @@ export interface DataHealthResponse {
   quality_alert_count: number;
   conflict_count: number;
   latest_disclosed_at: string | null;
+  stock_count?: number;
+  trusted_bar_count?: number;
+  quality_ok_pct?: number | null;
+  analysis_ready_symbols?: number;
+  latest_trade_date?: string | null;
 }
 
 export interface ApiErrorShape {
@@ -1056,6 +1061,57 @@ export function deleteScreenerPreset(
 
 
 
+
+// ---- Phase R-3: correlation matrix (portfolio holdings / public symbol list) ----
+
+export type CorrelationWindow = 60 | 120 | 250;
+
+export const CORRELATION_WINDOWS: CorrelationWindow[] = [60, 120, 250];
+
+export interface CorrelationSymbol {
+  security_id: number;
+  code: string | null;
+  name: string | null;
+}
+
+export interface CorrelationPair {
+  a_security_id: number;
+  b_security_id: number;
+  a_code: string | null;
+  b_code: string | null;
+  correlation: number;
+}
+
+export interface CorrelationResponse {
+  window: number;
+  symbols: CorrelationSymbol[];
+  matrix: (number | null)[][];
+  common_dates: number;
+  returns_used: number;
+  start_date: string | null;
+  end_date: string | null;
+  insufficient_data: boolean;
+  high_correlation_pairs: CorrelationPair[];
+  note: string;
+}
+
+export function fetchPortfolioCorrelation(params: {
+  account_id?: number;
+  window?: CorrelationWindow;
+}): Promise<CorrelationResponse> {
+  const q: string[] = [];
+  if (params.account_id !== undefined) q.push(`account_id=${params.account_id}`);
+  if (params.window !== undefined) q.push(`window=${params.window}`);
+  const qs = q.length > 0 ? `?${q.join("&")}` : "";
+  return getJson<CorrelationResponse>(`/api/v1/portfolio/correlation${qs}`);
+}
+
+export function fetchMarketCorrelation(payload: {
+  symbols: number[];
+  window?: CorrelationWindow;
+}): Promise<CorrelationResponse> {
+  return postJson<CorrelationResponse>("/api/v1/market/correlation", payload);
+}
 
 // ---- Phase D: AI evidence chain & read-only MCP ----
 

@@ -100,6 +100,32 @@ export default function SystemHealthPage() {
             <Card label="最新披露时间" value={formatDateTime(data.latest_disclosed_at)} small />
           </section>
 
+          <section
+            data-testid="analysis-readiness"
+            className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-5"
+          >
+            <Card label="股票数量" value={String(data.stock_count ?? 0)} />
+            <Card label="可信行情条数" value={String(data.trusted_bar_count ?? 0)} />
+            <Card
+              label="数据质量通过率"
+              value={
+                data.quality_ok_pct === null || data.quality_ok_pct === undefined
+                  ? "--"
+                  : `${data.quality_ok_pct.toFixed(2)}%`
+              }
+            />
+            <Card
+              label="可分析标的 (≥61 日)"
+              value={String(data.analysis_ready_symbols ?? 0)}
+              small
+            />
+            <Card
+              label="最新交易日"
+              value={data.latest_trade_date ?? "--"}
+              small
+            />
+          </section>
+
           <section data-testid="provider-capabilities" className="mb-6 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
             <h2 className="mb-2 text-base font-medium">当前数据源能力与风险提示</h2>
             <p className="text-xs text-slate-500">{data.provider.message}</p>
