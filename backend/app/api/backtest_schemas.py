@@ -105,3 +105,52 @@ class GridSearchResponse(BaseModel):
     rows: list[GridCandidateOut]
     notice: str
     persisted_run_ids: list[int] = Field(default_factory=list)
+
+
+# ---- Phase N: multi-security equal-weight portfolio backtest ----
+
+
+class PortfolioBacktestRequest(BaseModel):
+    security_ids: list[int] = Field(min_length=2, max_length=10)
+    strategy: StrategyName
+    params: dict[str, Any] = Field(default_factory=dict)
+    start_date: date | None = None
+    end_date: date | None = None
+    initial_cash: float = Field(default=100000.0, gt=0, le=100000000.0)
+    fee_rate: float = Field(default=0.0003, ge=0, le=0.05)
+    slippage_bps: float = Field(default=5.0, ge=0, le=500)
+    risk_free_rate: float | None = Field(default=None, ge=0, le=0.2)
+    market_rules: dict[str, Any] = Field(default_factory=dict)
+    fee_model: dict[str, Any] = Field(default_factory=dict)
+    benchmark_security_id: int | None = Field(default=None, ge=1)
+
+
+class PortfolioSymbolOut(BaseModel):
+    security_id: int
+    code: str | None = None
+    name: str | None = None
+    weight_pct: float
+    allocation: float
+    final_equity: float
+    total_return_pct: float
+    contribution_pct: float
+    trade_count: int
+    win_rate_pct: float
+    max_drawdown_pct: float
+    board_type: str = "UNKNOWN"
+    limit_up_pct: float = 10.0
+
+
+class PortfolioBacktestResponse(BaseModel):
+    strategy: str
+    params: dict[str, Any]
+    symbols: list[PortfolioSymbolOut]
+    metrics: dict[str, Any]
+    equity_curve: list[dict[str, Any]]
+    benchmark_security_id: int | None = None
+    benchmark_metrics: dict[str, Any] = Field(default_factory=dict)
+    benchmark_curve: list[dict[str, Any]] = Field(default_factory=list)
+    data_source: str
+    fee_model: dict[str, Any] = Field(default_factory=dict)
+    risk_free_rate: float = DEFAULT_RISK_FREE_RATE
+    notice: str

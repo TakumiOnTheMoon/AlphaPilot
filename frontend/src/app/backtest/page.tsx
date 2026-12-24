@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { DataSourceBanner } from "@/components/DataSourceBanner";
 import { EquityCurveChart } from "@/components/EquityCurveChart";
 import { GridHeatmap } from "@/components/GridHeatmap";
+import PortfolioBacktestPanel from "@/components/PortfolioBacktestPanel";
 import { EmptyState, ErrorState, LoadingState } from "@/components/StateViews";
 import {
   ApiError,
@@ -43,6 +44,7 @@ function errText(err: unknown): string {
 
 export default function BacktestPage() {
   const [state, setState] = useState<LoadState>("loading");
+  const [tab, setTab] = useState<"single" | "portfolio">("single");
   const [error, setError] = useState<string | null>(null);
   const [strategies, setStrategies] = useState<StrategyDefinition[]>([]);
   const [securities, setSecurities] = useState<SecuritySummary[]>([]);
@@ -177,6 +179,43 @@ export default function BacktestPage() {
       {state === "error" && <ErrorState message={error ?? "unknown"} onRetry={() => void load()} />}
 
       {state === "ok" && (
+        <div role="tablist" aria-label="回测模式" className="mb-4 flex gap-2">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "single"}
+            data-testid="tab-single"
+            onClick={() => setTab("single")}
+            className={`rounded px-3 py-1.5 text-sm ${
+              tab === "single"
+                ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                : "border border-slate-300 dark:border-slate-600"
+            }`}
+          >
+            单标的回测
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "portfolio"}
+            data-testid="tab-portfolio"
+            onClick={() => setTab("portfolio")}
+            className={`rounded px-3 py-1.5 text-sm ${
+              tab === "portfolio"
+                ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                : "border border-slate-300 dark:border-slate-600"
+            }`}
+          >
+            多标的等权组合
+          </button>
+        </div>
+      )}
+
+      {state === "ok" && tab === "portfolio" && (
+        <PortfolioBacktestPanel securities={securities} />
+      )}
+
+      {state === "ok" && tab === "single" && (
         <>
           <form
             data-testid="backtest-form"

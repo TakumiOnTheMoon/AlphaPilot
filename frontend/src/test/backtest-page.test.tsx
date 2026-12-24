@@ -191,4 +191,15 @@ describe("BacktestPage", () => {
     expect(screen.getByLabelText("慢线窗口")).toHaveValue("20");
     expect(screen.getByTestId("backtest-notice")).toHaveTextContent("回填");
   });
+
+  it("switches to the multi-security portfolio tab", async () => {
+    stubFetch();
+    render(<BacktestPage />);
+    await waitFor(() => expect(screen.getByTestId("tab-portfolio")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("tab-portfolio"));
+    expect(screen.getByTestId("portfolio-backtest-panel")).toBeInTheDocument();
+    expect(screen.queryByTestId("backtest-form")).toBeNull();
+    fireEvent.click(screen.getByTestId("tab-single"));
+    expect(screen.getByTestId("backtest-form")).toBeInTheDocument();
+  });
 });

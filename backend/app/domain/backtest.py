@@ -20,13 +20,15 @@ from datetime import UTC, date, datetime, time
 from enum import StrEnum
 from typing import Any
 
-from app.domain.market_rules import infer_board_limits
+from app.domain.market_rules import detect_st, infer_board_limits
 from app.domain.quality import is_point_in_time_available
 
 TRADING_DAYS_PER_YEAR = 252
 LOT_SIZE = 100
 SIGNAL_DISCLOSURE_TIME = time(9, 0)  # 17:00 Asia/Shanghai == 09:00 UTC
 DEFAULT_RISK_FREE_RATE = 0.02
+MIN_PORTFOLIO_SECURITIES = 2
+MAX_PORTFOLIO_SECURITIES = 10
 
 SIMULATION_NOTICE = (
     "历史模拟结果（Simulation / Mock Data），仅用于研究与辅助分析；"
@@ -39,6 +41,7 @@ DEFAULT_MARKET_RULES: dict[str, Any] = {
     "limit_up_pct": 10.0,
     "limit_down_pct": 10.0,
     "skip_suspended": True,
+    "is_st": False,
 }
 DEFAULT_FEE_MODEL: dict[str, Any] = {
     "commission_rate": 0.0003,
@@ -201,14 +204,18 @@ def validate_market_rules(
     code: str | None = None,
     exchange: str | None = None,
     security_type: str | None = None,
+    name: str | None = None,
 ) -> dict[str, Any]:
-    """Validate/merge market rules and auto-detect board price limits when not explicit."""
+    """Validate/merge market rules and auto-detect board/ST price limits when not explicit.
+
+    ST / *ST detection uses the security `name` (or an explicit `is_st` rule flag).
+    """
     explicit = rules or {}
     merged = {**DEFAULT_MARKET_RULES, **explicit}
     unknown = set(merged) - set(DEFAULT_MARKET_RULES)
     if unknown:
         raise ValueError(f"不支持的 A 股规则字段: {', '.join(sorted(unknown))}")
-    for key in ("enable_t_plus_one", "enable_price_limits", "skip_suspended"):
+    for key in ("enable_t_plus_one", "enable_price_limits", "skip_suspended", "is_st"):
         if not isinstance(merged[key], bool):
             raise ValueError(f"{key} 必须是布尔值")
     for key in ("limit_up_pct", "limit_down_pct"):
@@ -216,17 +223,20 @@ def validate_market_rules(
         if isinstance(v, bool) or not isinstance(v, (int, float)) or not (0 < v <= 100):
             raise ValueError(f"{key} 必须在 (0, 100] 之间")
 
+    is_st = bool(explicit.get("is_st", False)) or detect_st(name)
     board = infer_board_limits(
         code,
         exchange=exchange,
         security_type=security_type,
+        name=("ST" if is_st else None),
         default_limit_pct=float(DEFAULT_MARKET_RULES["limit_up_pct"]),
     )
-    # Explicit request limits always win; otherwise infer from the board type.
+    # Explicit request limits always win; otherwise infer from the board type (+ ST).
     if "limit_up_pct" not in explicit:
         merged["limit_up_pct"] = board.limit_up_pct
     if "limit_down_pct" not in explicit:
         merged["limit_down_pct"] = board.limit_down_pct
+    merged["is_st"] = is_st
     merged["board_type"] = board.board_type
     return merged
 
@@ -523,11 +533,12 @@ def run_backtest(
     code: str | None = None,
     exchange: str | None = None,
     security_type: str | None = None,
+    name: str | None = None,
 ) -> BacktestResult:
     """Replay deterministic bars with strict T-signal / T+1-open fill and A-share realism."""
     validated = validate_backtest_params(strategy, params or {})
     rules = validate_market_rules(
-        market_rules, code=code, exchange=exchange, security_type=security_type
+        market_rules, code=code, exchange=exchange, security_type=security_type, name=name
     )
     fees = validate_fee_model(fee_model, fee_rate=fee_rate, slippage_bps=slippage_bps)
     if initial_cash <= 0 or fee_rate < 0 or slippage_bps < 0:
@@ -748,6 +759,7 @@ def run_parameter_grid(
     code: str | None = None,
     exchange: str | None = None,
     security_type: str | None = None,
+    name: str | None = None,
     max_combinations: int = MAX_GRID_COMBINATIONS,
     collect_results: bool = False,
     sort_by: str = GRID_SORT_BY,
@@ -829,6 +841,7 @@ def run_parameter_grid(
             code=code,
             exchange=exchange,
             security_type=security_type,
+            name=name,
         )
         if res.in_sample_metrics is None or res.oos_metrics is None:  # pragma: no cover
             raise ValueError("切分配置未产生 IS/OOS 指标")
@@ -887,5 +900,198 @@ def run_parameter_grid(
         market_rules=first_result.market_rules,
         fee_model=first_result.fee_model,
         rows=rows,
+        risk_free_rate=risk_free_rate,
+    )
+
+
+@dataclass
+class PortfolioSymbolResult:
+    """Per-security contribution inside a multi-security equal-weight backtest (Phase N)."""
+
+    security_id: int
+    code: str | None
+    name: str | None
+    weight_pct: float
+    allocation: float
+    final_equity: float
+    total_return_pct: float
+    contribution_pct: float
+    trade_count: int
+    win_rate_pct: float
+    max_drawdown_pct: float
+    board_type: str = "UNKNOWN"
+    limit_up_pct: float = 10.0
+
+
+@dataclass
+class PortfolioBacktestResult:
+    """Equal-weight (default) multi-security deterministic backtest result (Phase N)."""
+
+    strategy: str
+    params: dict[str, Any]
+    symbols: list[PortfolioSymbolResult]
+    metrics: BacktestMetrics
+    equity_curve: list[dict[str, Any]]
+    benchmark: BenchmarkComparison | None = None
+    data_source: str = "mock"
+    fee_model: dict[str, Any] = field(default_factory=dict)
+    notice: str = SIMULATION_NOTICE
+    risk_free_rate: float = DEFAULT_RISK_FREE_RATE
+
+
+def run_portfolio_backtest(
+    bars_by_security: dict[int, list[BacktestBar]],
+    *,
+    strategy: str,
+    params: dict[str, Any] | None = None,
+    initial_cash: float = 100000.0,
+    fee_rate: float = 0.0003,
+    slippage_bps: float = 5.0,
+    risk_free_rate: float = DEFAULT_RISK_FREE_RATE,
+    start: date | None = None,
+    end: date | None = None,
+    data_source: str = "mock",
+    market_rules: dict[str, Any] | None = None,
+    fee_model: dict[str, Any] | None = None,
+    benchmark_bars: list[BacktestBar] | None = None,
+    benchmark_security_id: int | None = None,
+    meta_by_security: dict[int, dict[str, str | None]] | None = None,
+    weights: dict[int, float] | None = None,
+) -> PortfolioBacktestResult:
+    """Run a multi-security (2~10) portfolio backtest with equal weights by default.
+
+    Each security is simulated independently with its own cash allocation using the same
+    deterministic A-share rules (T+1, price limits incl. ST, suspension skip, full fee
+    model) and point-in-time bars. The combined equity curve is the daily sum across
+    securities (forward-filled when a symbol has no bar on a date).
+    """
+    security_ids = list(bars_by_security)
+    if not (MIN_PORTFOLIO_SECURITIES <= len(security_ids) <= MAX_PORTFOLIO_SECURITIES):
+        raise ValueError(
+            f"组合回测标的数量必须在 {MIN_PORTFOLIO_SECURITIES}~{MAX_PORTFOLIO_SECURITIES} 之间"
+        )
+    if initial_cash <= 0:
+        raise ValueError("initial_cash 必须 > 0")
+    if weights is None:
+        raw_weights = dict.fromkeys(security_ids, 1.0)
+    else:
+        unknown = set(weights) - set(security_ids)
+        if unknown:
+            raise ValueError(f"权重包含未知标的: {sorted(unknown)}")
+        raw_weights = {sid: float(weights.get(sid, 0.0)) for sid in security_ids}
+    if any(w <= 0 for w in raw_weights.values()):
+        raise ValueError("权重必须全部大于 0")
+    total_weight = sum(raw_weights.values())
+    if total_weight <= 0:
+        raise ValueError("权重合计必须大于 0")
+
+    meta = meta_by_security or {}
+    fees = validate_fee_model(fee_model, fee_rate=fee_rate, slippage_bps=slippage_bps)
+    allocations = {
+        sid: round(initial_cash * (raw_weights[sid] / total_weight), 2) for sid in security_ids
+    }
+
+    sub_results: list[tuple[int, float, BacktestResult]] = []
+    for sid in security_ids:
+        weight = raw_weights[sid] / total_weight
+        info = meta.get(sid, {})
+        res = run_backtest(
+            bars_by_security[sid],
+            strategy=strategy,
+            params=params,
+            initial_cash=allocations[sid],
+            fee_rate=fee_rate,
+            slippage_bps=slippage_bps,
+            risk_free_rate=risk_free_rate,
+            start=start,
+            end=end,
+            data_source=data_source,
+            market_rules=market_rules,
+            fee_model=fee_model,
+            code=info.get("code"),
+            exchange=info.get("exchange"),
+            security_type=info.get("security_type"),
+            name=info.get("name"),
+        )
+        sub_results.append((sid, weight, res))
+
+    # Combined equity curve over the union of dates (forward-fill missing bars).
+    all_dates: set[str] = set()
+    curves_by_sid: dict[int, dict[str, float]] = {}
+    for sid, _, res in sub_results:
+        curves_by_sid[sid] = {p["date"]: float(p["equity"]) for p in res.equity_curve}
+        all_dates.update(curves_by_sid[sid])
+    last_value: dict[int, float] = {sid: allocations[sid] for sid in security_ids}
+    combined_curve: list[dict[str, Any]] = []
+    for day in sorted(all_dates):
+        total = 0.0
+        for sid in security_ids:
+            value = curves_by_sid[sid].get(day)
+            if value is not None:
+                last_value[sid] = value
+            total += last_value[sid]
+        combined_curve.append({"date": day, "equity": round(total, 2)})
+
+    all_trades: list[SimulatedTrade] = []
+    all_blocked: list[SimulatedBlock] = []
+    skipped = 0
+    for _, _, res in sub_results:
+        all_trades.extend(res.trades)
+        all_blocked.extend(res.blocked_signals)
+        skipped += res.metrics.skipped_quality_bars
+    metrics = _compute_metrics(
+        combined_curve,
+        all_trades,
+        initial_cash,
+        skipped=skipped,
+        blocked=all_blocked,
+        risk_free_rate=risk_free_rate,
+    )
+
+    symbols: list[PortfolioSymbolResult] = []
+    for sid, weight, res in sub_results:
+        alloc = allocations[sid]
+        info = meta.get(sid, {})
+        contribution = (res.metrics.final_cash - alloc) / initial_cash * 100
+        symbols.append(
+            PortfolioSymbolResult(
+                security_id=sid,
+                code=info.get("code"),
+                name=info.get("name"),
+                weight_pct=round(weight * 100, 2),
+                allocation=alloc,
+                final_equity=res.metrics.final_cash,
+                total_return_pct=res.metrics.total_return_pct,
+                contribution_pct=round(contribution, 2),
+                trade_count=res.metrics.trade_count,
+                win_rate_pct=res.metrics.win_rate_pct,
+                max_drawdown_pct=res.metrics.max_drawdown_pct,
+                board_type=str(res.market_rules.get("board_type", "UNKNOWN")),
+                limit_up_pct=float(res.market_rules.get("limit_up_pct", 10.0)),
+            )
+        )
+
+    benchmark: BenchmarkComparison | None = None
+    if benchmark_bars is not None and benchmark_security_id is not None:
+        benchmark = _compute_benchmark(
+            benchmark_security_id,
+            benchmark_bars,
+            initial_cash,
+            fees,
+            risk_free_rate=risk_free_rate,
+        )
+        benchmark.excess_return_pct = round(
+            metrics.total_return_pct - benchmark.total_return_pct, 2
+        )
+
+    return PortfolioBacktestResult(
+        strategy=strategy,
+        params=sub_results[0][2].params,
+        symbols=symbols,
+        metrics=metrics,
+        equity_curve=combined_curve,
+        benchmark=benchmark,
+        data_source=data_source,
+        fee_model=fees,
         risk_free_rate=risk_free_rate,
     )

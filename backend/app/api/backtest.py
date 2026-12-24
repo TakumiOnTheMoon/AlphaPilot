@@ -20,17 +20,23 @@ from app.api.backtest_schemas import (
     GridCandidateOut,
     GridSearchRequest,
     GridSearchResponse,
+    PortfolioBacktestRequest,
+    PortfolioBacktestResponse,
+    PortfolioSymbolOut,
     StrategyOut,
 )
 from app.api.deps import get_db
 from app.core.config import get_settings
 from app.db.models import BacktestRun, MarketBar, SecurityMaster
 from app.domain.backtest import (
+    MAX_PORTFOLIO_SECURITIES,
+    MIN_PORTFOLIO_SECURITIES,
     SIMULATION_NOTICE,
     STRATEGY_SCHEMAS,
     BacktestBar,
     run_backtest,
     run_parameter_grid,
+    run_portfolio_backtest,
     validate_backtest_params,
 )
 
@@ -224,6 +230,7 @@ def create_backtest_run(
             code=sec.code,
             exchange=sec.exchange,
             security_type=sec.security_type,
+            name=sec.name,
         )
     except ValueError as exc:
         raise _error(422, "validation_error", str(exc)) from exc
@@ -278,6 +285,7 @@ def grid_search(payload: GridSearchRequest, db: Session = Depends(get_db)) -> Gr
             code=sec.code,
             exchange=sec.exchange,
             security_type=sec.security_type,
+            name=sec.name,
             collect_results=payload.persist,
             sort_by=payload.sort_by.value,
         )
@@ -372,3 +380,92 @@ def get_backtest_run(run_id: int, db: Session = Depends(get_db)) -> BacktestRunO
         raise _error(404, "not_found", f"backtest run {run_id} not found")
     run, sec = pair
     return _run_out(run, sec)
+
+
+@router.post("/backtest/portfolio-run", response_model=PortfolioBacktestResponse)
+def portfolio_backtest(
+    payload: PortfolioBacktestRequest, db: Session = Depends(get_db)
+) -> PortfolioBacktestResponse:
+    """Equal-weight (default) multi-security deterministic backtest (read-only simulation).
+
+    Never writes `ledger_transactions` and never persists to `backtest_runs`; the result
+    is a simulation over historical bars with A-share rules (incl. ST ±5% detection).
+    """
+    ids = list(dict.fromkeys(payload.security_ids))
+    if len(ids) < MIN_PORTFOLIO_SECURITIES or len(ids) > MAX_PORTFOLIO_SECURITIES:
+        raise _error(
+            422,
+            "validation_error",
+            f"组合回测标的数量必须在 {MIN_PORTFOLIO_SECURITIES}~{MAX_PORTFOLIO_SECURITIES} 之间（不可重复）",
+        )
+    securities: dict[int, SecurityMaster] = {}
+    for sid in ids:
+        sec = db.get(SecurityMaster, sid)
+        if sec is None:
+            raise _error(404, "not_found", f"security {sid} not found")
+        securities[sid] = sec
+    if payload.start_date and payload.end_date and payload.start_date > payload.end_date:
+        raise _error(422, "validation_error", "start_date 不能晚于 end_date")
+    try:
+        validate_backtest_params(payload.strategy.value, payload.params)
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
+
+    bars_by_security = {
+        sid: _load_bars(db, sid, payload.start_date, payload.end_date) for sid in ids
+    }
+    if all(not bars for bars in bars_by_security.values()):
+        raise _error(422, "validation_error", "所选标的区间内没有可用行情")
+    meta: dict[int, dict[str, str | None]] = {
+        sid: {
+            "code": sec.code,
+            "exchange": sec.exchange,
+            "security_type": sec.security_type,
+            "name": sec.name,
+        }
+        for sid, sec in securities.items()
+    }
+    bench_bars: list[BacktestBar] | None = None
+    if payload.benchmark_security_id is not None:
+        if db.get(SecurityMaster, payload.benchmark_security_id) is None:
+            raise _error(
+                404, "not_found", f"benchmark security {payload.benchmark_security_id} not found"
+            )
+        bench_bars = _load_bars(
+            db, payload.benchmark_security_id, payload.start_date, payload.end_date
+        )
+    try:
+        result = run_portfolio_backtest(
+            bars_by_security,
+            strategy=payload.strategy.value,
+            params=payload.params,
+            initial_cash=payload.initial_cash,
+            fee_rate=payload.fee_rate,
+            slippage_bps=payload.slippage_bps,
+            risk_free_rate=_resolve_risk_free_rate(payload.risk_free_rate),
+            start=payload.start_date,
+            end=payload.end_date,
+            data_source=get_settings().market_data_provider,
+            market_rules=payload.market_rules,
+            fee_model=payload.fee_model,
+            benchmark_bars=bench_bars,
+            benchmark_security_id=payload.benchmark_security_id,
+            meta_by_security=meta,
+        )
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
+
+    return PortfolioBacktestResponse(
+        strategy=result.strategy,
+        params=result.params,
+        symbols=[PortfolioSymbolOut(**asdict(s)) for s in result.symbols],
+        metrics=_metrics_dict(result.metrics),
+        equity_curve=result.equity_curve,
+        benchmark_security_id=payload.benchmark_security_id,
+        benchmark_metrics=(asdict(result.benchmark) | {"curve": []} if result.benchmark else {}),
+        benchmark_curve=result.benchmark.curve if result.benchmark else [],
+        data_source=result.data_source,
+        fee_model=result.fee_model,
+        risk_free_rate=result.risk_free_rate,
+        notice=SIMULATION_NOTICE,
+    )

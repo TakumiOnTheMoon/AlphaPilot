@@ -928,6 +928,65 @@ export function runBacktestGridSearch(payload: GridSearchPayload): Promise<GridS
   return postJson<GridSearchResponse>("/api/v1/backtest/grid-search", payload);
 }
 
+// ---- Phase N: multi-security equal-weight portfolio backtest ----
+
+export interface PortfolioBacktestPayload {
+  security_ids: number[];
+  strategy: BacktestStrategy;
+  params?: Record<string, number>;
+  start_date?: string;
+  end_date?: string;
+  initial_cash: number;
+  fee_rate: number;
+  slippage_bps: number;
+  risk_free_rate?: number;
+  market_rules?: Record<string, unknown>;
+  fee_model?: Record<string, number>;
+  benchmark_security_id?: number;
+}
+
+export interface PortfolioBacktestSymbol {
+  security_id: number;
+  code: string | null;
+  name: string | null;
+  weight_pct: number;
+  allocation: number;
+  final_equity: number;
+  total_return_pct: number;
+  contribution_pct: number;
+  trade_count: number;
+  win_rate_pct: number;
+  max_drawdown_pct: number;
+  board_type: string;
+  limit_up_pct: number;
+}
+
+export interface PortfolioEquityPoint {
+  date: string;
+  equity: number;
+}
+
+export interface PortfolioBacktestResponse {
+  strategy: BacktestStrategy;
+  params: Record<string, number>;
+  symbols: PortfolioBacktestSymbol[];
+  metrics: BacktestMetrics;
+  equity_curve: PortfolioEquityPoint[];
+  benchmark_security_id: number | null;
+  benchmark_metrics: Record<string, unknown>;
+  benchmark_curve: PortfolioEquityPoint[];
+  data_source: string;
+  fee_model: Record<string, number>;
+  risk_free_rate?: number;
+  notice: string;
+}
+
+export function runPortfolioBacktest(
+  payload: PortfolioBacktestPayload,
+): Promise<PortfolioBacktestResponse> {
+  return postJson<PortfolioBacktestResponse>("/api/v1/backtest/portfolio-run", payload);
+}
+
 // ---- Phase K: data source status and manual sync (AKShare opt-in, personal research) ----
 
 export interface SyncErrorOut {

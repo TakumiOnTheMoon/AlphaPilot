@@ -172,3 +172,39 @@ def test_baostock_fallback_failure_records_combined_error(monkeypatch):
     assert errs
     assert "主源失败" in errs[0]["error"]
     assert "baostock" in errs[0]["error"]
+
+
+def test_portfolio_backtest_api_equal_weight():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.worker.seed_mock import seed_mock_data
+
+    seed_mock_data()
+    client = TestClient(app)
+    items = client.get("/api/v1/securities", params={"limit": 10}).json()["items"]
+    ids = [it["security_id"] for it in items[:2]]
+    assert len(ids) == 2
+
+    r = client.post(
+        "/api/v1/backtest/portfolio-run",
+        json={
+            "security_ids": ids,
+            "strategy": "MA_CROSS",
+            "params": {"fast_window": 5, "slow_window": 20},
+        },
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert len(body["symbols"]) == 2
+    assert sum(s["weight_pct"] for s in body["symbols"]) == pytest.approx(100.0)
+    assert body["equity_curve"]
+    assert body["metrics"]["total_return_pct"] is not None
+    assert body["notice"]
+
+    # A single security is rejected by schema validation (min_length=2).
+    r_bad = client.post(
+        "/api/v1/backtest/portfolio-run",
+        json={"security_ids": ids[:1], "strategy": "MA_CROSS"},
+    )
+    assert r_bad.status_code == 422
