@@ -87,6 +87,38 @@ def test_top_drawdowns_sorted_with_recovery_and_unrecovered():
     assert compute_top_drawdowns(curve([100.0, 101.0, 102.0])) == []
 
 
+def test_capital_efficiency_utilization_and_fee_drag():
+    points = [
+        {"date": "2026-01-01", "equity": 100000.0, "cash": 100000.0, "position": 0, "close": 10.0},
+        {"date": "2026-01-02", "equity": 105000.0, "cash": 0.0, "position": 10000, "close": 10.5},
+        {
+            "date": "2026-01-03",
+            "equity": 110000.0,
+            "cash": 55000.0,
+            "position": 5000,
+            "close": 11.0,
+        },
+    ]
+    trades = [
+        {"fee": 10.0, "gross": 100000.0},
+        {"fee": 5.0, "gross": 52500.0},
+    ]
+    analytics = build_backtest_analytics(points, risk_free_rate=0.02, trades=trades)
+    # invested ratios: 0%, 100%, 50% -> avg 50%, idle 50%
+    assert analytics.average_position_utilization_pct == pytest.approx(50.0)
+    assert analytics.idle_cash_ratio_pct == pytest.approx(50.0)
+    assert analytics.total_fees == pytest.approx(15.0)
+    assert analytics.fee_drag_ratio_pct == pytest.approx(0.015)
+    assert analytics.fee_drag_ratio_of_gain_pct == pytest.approx(15.0 / 10000.0 * 100.0, abs=0.01)
+    assert analytics.annualized_volatility_pct > 0
+
+    no_cash = build_backtest_analytics(curve([100.0, 101.0]))
+    assert no_cash.average_position_utilization_pct is None
+    assert no_cash.idle_cash_ratio_pct is None
+    assert no_cash.total_fees == 0.0
+    assert no_cash.fee_drag_ratio_of_gain_pct == 0.0
+
+
 def test_build_backtest_analytics_combines_sections():
     values = [100.0 + (i % 7) * 0.5 for i in range(70)]
     analytics = build_backtest_analytics(

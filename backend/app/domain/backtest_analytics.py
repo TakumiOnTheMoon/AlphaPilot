@@ -59,6 +59,13 @@ class BacktestAnalytics:
     rolling: list[RollingMetricPoint] = field(default_factory=list)
     top_drawdowns: list[DrawdownPeriod] = field(default_factory=list)
     rolling_window: int = 60
+    # Phase S: capital efficiency & fee drag diagnostics.
+    average_position_utilization_pct: float | None = None
+    idle_cash_ratio_pct: float | None = None
+    total_fees: float = 0.0
+    fee_drag_ratio_pct: float = 0.0
+    fee_drag_ratio_of_gain_pct: float | None = None
+    annualized_volatility_pct: float = 0.0
 
 
 def _curve_points(equity_curve: Sequence[Mapping[str, Any]]) -> list[tuple[str, float]]:
@@ -253,6 +260,91 @@ def _days_between(start: str, end: str) -> int:
         return 0
 
 
+def _trade_fee(trade: Any) -> float:
+    if isinstance(trade, Mapping):
+        raw = trade.get("fee", 0.0)
+    else:
+        raw = getattr(trade, "fee", 0.0)
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return 0.0
+    return value if math.isfinite(value) else 0.0
+
+
+def _trade_gross(trade: Any) -> float:
+    if isinstance(trade, Mapping):
+        raw = trade.get("gross", 0.0)
+    else:
+        raw = getattr(trade, "gross", 0.0)
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return 0.0
+    return abs(value) if math.isfinite(value) else 0.0
+
+
+def compute_position_utilization(
+    equity_curve: Sequence[Mapping[str, Any]],
+) -> tuple[float | None, float | None]:
+    """Average invested ratio (%) from curve points that expose cash/position/close.
+
+    Returns ``(average_position_utilization_pct, idle_cash_ratio_pct)``; both ``None`` when the
+    curve has no cash/position fields (e.g. legacy combined portfolio curves).
+    """
+    ratios: list[float] = []
+    for point in equity_curve:
+        equity_raw = point.get("equity")
+        if equity_raw is None:
+            continue
+        try:
+            equity = float(equity_raw)
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(equity) or equity <= EPS:
+            continue
+        invested: float | None = None
+        cash_raw = point.get("cash")
+        if cash_raw is not None:
+            try:
+                cash = float(cash_raw)
+            except (TypeError, ValueError):
+                cash = 0.0
+            if math.isfinite(cash):
+                invested = equity - cash
+        if invested is None:
+            pos_raw = point.get("position")
+            close_raw = point.get("close")
+            if pos_raw is not None and close_raw is not None:
+                try:
+                    invested = float(pos_raw) * float(close_raw)
+                except (TypeError, ValueError):
+                    invested = None
+        if invested is None or not math.isfinite(invested):
+            continue
+        ratios.append(max(0.0, min(100.0, invested / equity * 100.0)))
+    if not ratios:
+        return None, None
+    avg = round(sum(ratios) / len(ratios), 2)
+    return avg, round(100.0 - avg, 2)
+
+
+def compute_fee_diagnostics(
+    equity_curve: Sequence[Mapping[str, Any]], trades: Sequence[Any] | None = None
+) -> tuple[float, float, float | None]:
+    """Return ``(total_fees, fee_drag_ratio_pct, fee_drag_ratio_of_gain_pct)``."""
+    points = _curve_points(equity_curve)
+    initial = points[0][1] if points else 0.0
+    final = points[-1][1] if points else 0.0
+    total_fees = round(sum(_trade_fee(t) for t in trades or ()), 2)
+    drag_pct = round(total_fees / initial * 100.0, 4) if initial > EPS else 0.0
+    net_gain = final - initial
+    drag_of_gain: float | None = (
+        round(total_fees / abs(net_gain) * 100.0, 2) if abs(net_gain) > EPS else None
+    )
+    return total_fees, drag_pct, drag_of_gain
+
+
 def build_backtest_analytics(
     equity_curve: Sequence[Mapping[str, Any]],
     *,
@@ -260,8 +352,17 @@ def build_backtest_analytics(
     risk_free_rate: float = 0.02,
     bins: int = 10,
     top_n: int = 3,
+    trades: Sequence[Any] | None = None,
 ) -> BacktestAnalytics:
-    """Build all Phase R-2 diagnostics from one equity curve (safe on short/empty input)."""
+    """Build all Phase R-2 / S diagnostics from one equity curve (safe on short/empty input)."""
+    utilization, idle = compute_position_utilization(equity_curve)
+    total_fees, fee_drag_pct, fee_drag_of_gain = compute_fee_diagnostics(equity_curve, trades)
+    returns = equity_returns_pct(equity_curve)
+    annualized_vol = (
+        round(statistics.stdev(returns) * math.sqrt(TRADING_DAYS_PER_YEAR), 4)
+        if len(returns) >= 2
+        else 0.0
+    )
     return BacktestAnalytics(
         return_distribution=compute_return_distribution(equity_curve, bins=bins),
         rolling=compute_rolling_metrics(
@@ -269,4 +370,10 @@ def build_backtest_analytics(
         ),
         top_drawdowns=compute_top_drawdowns(equity_curve, top_n=top_n),
         rolling_window=rolling_window,
+        average_position_utilization_pct=utilization,
+        idle_cash_ratio_pct=idle,
+        total_fees=total_fees,
+        fee_drag_ratio_pct=fee_drag_pct,
+        fee_drag_ratio_of_gain_pct=fee_drag_of_gain,
+        annualized_volatility_pct=annualized_vol,
     )

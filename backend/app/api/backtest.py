@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.backtest_schemas import (
+    BacktestCompareResponse,
     BacktestRunCreate,
     BacktestRunOut,
     FanPointOut,
@@ -49,6 +50,7 @@ from app.domain.backtest import (
     validate_backtest_params,
 )
 from app.domain.backtest_analytics import build_backtest_analytics, equity_returns_pct
+from app.domain.backtest_compare import CompareRunInput, build_backtest_comparison
 from app.domain.backtest_robustness import run_monte_carlo, run_walk_forward
 
 router = APIRouter(tags=["backtest"])
@@ -69,9 +71,16 @@ def _resolve_risk_free_rate(value: float | None) -> float:
     return value if value is not None else get_settings().backtest_risk_free_rate
 
 
-def _analytics_dict(equity_curve: list[dict[str, Any]], *, risk_free_rate: float) -> dict[str, Any]:
-    """Compute Phase R-2 diagnostics on the fly (never persisted to the ledger)."""
-    return asdict(build_backtest_analytics(equity_curve, risk_free_rate=risk_free_rate))
+def _analytics_dict(
+    equity_curve: list[dict[str, Any]],
+    *,
+    risk_free_rate: float,
+    trades: list[Any] | None = None,
+) -> dict[str, Any]:
+    """Compute Phase R-2/S diagnostics on the fly (never persisted to the ledger)."""
+    return asdict(
+        build_backtest_analytics(equity_curve, risk_free_rate=risk_free_rate, trades=trades)
+    )
 
 
 def _load_bars(
@@ -191,7 +200,9 @@ def _run_out(run: BacktestRun, sec: SecurityMaster) -> BacktestRunOut:
         in_sample_metrics=run.in_sample_metrics or {},
         oos_metrics=run.oos_metrics or {},
         blocked_signals=run.blocked_signals or [],
-        analytics=_analytics_dict(run.equity_curve or [], risk_free_rate=risk_free_rate),
+        analytics=_analytics_dict(
+            run.equity_curve or [], risk_free_rate=risk_free_rate, trades=run.trades or []
+        ),
     )
 
 
@@ -386,6 +397,54 @@ def list_backtest_runs(
     return _list_runs(
         db, security_id=security_id, strategy_name=strategy_name, limit=limit, offset=offset
     )
+
+
+@router.get("/backtest/runs/compare", response_model=BacktestCompareResponse)
+def compare_backtest_runs(
+    ids: str = Query(..., description="逗号分隔的回测记录 ID（2~4 条，如 1,2,3）"),
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> BacktestCompareResponse:
+    """Compare 2~4 saved backtest runs: aligned normalized curves + metric matrix (read-only)."""
+    parts = [part.strip() for part in ids.split(",") if part.strip()]
+    try:
+        run_ids = [int(part) for part in parts]
+    except ValueError as exc:
+        raise _error(422, "validation_error", "ids 必须是逗号分隔的整数") from exc
+    if not (2 <= len(run_ids) <= 4):
+        raise _error(422, "validation_error", "横向对比需要 2~4 条回测记录")
+    if len(set(run_ids)) != len(run_ids):
+        raise _error(422, "validation_error", "横向对比的回测记录不可重复")
+    rows = db.execute(
+        select(BacktestRun, SecurityMaster)
+        .join(SecurityMaster, BacktestRun.security_id == SecurityMaster.security_id)
+        .where(BacktestRun.id.in_(run_ids))
+    ).all()
+    by_id = {run.id: (run, sec) for run, sec in rows}
+    missing = [rid for rid in run_ids if rid not in by_id]
+    if missing:
+        raise _error(404, "not_found", f"backtest run {missing[0]} not found")
+    inputs = [
+        CompareRunInput(
+            run_id=rid,
+            code=by_id[rid][1].code,
+            name=by_id[rid][1].name,
+            strategy_name=by_id[rid][0].strategy_name,
+            params=by_id[rid][0].params or {},
+            start_date=by_id[rid][0].start_date.isoformat(),
+            end_date=by_id[rid][0].end_date.isoformat(),
+            initial_cash=float(by_id[rid][0].initial_cash),
+            metrics=by_id[rid][0].metrics or {},
+            equity_curve=by_id[rid][0].equity_curve or [],
+            trades=by_id[rid][0].trades or [],
+        )
+        for rid in run_ids
+    ]
+    try:
+        result = build_backtest_comparison(inputs)
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
+    return BacktestCompareResponse(**result)
 
 
 @router.get("/backtest/runs/{run_id}", response_model=BacktestRunOut)

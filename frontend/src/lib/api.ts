@@ -1442,6 +1442,12 @@ export interface BacktestAnalytics {
   rolling: RollingMetricPoint[];
   top_drawdowns: DrawdownPeriod[];
   rolling_window: number;
+  average_position_utilization_pct?: number | null;
+  idle_cash_ratio_pct?: number | null;
+  total_fees?: number;
+  fee_drag_ratio_pct?: number;
+  fee_drag_ratio_of_gain_pct?: number | null;
+  annualized_volatility_pct?: number;
 }
 
 export interface BacktestRun {
@@ -2048,6 +2054,62 @@ export interface MonteCarloResponse {
 
 export function runMonteCarlo(payload: MonteCarloPayload): Promise<MonteCarloResponse> {
   return postJson<MonteCarloResponse>("/api/v1/backtest/monte-carlo", payload);
+}
+
+// ---- Phase S: saved backtest comparison ----
+
+export interface CompareCurvePoint {
+  date: string;
+  equity: number;
+  value: number;
+}
+
+export interface BacktestCompareCurve {
+  run_id: number;
+  code: string;
+  name: string;
+  strategy_name: string;
+  points: CompareCurvePoint[];
+}
+
+export interface BacktestCompareItem {
+  id: number;
+  code: string;
+  name: string;
+  label: string;
+  strategy_name: string;
+  params: Record<string, number>;
+  start_date: string;
+  end_date: string;
+  initial_cash: number;
+  metrics: BacktestMetrics & Record<string, number | null>;
+  normalized_curve: CompareCurvePoint[];
+}
+
+export interface BacktestCompareMetric {
+  key: string;
+  label: string;
+  unit: string;
+  better: "higher" | "lower" | "none";
+  values: Record<string, number | null>;
+  best_run_id: number | null;
+}
+
+export interface BacktestCompareResponse {
+  run_ids: number[];
+  aligned_dates: string[];
+  date_range: { start?: string | null; end?: string | null; points?: number };
+  items: BacktestCompareItem[];
+  curves: BacktestCompareCurve[];
+  metric_matrix: BacktestCompareMetric[];
+  best_by_metric: Record<string, number | null>;
+  notice: string;
+}
+
+export function fetchBacktestComparison(ids: number[]): Promise<BacktestCompareResponse> {
+  return getJson<BacktestCompareResponse>(
+    `/api/v1/backtest/runs/compare?ids=${ids.map((id) => encodeURIComponent(String(id))).join(",")}`,
+  );
 }
 
 

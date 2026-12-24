@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import BacktestComparePanel from "@/components/BacktestComparePanel";
 import { DataSourceBanner } from "@/components/DataSourceBanner";
 import { EquityCurveChart } from "@/components/EquityCurveChart";
 import { GridHeatmap } from "@/components/GridHeatmap";
@@ -15,12 +16,14 @@ import {
   createBacktestRun,
   createStrategyPreset,
   deleteStrategyPreset,
+  fetchBacktestComparison,
   fetchBacktestRuns,
   fetchBacktestStrategies,
   fetchDataHealth,
   fetchSecurities,
   fetchStrategyPresets,
   runBacktestGridSearch,
+  type BacktestCompareResponse,
   type BacktestRun,
   type BacktestStrategy,
   type GridSearchResponse,
@@ -77,6 +80,36 @@ export default function BacktestPage() {
   // Phase P: structured research-note draft built from the backtest result.
   const [noteDraft, setNoteDraft] = useState<string | null>(null);
   const [noteCopied, setNoteCopied] = useState(false);
+  // Phase S: multi-select saved runs (2~4) for side-by-side comparison.
+  const [compareIds, setCompareIds] = useState<number[]>([]);
+  const [compareBusy, setCompareBusy] = useState(false);
+  const [compareError, setCompareError] = useState<string | null>(null);
+  const [compareResult, setCompareResult] = useState<BacktestCompareResponse | null>(null);
+
+  function toggleCompare(id: number) {
+    setCompareError(null);
+    setCompareIds((prev) => {
+      if (prev.includes(id)) return prev.filter((v) => v !== id);
+      if (prev.length >= 4) return prev;
+      return [...prev, id];
+    });
+  }
+
+  async function onCompareRuns() {
+    if (compareIds.length < 2 || compareIds.length > 4) {
+      setCompareError("请选择 2~4 条回测记录进行对比");
+      return;
+    }
+    setCompareBusy(true);
+    setCompareError(null);
+    try {
+      setCompareResult(await fetchBacktestComparison(compareIds));
+    } catch (err) {
+      setCompareError(errText(err));
+    } finally {
+      setCompareBusy(false);
+    }
+  }
 
   const load = useCallback(async () => {
     setState("loading");
@@ -929,7 +962,23 @@ export default function BacktestPage() {
             {gridResult && <GridHeatmap rows={gridResult.rows} strategy={gridResult.strategy} />}
           </section>
 
-          <h2 className="mb-2 text-lg font-medium">历史回测记录</h2>
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-medium">历史回测记录</h2>
+            <button
+              type="button"
+              data-testid="compare-submit"
+              onClick={() => void onCompareRuns()}
+              disabled={compareBusy || compareIds.length < 2 || compareIds.length > 4}
+              className="rounded-lg border border-slate-300 px-3 py-1 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06]"
+            >
+              {compareBusy ? "对比中…" : `对比策略（${compareIds.length}/4）`}
+            </button>
+            {compareError && (
+              <span data-testid="compare-error" className="text-xs text-red-600 dark:text-red-400">
+                {compareError}
+              </span>
+            )}
+          </div>
           {runs.length === 0 ? (
             <EmptyState message="暂无历史回测记录" />
           ) : (
@@ -937,6 +986,7 @@ export default function BacktestPage() {
               <table className="w-full text-sm tabular-nums">
                 <thead className="bg-slate-50 text-left text-slate-500 dark:bg-white/[0.04]">
                   <tr>
+                    <th className="px-2 py-2">选择</th>
                     <th className="px-3 py-2">ID</th>
                     <th className="px-3 py-2">策略</th>
                     <th className="px-3 py-2">标的</th>
@@ -951,6 +1001,15 @@ export default function BacktestPage() {
                 <tbody>
                   {runs.map((r) => (
                     <tr key={r.id} className="border-t border-slate-100 dark:border-white/[0.06]">
+                      <td className="px-2 py-2">
+                        <input
+                          type="checkbox"
+                          aria-label={`选择回测记录 #${r.id} 进行对比`}
+                          data-testid={`compare-checkbox-${r.id}`}
+                          checked={compareIds.includes(r.id)}
+                          onChange={() => toggleCompare(r.id)}
+                        />
+                      </td>
                       <td className="px-3 py-2">#{r.id}</td>
                       <td className="px-3 py-2">{r.strategy_name}</td>
                       <td className="px-3 py-2">
@@ -978,6 +1037,7 @@ export default function BacktestPage() {
               </table>
             </div>
           )}
+          {compareResult && <BacktestComparePanel comparison={compareResult} />}
         </>
       )}
     </main>

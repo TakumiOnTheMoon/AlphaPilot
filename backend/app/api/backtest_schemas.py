@@ -302,3 +302,17 @@ class MonteCarloResponse(BaseModel):
     source: str = "returns"
     run_id: int | None = None
     notice: str
+
+
+# ---- Phase S: saved backtest comparison ----
+
+
+class BacktestCompareResponse(BaseModel):
+    run_ids: list[int]
+    aligned_dates: list[str] = Field(default_factory=list)
+    date_range: dict[str, Any] = Field(default_factory=dict)
+    items: list[dict[str, Any]] = Field(default_factory=list)
+    curves: list[dict[str, Any]] = Field(default_factory=list)
+    metric_matrix: list[dict[str, Any]] = Field(default_factory=list)
+    best_by_metric: dict[str, int | None] = Field(default_factory=dict)
+    notice: str

@@ -121,3 +121,65 @@ def test_walk_forward_and_monte_carlo_api_read_only():
 
     with session_scope() as session:
         assert session.query(LedgerTransaction).count() == tx_before
+
+
+def test_backtest_compare_api_and_validation():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.worker.seed_mock import seed_mock_data
+
+    seed_mock_data()
+    client = TestClient(app)
+    securities = client.get("/api/v1/securities", params={"limit": 50}).json()["items"]
+    stocks = [s for s in securities if s["security_type"] == "stock"]
+    assert len(stocks) >= 2
+    run_ids: list[int] = []
+    for stock, fast, slow in ((stocks[0], 2, 4), (stocks[1], 3, 6)):
+        res = client.post(
+            "/api/v1/backtest/runs",
+            json={
+                "security_id": stock["security_id"],
+                "strategy": "MA_CROSS",
+                "params": {"fast_window": fast, "slow_window": slow},
+                "initial_cash": 100000,
+            },
+        )
+        assert res.status_code == 201, res.text
+        run_ids.append(res.json()["id"])
+
+    compared = client.get(
+        "/api/v1/backtest/runs/compare", params={"ids": ",".join(map(str, run_ids))}
+    )
+    assert compared.status_code == 200, compared.text
+    body = compared.json()
+    assert body["run_ids"] == run_ids
+    assert len(body["items"]) == 2
+    assert len(body["curves"]) == 2
+    assert body["aligned_dates"]
+    assert body["metric_matrix"]
+    assert "sharpe_ratio" in body["best_by_metric"]
+    item = body["items"][0]
+    assert item["normalized_curve"]
+    assert item["normalized_curve"][0]["value"] == pytest.approx(1.0)
+    assert {"fee_drag_ratio_pct", "turnover_ratio", "annualized_volatility_pct"} <= set(
+        item["metrics"]
+    )
+
+    assert (
+        client.get("/api/v1/backtest/runs/compare", params={"ids": str(run_ids[0])}).status_code
+        == 422
+    )
+    assert (
+        client.get(
+            "/api/v1/backtest/runs/compare", params={"ids": f"{run_ids[0]},{run_ids[0]}"}
+        ).status_code
+        == 422
+    )
+    assert client.get("/api/v1/backtest/runs/compare", params={"ids": "1,abc"}).status_code == 422
+    assert (
+        client.get(
+            "/api/v1/backtest/runs/compare", params={"ids": f"{run_ids[0]},999999999"}
+        ).status_code
+        == 404
+    )
