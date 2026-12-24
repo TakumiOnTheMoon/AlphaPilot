@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import PortfolioPage from "@/app/portfolio/page";
 
@@ -107,6 +107,7 @@ function stubFetch(reverseSpy: ReturnType<typeof vi.fn>) {
       if (url.includes("/api/v1/portfolio/attribution")) return jsonResponse(attribution);
       if (url.includes("/api/v1/portfolio/journal-stats")) return jsonResponse(journalStats);
       if (url.includes("/api/v1/portfolio/risk-report")) return jsonResponse(riskReport);
+      if (url.includes("/api/v1/portfolio/reconciliation-report")) return jsonResponse(reconciliation);
       if (url.includes("/reverse")) {
         reverseSpy(url);
         return jsonResponse({ ...transactions.items[0], id: 8, tx_type: "REVERSAL", reverses_tx_id: 7 }, 201);
@@ -163,6 +164,44 @@ const riskReport = {
     { code: "single_position_concentration", level: "warning", message: "单一持仓占比 60.00% 超过阈值 35%" },
     { code: "cash_low", level: "warning", message: "现金占比 0.99% 低于阈值 5%" },
   ],
+};
+
+const reconciliation = {
+  data_source: "mock",
+  cost_basis_method: "weighted_average",
+  note: "账本对账说明",
+  as_of: "2026-06-30",
+  period_start: "2026-01-10",
+  period_end: "2026-06-30",
+  cash: -383,
+  total_market_value: 550,
+  total_cost: 502.5,
+  realized_pnl: 94.5,
+  unrealized_pnl: 47.5,
+  dividends: 25,
+  fees: 8,
+  invested_cost: 1005,
+  left_side: 167,
+  right_side: 167,
+  difference: 0,
+  tolerance: 0.01,
+  is_balanced: true,
+  unvalued_positions: [],
+  positions: [
+    {
+      security_id: 1,
+      code: "600000",
+      name: "测试银行(MOCK)",
+      quantity: 50,
+      avg_cost: 10.05,
+      total_cost: 502.5,
+      latest_close: 11,
+      market_value: 550,
+      unrealized_pnl: 47.5,
+    },
+  ],
+  transaction_count: 3,
+  active_transaction_count: 3,
 };
 
 const journalStats = {
@@ -280,5 +319,21 @@ describe("PortfolioPage", () => {
     expect(screen.getByTestId("monthly-return-heatmap")).toBeInTheDocument();
     expect(screen.getByTestId("heatmap-cell-2026-1")).toBeInTheDocument();
     expect(screen.getByTestId("heatmap-cell-2026-2")).toBeInTheDocument();
+  });
+
+  it("renders the reconciliation card with balance badge and expandable details", async () => {
+    stubFetch(vi.fn());
+    render(<PortfolioPage />);
+    await waitFor(() => expect(screen.getByTestId("reconciliation-card")).toBeInTheDocument());
+    expect(screen.getByTestId("recon-badge")).toHaveTextContent("已平账");
+    expect(screen.getByTestId("recon-left")).toHaveTextContent("167.00");
+    expect(screen.getByTestId("recon-right")).toHaveTextContent("167.00");
+    expect(screen.getByTestId("recon-tx-count")).toHaveTextContent("3");
+    expect(screen.getByTestId("recon-export-csv")).toBeInTheDocument();
+    expect(screen.getByTestId("recon-export-json")).toBeInTheDocument();
+    expect(screen.queryByTestId("recon-positions")).toBeNull();
+    fireEvent.click(screen.getByTestId("recon-toggle"));
+    expect(screen.getByTestId("recon-positions")).toBeInTheDocument();
+    expect(screen.getByTestId("recon-pos-1")).toHaveTextContent("600000");
   });
 });

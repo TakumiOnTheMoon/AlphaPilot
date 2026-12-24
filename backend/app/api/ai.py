@@ -71,6 +71,7 @@ def create_brief(
 @router.get("/ai/notes", response_model=list[ResearchNoteOut])
 def list_notes(
     security_id: int | None = Query(default=None, ge=1),
+    symbol: str | None = Query(default=None, description="Phase P: filter by stock code or name"),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
@@ -80,6 +81,9 @@ def list_notes(
     )
     if security_id is not None:
         stmt = stmt.where(AiResearchNote.security_id == security_id)
+    if symbol:
+        like = f"%{symbol.strip()}%"
+        stmt = stmt.where(SecurityMaster.code.ilike(like) | SecurityMaster.name.ilike(like))
     rows = db.execute(stmt.order_by(AiResearchNote.id.desc()).limit(limit).offset(offset)).all()
     out: list[ResearchNoteOut] = []
     for note, sec in rows:

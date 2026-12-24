@@ -142,6 +142,7 @@ describe("ScreenerPage", () => {
     await waitFor(() => expect(screen.getByTestId("screener-table")).toBeInTheDocument());
     expect(screen.getByTestId("screener-backtest-1")).toHaveAttribute("href", "/backtest?symbol=1");
     expect(screen.getByTestId("screener-alert-1")).toHaveAttribute("href", "/alerts?symbol=1");
+    expect(screen.getByTestId("screener-notes-1")).toHaveAttribute("href", "/securities/1#research-notes");
   });
 
   it("adds a screener row to the default watchlist when logged in", async () => {

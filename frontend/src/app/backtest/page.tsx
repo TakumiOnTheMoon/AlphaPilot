@@ -71,6 +71,9 @@ export default function BacktestPage() {
   const [presetNotice, setPresetNotice] = useState<string | null>(null);
   const [presetBusy, setPresetBusy] = useState(false);
   const [initialSymbols, setInitialSymbols] = useState<number[]>([]);
+  // Phase P: structured research-note draft built from the backtest result.
+  const [noteDraft, setNoteDraft] = useState<string | null>(null);
+  const [noteCopied, setNoteCopied] = useState(false);
 
   const load = useCallback(async () => {
     setState("loading");
@@ -219,6 +222,49 @@ export default function BacktestPage() {
       setPresetNotice(errText(err));
     } finally {
       setPresetBusy(false);
+    }
+  }
+
+  // Phase P: turn the current backtest result into a structured research-note draft
+  // (title, strategy/params, key metrics) that the user can copy into their notes.
+  function onBuildNoteDraft() {
+    if (!current) return;
+    const m = current.metrics;
+    const metricsLines = [
+      `- 总收益率: ${formatMetricPct(m.total_return_pct)}`,
+      `- 年化收益率: ${formatMetricPct(m.annualized_return_pct)}`,
+      `- 最大回撤: ${formatMetricPct(-Math.abs(m.max_drawdown_pct))}`,
+      `- 夏普比率: ${formatRatio(m.sharpe_ratio)}`,
+      `- 卡玛比率: ${formatRatio(m.calmar_ratio)}`,
+      `- 胜率: ${formatMetricPct(m.win_rate_pct)}`,
+      `- 交易次数: ${m.trade_count}`,
+    ];
+    const lines = [
+      `# 回测笔记 · ${current.strategy_name} · ${current.code} ${current.name}`,
+      "",
+      `- 回测 ID: #${current.id}`,
+      `- 区间: ${current.start_date} ~ ${current.end_date}`,
+      `- 参数: ${JSON.stringify(current.params)}`,
+      `- 初始资金: ${formatMoney(current.initial_cash)} · 费率 ${current.fee_rate} · 滑点 ${current.slippage_bps}bps`,
+      "",
+      "## 核心指标",
+      ...metricsLines,
+      "",
+      "> 仅为历史模拟结果，不构成投资建议；如需完整证据链请在个股详情生成 AI 证据简报。",
+    ];
+    setNoteDraft(lines.join("\n"));
+    setNoteCopied(false);
+  }
+
+  async function onCopyNoteDraft() {
+    if (!noteDraft) return;
+    try {
+      if (typeof navigator !== "undefined" && navigator.clipboard) {
+        await navigator.clipboard.writeText(noteDraft);
+      }
+      setNoteCopied(true);
+    } catch {
+      setNoteCopied(false);
     }
   }
 
@@ -559,9 +605,52 @@ export default function BacktestPage() {
 
           {current ? (
             <section data-testid="backtest-result" className="mb-6">
-              <h2 className="mb-2 text-lg font-medium">
-                回测结果 #{current.id} · {current.strategy_name} · {current.code} {current.name}
-              </h2>
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <h2 className="text-lg font-medium">
+                  回测结果 #{current.id} · {current.strategy_name} · {current.code} {current.name}
+                </h2>
+                <button
+                  type="button"
+                  data-testid="note-draft-btn"
+                  onClick={() => onBuildNoteDraft()}
+                  className="ml-auto rounded border border-slate-300 px-3 py-1 text-xs hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+                >
+                  沉淀为研究笔记
+                </button>
+              </div>
+              {noteDraft && (
+                <div
+                  data-testid="note-draft-panel"
+                  className="mb-4 rounded-lg border border-slate-200 p-2 dark:border-slate-700"
+                >
+                  <div className="mb-1 flex items-center gap-2 text-xs">
+                    <span className="font-medium">研究笔记草稿（可复制到笔记）</span>
+                    <button
+                      type="button"
+                      data-testid="note-draft-copy"
+                      onClick={() => void onCopyNoteDraft()}
+                      className="ml-auto rounded border border-slate-300 px-2 py-0.5 hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+                    >
+                      {noteCopied ? "已复制" : "复制草稿"}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="note-draft-close"
+                      onClick={() => setNoteDraft(null)}
+                      className="rounded border border-slate-300 px-2 py-0.5 hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+                    >
+                      关闭
+                    </button>
+                  </div>
+                  <textarea
+                    data-testid="note-draft-text"
+                    readOnly
+                    value={noteDraft}
+                    rows={10}
+                    className="w-full rounded border border-slate-200 p-2 font-mono text-[11px] dark:border-slate-700 dark:bg-slate-900"
+                  />
+                </div>
+              )}
               <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
                 <MetricCard label="总收益率" value={formatMetricPct(current.metrics.total_return_pct)} />
                 <MetricCard label="年化收益率" value={formatMetricPct(current.metrics.annualized_return_pct)} />

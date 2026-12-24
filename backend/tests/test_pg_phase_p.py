@@ -184,3 +184,70 @@ def test_strategy_presets_api_flow():
     assert deleted.status_code == 200
     assert deleted.json()["deleted"] is True
     assert client.delete(f"/api/v1/backtest/presets/{preset['id']}").status_code == 404
+
+
+def test_reconciliation_report_api_and_ai_notes_symbol_filter():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    client = TestClient(app)
+    acc_id, sec_id = _seed_and_buy(client)
+    # add a sell + dividend so realized/dividends are non-trivial
+    assert (
+        client.post(
+            "/api/v1/ledger/transactions",
+            json={
+                "account_id": acc_id,
+                "security_id": sec_id,
+                "tx_type": "SELL",
+                "quantity": 50,
+                "price": 12,
+                "fee": 3,
+                "business_time": "2026-01-20T09:30:00Z",
+            },
+        ).status_code
+        == 201
+    )
+    assert (
+        client.post(
+            "/api/v1/ledger/transactions",
+            json={
+                "account_id": acc_id,
+                "security_id": sec_id,
+                "tx_type": "DIVIDEND",
+                "quantity": 50,
+                "price": 0.5,
+                "business_time": "2026-01-25T09:30:00Z",
+            },
+        ).status_code
+        == 201
+    )
+
+    res = client.get("/api/v1/portfolio/reconciliation-report", params={"account_id": acc_id})
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["is_balanced"] is True
+    assert abs(body["difference"]) <= body["tolerance"]
+    assert body["left_side"] == pytest.approx(body["right_side"], abs=0.01)
+    assert body["left_side"] == pytest.approx(
+        body["realized_pnl"] + body["dividends"] + (body["unrealized_pnl"] or 0.0), abs=0.02
+    )
+    assert body["right_side"] == pytest.approx(body["cash"] + body["total_market_value"], abs=0.02)
+    assert len(body["positions"]) == 1
+    assert body["positions"][0]["security_id"] == sec_id
+    assert body["transaction_count"] == 3
+
+    # as_of in the past (before the sell) still balances
+    past = client.get(
+        "/api/v1/portfolio/reconciliation-report",
+        params={"account_id": acc_id, "as_of": "2026-01-12"},
+    )
+    assert past.status_code == 200, past.text
+    assert past.json()["transaction_count"] == 1
+    assert past.json()["is_balanced"] is True
+
+    # ai notes symbol filter accepts the code and returns a list
+    notes = client.get("/api/v1/ai/notes", params={"symbol": "600000"})
+    assert notes.status_code == 200, notes.text
+    assert isinstance(notes.json(), list)

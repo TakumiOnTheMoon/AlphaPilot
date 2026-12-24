@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { EvidenceBriefCard } from "@/components/EvidenceBriefCard";
 import { PriceChart } from "@/components/PriceChart";
+import ResearchNotesPanel from "@/components/ResearchNotesPanel";
 import { ErrorState, LoadingState, QualityBadge } from "@/components/StateViews";
 import {
   ApiError,
@@ -152,6 +153,7 @@ export default function SecurityDetailPage({ params }: { params: { securityId: s
             <p className="text-sm text-slate-500">暂无溯源数据</p>
           )}
           <EvidenceBriefCard securityId={sid} />
+          <ResearchNotesPanel securityId={sid} />
         </>
       )}
     </main>

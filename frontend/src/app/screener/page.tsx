@@ -427,6 +427,13 @@ export default function ScreenerPage() {
                           >
                             新建告警
                           </Link>
+                          <Link
+                            href={`/securities/${it.security_id}#research-notes`}
+                            data-testid={`screener-notes-${it.security_id}`}
+                            className="rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+                          >
+                            相关笔记
+                          </Link>
                           <button
                             type="button"
                             data-testid={`screener-add-${it.security_id}`}

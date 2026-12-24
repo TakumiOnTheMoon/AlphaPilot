@@ -11,6 +11,7 @@ import CsvImportPanel from "@/components/CsvImportPanel";
 import IndustryWeightChart from "@/components/IndustryWeightChart";
 import JournalStatsCard from "@/components/JournalStatsCard";
 import PortfolioRiskCard from "@/components/PortfolioRiskCard";
+import ReconciliationCard from "@/components/ReconciliationCard";
 import {
   ApiError,
   createAccount,
@@ -22,6 +23,7 @@ import {
   fetchPortfolioAttribution,
   fetchPortfolioPositions,
   fetchPortfolioRiskReport,
+  fetchReconciliationReport,
   fetchSecurities,
   reverseLedgerTransaction,
   type Account,
@@ -32,6 +34,7 @@ import {
   type PortfolioAttributionResponse,
   type PortfolioPositionsResponse,
   type PortfolioRiskReport,
+  type ReconciliationReport,
   type SecuritySummary,
   type TransactionType,
 } from "@/lib/api";
@@ -88,6 +91,7 @@ export default function PortfolioPage() {
   const [journalRange, setJournalRange] = useState<JournalRange>("ALL");
   const [journalStats, setJournalStats] = useState<JournalStatsResponse | null>(null);
   const [riskReport, setRiskReport] = useState<PortfolioRiskReport | null>(null);
+  const [reconciliation, setReconciliation] = useState<ReconciliationReport | null>(null);
   const [form, setForm] = useState<TransactionFormValues>(() => emptyForm(0));
   const [formErrors, setFormErrors] = useState<FormErrors>({});
   const [formNotice, setFormNotice] = useState<string | null>(null);
@@ -136,6 +140,9 @@ export default function PortfolioPage() {
       );
       setRiskReport(
         await fetchPortfolioRiskReport(activeId || undefined).catch(() => null),
+      );
+      setReconciliation(
+        await fetchReconciliationReport({ account_id: activeId || undefined }).catch(() => null),
       );
       setState("ok");
     } catch (err) {
@@ -434,6 +441,8 @@ export default function PortfolioPage() {
           )}
 
           {riskReport && <PortfolioRiskCard report={riskReport} />}
+
+          {reconciliation && <ReconciliationCard report={reconciliation} />}
 
           <h2 className="mb-2 text-lg font-medium">录入交易流水</h2>
           <form

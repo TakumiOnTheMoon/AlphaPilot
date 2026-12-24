@@ -694,6 +694,57 @@ export function fetchPortfolioRiskReport(accountId?: number): Promise<PortfolioR
   return getJson<PortfolioRiskReport>(`/api/v1/portfolio/risk-report${qs}`);
 }
 
+// ---- Phase P: portfolio reconciliation report (ledger identity check + export) ----
+
+export interface ReconciliationPosition {
+  security_id: number;
+  code: string;
+  name: string;
+  quantity: number;
+  avg_cost: number;
+  total_cost: number;
+  latest_close: number | null;
+  market_value: number | null;
+  unrealized_pnl: number | null;
+}
+
+export interface ReconciliationReport {
+  data_source: string;
+  cost_basis_method: string;
+  note: string;
+  as_of: string | null;
+  period_start: string | null;
+  period_end: string | null;
+  cash: number;
+  total_market_value: number;
+  total_cost: number;
+  realized_pnl: number;
+  unrealized_pnl: number | null;
+  dividends: number;
+  fees: number;
+  invested_cost: number;
+  left_side: number;
+  right_side: number;
+  difference: number;
+  tolerance: number;
+  is_balanced: boolean;
+  unvalued_positions: string[];
+  positions: ReconciliationPosition[];
+  transaction_count: number;
+  active_transaction_count: number;
+}
+
+export function fetchReconciliationReport(params?: {
+  account_id?: number;
+  as_of?: string;
+}): Promise<ReconciliationReport> {
+  const q: string[] = [];
+  if (params?.account_id !== undefined) q.push(`account_id=${params.account_id}`);
+  if (params?.as_of) q.push(`as_of=${params.as_of}`);
+  const qs = q.length > 0 ? `?${q.join("&")}` : "";
+  return getJson<ReconciliationReport>(`/api/v1/portfolio/reconciliation-report${qs}`);
+}
+
 // ---- Phase O: stock screener (read-only, no network) ----
 
 export interface ScreenerItem {
@@ -843,6 +894,42 @@ export function createAiBrief(payload: {
 
 export function fetchMcpTools(): Promise<MCPToolsResponse> {
   return getJson<MCPToolsResponse>("/api/v1/mcp/tools");
+}
+
+// ---- Phase P: research notes list (by security / symbol) ----
+
+export interface ResearchNote {
+  id: number;
+  security_id: number;
+  code: string;
+  name: string;
+  query_params: Record<string, unknown>;
+  as_of: string | null;
+  provider: string;
+  model: string;
+  prompt_version: string;
+  input_snapshot: string;
+  data_snapshot: string;
+  summary: string;
+  evidence_refs: EvidenceRef[];
+  statements: BriefStatement[];
+  status: string;
+  captured_at: string;
+}
+
+export function fetchResearchNotes(params?: {
+  security_id?: number;
+  symbol?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<ResearchNote[]> {
+  const q: string[] = [];
+  if (params?.security_id !== undefined) q.push(`security_id=${params.security_id}`);
+  if (params?.symbol) q.push(`symbol=${encodeURIComponent(params.symbol)}`);
+  if (params?.limit !== undefined) q.push(`limit=${params.limit}`);
+  if (params?.offset !== undefined) q.push(`offset=${params.offset}`);
+  const qs = q.length > 0 ? `?${q.join("&")}` : "";
+  return getJson<ResearchNote[]>(`/api/v1/ai/notes${qs}`);
 }
 
 

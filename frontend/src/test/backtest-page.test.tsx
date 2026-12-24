@@ -276,4 +276,22 @@ describe("BacktestPage", () => {
       window.history.pushState({}, "", "/");
     }
   });
+
+  it("builds a structured research-note draft from the backtest result", async () => {
+    stubFetch();
+    render(<BacktestPage />);
+    await waitFor(() => expect(screen.getByTestId("backtest-form")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "执行回测" }));
+    await waitFor(() => expect(screen.getByTestId("backtest-result")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("note-draft-btn"));
+    const panel = await screen.findByTestId("note-draft-panel");
+    expect(panel).toBeInTheDocument();
+    const draft = (screen.getByTestId("note-draft-text") as HTMLTextAreaElement).value;
+    expect(draft).toContain("回测笔记 · MA_CROSS · 600000 浦发银行(MOCK)");
+    expect(draft).toContain("夏普比率");
+    expect(draft).toContain("卡玛比率");
+    expect(draft).toContain("最大回撤");
+    fireEvent.click(screen.getByTestId("note-draft-close"));
+    expect(screen.queryByTestId("note-draft-panel")).toBeNull();
+  });
 });
