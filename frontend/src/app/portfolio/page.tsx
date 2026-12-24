@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import AccountSwitcher, { type AccountScope } from "@/components/AccountSwitcher";
 import { EmptyState, ErrorState, LoadingState, QualityBadge } from "@/components/StateViews";
 import AttributionCard from "@/components/AttributionCard";
 import AuthRequiredNotice from "@/components/AuthRequiredNotice";
@@ -14,15 +15,16 @@ import PortfolioRiskCard from "@/components/PortfolioRiskCard";
 import ReconciliationCard from "@/components/ReconciliationCard";
 import {
   ApiError,
-  createAccount,
   createLedgerTransaction,
-  fetchAccounts,
+  createPortfolioAccount,
   fetchAuthMe,
   fetchJournalStats,
   fetchLedgerTransactions,
+  fetchPortfolioAccounts,
   fetchPortfolioAttribution,
   fetchPortfolioPositions,
   fetchPortfolioRiskReport,
+  fetchPortfolioSummary,
   fetchReconciliationReport,
   fetchSecurities,
   reverseLedgerTransaction,
@@ -31,9 +33,11 @@ import {
   type JournalRange,
   type JournalStatsResponse,
   type LedgerTransaction,
+  type PortfolioAccountSummary,
   type PortfolioAttributionResponse,
   type PortfolioPositionsResponse,
   type PortfolioRiskReport,
+  type PortfolioSummaryResponse,
   type ReconciliationReport,
   type SecuritySummary,
   type TransactionType,
@@ -80,8 +84,9 @@ function errText(err: unknown): string {
 export default function PortfolioPage() {
   const [state, setState] = useState<LoadState>("loading");
   const [error, setError] = useState<string | null>(null);
-  const [accounts, setAccounts] = useState<Account[]>([]);
-  const [accountId, setAccountId] = useState<number | 0>(0);
+  const [accounts, setAccounts] = useState<PortfolioAccountSummary[]>([]);
+  const [accountScope, setAccountScope] = useState<AccountScope>("ALL");
+  const [summary, setSummary] = useState<PortfolioSummaryResponse | null>(null);
   const [securities, setSecurities] = useState<SecuritySummary[]>([]);
   const [portfolio, setPortfolio] = useState<PortfolioPositionsResponse | null>(null);
   const [attribution, setAttribution] = useState<PortfolioAttributionResponse | null>(null);
@@ -96,63 +101,80 @@ export default function PortfolioPage() {
   const [formErrors, setFormErrors] = useState<FormErrors>({});
   const [formNotice, setFormNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [newAccountName, setNewAccountName] = useState("");
   const [auth, setAuth] = useState<AuthMe | null>(null);
 
-  const load = useCallback(async (currentType: TransactionType | "") => {
-    setState("loading");
-    setError(null);
-    try {
-      const me = await fetchAuthMe().catch(() => null);
-      setAuth(me);
-      if (me?.auth_required && !me.authenticated) {
-        setPortfolio(null);
+  const isAll = accountScope === "ALL";
+  // Ledger-backed panels only make sense for one concrete account (or its default).
+  const ledgerAccountId =
+    accountScope === "ALL"
+      ? undefined
+      : accounts.find((a) => a.id === accountScope)?.ledger_account_id ?? accountScope;
+
+  const load = useCallback(
+    async (currentType: TransactionType | "", scope: AccountScope) => {
+      setState("loading");
+      setError(null);
+      try {
+        const me = await fetchAuthMe().catch(() => null);
+        setAuth(me);
+        if (me?.auth_required && !me.authenticated) {
+          setPortfolio(null);
+          setState("ok");
+          return;
+        }
+        const [accRes, secs] = await Promise.all([
+          fetchPortfolioAccounts(),
+          fetchSecurities({ limit: 200 }).catch(() => ({ items: [] as SecuritySummary[] })),
+        ]);
+        const accList = accRes.accounts;
+        setAccounts(accList);
+        setSecurities(secs.items);
+
+        let nextScope: AccountScope = scope;
+        if (scope !== "ALL" && !accList.some((a) => a.id === scope)) {
+          nextScope = accList[0]?.id ?? "ALL";
+        }
+        setAccountScope(nextScope);
+
+        const singleAccountId = nextScope === "ALL" ? undefined : nextScope;
+        const [sum, pos, txs] = await Promise.all([
+          fetchPortfolioSummary(nextScope).catch(() => null),
+          fetchPortfolioPositions(singleAccountId),
+          fetchLedgerTransactions({
+            account_id: singleAccountId,
+            tx_type: currentType || undefined,
+            limit: 100,
+          }),
+        ]);
+        setSummary(sum);
+        setPortfolio(pos);
+        setTransactions(txs.items);
+        setTxTotal(txs.total);
+        const formAccountId = singleAccountId ?? accList[0]?.id ?? 0;
+        setForm((prev) => ({ ...prev, account_id: formAccountId }));
+        setAttribution(
+          await fetchPortfolioAttribution(singleAccountId).catch(() => null),
+        );
+        setJournalStats(
+          await fetchJournalStats({ account_id: singleAccountId, range: journalRange }).catch(
+            () => null,
+          ),
+        );
+        setRiskReport(await fetchPortfolioRiskReport(singleAccountId).catch(() => null));
+        setReconciliation(
+          await fetchReconciliationReport({ account_id: singleAccountId }).catch(() => null),
+        );
         setState("ok");
-        return;
+      } catch (err) {
+        setError(errText(err));
+        setState("error");
       }
-      const [accs, secs] = await Promise.all([
-        fetchAccounts(),
-        fetchSecurities({ limit: 200 }).catch(() => ({ items: [] as SecuritySummary[] })),
-      ]);
-      setAccounts(accs);
-      setSecurities(secs.items);
-      const activeId = accountId && accs.some((a) => a.id === accountId) ? accountId : (accs[0]?.id ?? 0);
-      setAccountId(activeId);
-      setForm((prev) => ({ ...prev, account_id: activeId }));
-      const [pos, txs] = await Promise.all([
-        fetchPortfolioPositions(activeId || undefined),
-        fetchLedgerTransactions({
-          account_id: activeId || undefined,
-          tx_type: currentType || undefined,
-          limit: 100,
-        }),
-      ]);
-      setPortfolio(pos);
-      setTransactions(txs.items);
-      setTxTotal(txs.total);
-      setAttribution(
-        await fetchPortfolioAttribution(activeId || undefined).catch(() => null),
-      );
-      setJournalStats(
-        await fetchJournalStats({ account_id: activeId || undefined, range: journalRange }).catch(
-          () => null,
-        ),
-      );
-      setRiskReport(
-        await fetchPortfolioRiskReport(activeId || undefined).catch(() => null),
-      );
-      setReconciliation(
-        await fetchReconciliationReport({ account_id: activeId || undefined }).catch(() => null),
-      );
-      setState("ok");
-    } catch (err) {
-      setError(errText(err));
-      setState("error");
-    }
-  }, [accountId, journalRange]);
+    },
+    [journalRange],
+  );
 
   useEffect(() => {
-    void load(txTypeFilter);
+    void load(txTypeFilter, accountScope);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -181,7 +203,7 @@ export default function PortfolioPage() {
           : `ledger-${Date.now()}-${Math.random().toString(36).slice(2)}`;
       await createLedgerTransaction(payload);
       setForm((prev) => ({ ...prev, quantity: "", price: "", note: "", reason: "" }));
-      await load(txTypeFilter);
+      await load(txTypeFilter, accountScope);
       setFormNotice("流水已记录，持仓已由流水重新派生。");
     } catch (err) {
       setFormNotice(errText(err));
@@ -197,7 +219,7 @@ export default function PortfolioPage() {
     setBusy(true);
     try {
       await reverseLedgerTransaction(tx.id);
-      await load(txTypeFilter);
+      await load(txTypeFilter, accountScope);
     } catch (err) {
       setError(errText(err));
     } finally {
@@ -205,15 +227,19 @@ export default function PortfolioPage() {
     }
   }
 
-  async function onCreateAccount() {
-    if (!newAccountName.trim()) return;
+  async function onCreateAccount(payload: {
+    name: string;
+    broker_label?: string | null;
+    note?: string | null;
+  }) {
     setBusy(true);
     try {
-      await createAccount({ name: newAccountName.trim() });
-      setNewAccountName("");
-      await load(txTypeFilter);
+      const created = await createPortfolioAccount(payload);
+      setAccountScope(created.id);
+      await load(txTypeFilter, created.id);
     } catch (err) {
       setError(errText(err));
+      throw err;
     } finally {
       setBusy(false);
     }
@@ -224,7 +250,7 @@ export default function PortfolioPage() {
     try {
       setJournalStats(
         await fetchJournalStats({
-          account_id: accountId || undefined,
+          account_id: ledgerAccountId,
           range: next,
         }),
       );
@@ -297,72 +323,122 @@ export default function PortfolioPage() {
       {locked && <AuthRequiredNotice what="个人账本、CSV 导入与收益归因" />}
 
       {!locked && (
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <label className="text-sm text-slate-600 dark:text-slate-300" htmlFor="account-select">
-            账户
-          </label>
-          <select
-            id="account-select"
-            value={accountId}
-            onChange={(e) => {
-              const next = Number(e.target.value);
-              setAccountId(next);
-              setForm((prev) => ({ ...prev, account_id: next }));
-              void load(txTypeFilter);
-            }}
-            className="rounded border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
-          >
-            {accounts.length === 0 && <option value={0}>暂无账户</option>}
-            {accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name} ({a.currency})
-              </option>
-            ))}
-          </select>
-          <input
-            aria-label="新账户名称"
-            value={newAccountName}
-            onChange={(e) => setNewAccountName(e.target.value)}
-            placeholder="新建账户名称"
-            className="rounded border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
-          />
-          <button
-            type="button"
-            onClick={() => void onCreateAccount()}
-            disabled={busy || !newAccountName.trim()}
-            className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-40 dark:border-slate-600 dark:hover:bg-slate-800"
-          >
-            新建账户
-          </button>
-        </div>
+        <AccountSwitcher
+          accounts={accounts}
+          value={accountScope}
+          busy={busy}
+          onChange={(next) => {
+            setAccountScope(next);
+            void load(txTypeFilter, next);
+          }}
+          onCreate={onCreateAccount}
+        />
       )}
 
       {!locked && (
-        <CsvImportPanel accountId={accountId || undefined} onImported={() => void load(txTypeFilter)} />
+        <CsvImportPanel
+          accountId={ledgerAccountId}
+          onImported={() => void load(txTypeFilter, accountScope)}
+        />
       )}
 
       {state === "loading" && <LoadingState />}
-      {state === "error" && <ErrorState message={error ?? "unknown"} onRetry={() => void load(txTypeFilter)} />}
+      {state === "error" && (
+        <ErrorState
+          message={error ?? "unknown"}
+          onRetry={() => void load(txTypeFilter, accountScope)}
+        />
+      )}
 
       {state === "ok" && !locked && portfolio && (
         <>
-          <section data-testid="portfolio-summary" className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
-            <SummaryCard label="总市值 (Mock)" value={formatMoney(portfolio.summary.total_market_value)} />
-            <SummaryCard label="总成本 (含费用)" value={formatMoney(portfolio.summary.total_cost)} />
-            <SummaryCard
-              label="已实现盈亏"
-              value={formatMoney(portfolio.summary.realized_pnl, true)}
-              valueClass={pnlColorClass(portfolio.summary.realized_pnl)}
-            />
-            <SummaryCard
-              label="未实现盈亏"
-              value={formatMoney(portfolio.summary.unrealized_pnl, true)}
-              valueClass={pnlColorClass(portfolio.summary.unrealized_pnl)}
-            />
-            <SummaryCard label="现金流汇总" value={formatMoney(portfolio.summary.cash_flow, true)} />
-          </section>
+          {summary && (
+            <section
+              data-testid="portfolio-summary"
+              className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-6"
+            >
+              <SummaryCard
+                label={isAll ? `总资产 (全部账户·${summary.account_count})` : "总资产"}
+                value={formatMoney(summary.net_value)}
+              />
+              <SummaryCard label="持仓市值 (Mock)" value={formatMoney(summary.total_market_value)} />
+              <SummaryCard label="现金" value={formatMoney(summary.cash, true)} />
+              <SummaryCard
+                label="总收益"
+                value={`${formatMoney(summary.total_return, true)} (${formatPercent(summary.total_return_pct)})`}
+                valueClass={pnlColorClass(summary.total_return)}
+              />
+              <SummaryCard
+                label="已实现 / 未实现"
+                value={`${formatMoney(summary.realized_pnl, true)} / ${formatMoney(summary.unrealized_pnl, true)}`}
+              />
+              <SummaryCard
+                label="仓位比例"
+                value={summary.position_ratio_pct === null ? "--" : `${summary.position_ratio_pct.toFixed(2)}%`}
+              />
+            </section>
+          )}
+          {isAll && summary && (
+            <section
+              data-testid="portfolio-accounts-overview"
+              className="mb-6 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700"
+            >
+              <table className="w-full text-sm tabular-nums">
+                <thead className="bg-slate-50 text-left text-slate-500 dark:bg-slate-800">
+                  <tr>
+                    <th className="px-3 py-2">账户</th>
+                    <th className="px-3 py-2">券商标签</th>
+                    <th className="px-3 py-2 text-right">持仓数</th>
+                    <th className="px-3 py-2 text-right">市值</th>
+                    <th className="px-3 py-2 text-right">现金</th>
+                    <th className="px-3 py-2 text-right">净资产</th>
+                    <th className="px-3 py-2 text-right">总收益</th>
+                    <th className="px-3 py-2 text-right">仓位</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {summary.accounts.map((a) => (
+                    <tr
+                      key={a.id}
+                      data-testid={`account-row-${a.id}`}
+                      className="border-t border-slate-100 dark:border-slate-800"
+                    >
+                      <td className="px-3 py-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAccountScope(a.id);
+                            void load(txTypeFilter, a.id);
+                          }}
+                          className="hover:underline"
+                        >
+                          {a.name}
+                        </button>
+                        {a.is_default && (
+                          <span className="ml-1 rounded bg-slate-100 px-1 text-[10px] dark:bg-slate-800">
+                            默认
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2">{a.broker_label ?? "--"}</td>
+                      <td className="px-3 py-2 text-right">{a.position_count}</td>
+                      <td className="px-3 py-2 text-right">{formatMoney(a.total_market_value)}</td>
+                      <td className="px-3 py-2 text-right">{formatMoney(a.cash, true)}</td>
+                      <td className="px-3 py-2 text-right">{formatMoney(a.net_value)}</td>
+                      <td className={`px-3 py-2 text-right ${pnlColorClass(a.total_return)}`}>
+                        {formatMoney(a.total_return, true)}
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        {a.position_ratio_pct === null ? "--" : `${a.position_ratio_pct.toFixed(2)}%`}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          )}
           <p className="mb-4 text-xs text-slate-500">
-            {portfolio.cost_basis_note} {portfolio.valuation_note}
+            {summary?.note ?? portfolio.cost_basis_note} {portfolio.valuation_note}
           </p>
 
           <h2 className="mb-2 text-lg font-medium">当前持仓</h2>
@@ -578,7 +654,7 @@ export default function PortfolioPage() {
               onChange={(e) => {
                 const next = e.target.value as TransactionType | "";
                 setTxTypeFilter(next);
-                void load(next);
+                void load(next, accountScope);
               }}
               className="rounded border border-slate-300 px-2 py-1 text-xs dark:border-slate-600 dark:bg-slate-800"
             >

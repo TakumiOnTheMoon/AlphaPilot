@@ -97,10 +97,68 @@ const attribution = {
   ],
 };
 
-function stubFetch(reverseSpy: ReturnType<typeof vi.fn>) {
+const portfolioAccounts = {
+  data_source: "mock",
+  note: "账户汇总说明",
+  count: 1,
+  total_net_value: 195,
+  accounts: [
+    {
+      id: 1,
+      name: "默认账户",
+      broker_label: "华泰证券",
+      currency: "CNY",
+      is_default: true,
+      note: null,
+      ledger_account_id: 1,
+      position_count: 1,
+      transaction_count: 1,
+      total_market_value: 1200,
+      cash: -1005,
+      net_value: 195,
+      total_return: 215,
+      total_return_pct: 21.39,
+      position_ratio_pct: 543.36,
+      valuation_complete: true,
+    },
+  ],
+};
+
+const portfolioSummary = {
+  data_source: "mock",
+  cost_basis_method: "weighted_average",
+  note: "账户汇总说明",
+  scope: "ALL",
+  account_id: null,
+  account_count: 1,
+  position_count: 1,
+  transaction_count: 1,
+  active_transaction_count: 1,
+  total_market_value: 1200,
+  total_cost: 1005,
+  cash: -1005,
+  net_value: 195,
+  realized_pnl: 20,
+  unrealized_pnl: 195,
+  dividends: 10,
+  fees: 5,
+  total_return: 225,
+  total_return_pct: 22.39,
+  position_ratio_pct: 543.36,
+  valuation_complete: true,
+  accounts: portfolioAccounts.accounts,
+};
+
+function stubFetch(reverseSpy: ReturnType<typeof vi.fn>, createAccountSpy?: ReturnType<typeof vi.fn>) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes("/api/v1/portfolio/accounts") && init?.method === "POST") {
+        createAccountSpy?.(url, init);
+        return jsonResponse({ ...portfolioAccounts.accounts[0], id: 2, name: "华泰主账户" }, 201);
+      }
+      if (url.includes("/api/v1/portfolio/accounts")) return jsonResponse(portfolioAccounts);
+      if (url.includes("/api/v1/portfolio/summary")) return jsonResponse(portfolioSummary);
       if (url.includes("/api/v1/accounts")) return jsonResponse(accounts);
       if (url.includes("/api/v1/securities?")) return jsonResponse({ items: securities, total: 1, limit: 200, offset: 0 });
       if (url.includes("/api/v1/portfolio/positions")) return jsonResponse(positions);
@@ -263,6 +321,39 @@ describe("PortfolioPage", () => {
     expect(screen.getByTestId("ledger-form")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "删除" })).toBeNull();
     expect(screen.getByRole("button", { name: "冲正" })).toBeInTheDocument();
+  });
+
+  it("renders the account switcher with ALL aggregate and per-account summary", async () => {
+    stubFetch(vi.fn());
+    render(<PortfolioPage />);
+    await waitFor(() => expect(screen.getByTestId("account-switcher")).toBeInTheDocument());
+    expect(screen.getByTestId("account-tab-ALL")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("account-tab-1")).toBeInTheDocument();
+    expect(screen.getByTestId("portfolio-accounts-overview")).toBeInTheDocument();
+    expect(screen.getByTestId("account-row-1")).toHaveTextContent("默认账户");
+    expect(screen.getByTestId("account-row-1")).toHaveTextContent("华泰证券");
+    expect(screen.getByTestId("portfolio-summary")).toHaveTextContent("总资产 (全部账户·1)");
+    expect(screen.getByTestId("portfolio-summary")).toHaveTextContent("195.00");
+    expect(screen.getByTestId("portfolio-summary")).toHaveTextContent("+225.00 (+22.39%)");
+    fireEvent.click(screen.getByTestId("account-tab-1"));
+    await waitFor(() => expect(screen.getByTestId("account-tab-1")).toHaveAttribute("aria-pressed", "true"));
+    await waitFor(() => expect(screen.getByTestId("account-active-meta")).toBeInTheDocument());
+  });
+
+  it("opens the new account modal and submits a create request", async () => {
+    const createSpy = vi.fn();
+    stubFetch(vi.fn(), createSpy);
+    render(<PortfolioPage />);
+    await waitFor(() => expect(screen.getByTestId("account-new")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("account-new"));
+    expect(screen.getByTestId("account-modal")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("account-modal-submit"));
+    expect(screen.getByTestId("account-modal-error")).toHaveTextContent("请填写账户名称");
+    fireEvent.change(screen.getByLabelText("账户名称"), { target: { value: "华泰主账户" } });
+    fireEvent.change(screen.getByLabelText("券商标签"), { target: { value: "华泰证券" } });
+    fireEvent.click(screen.getByTestId("account-modal-submit"));
+    await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId("account-modal")).toBeNull();
   });
 
   it("requires confirmation before reversal", async () => {

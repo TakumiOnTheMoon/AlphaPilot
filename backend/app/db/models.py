@@ -437,3 +437,24 @@ class UserPasskey(Base, TimestampMixin):
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (UniqueConstraint("credential_id", name="uq_user_passkeys_credential_id"),)
+
+
+class PortfolioAccount(Base, TimestampMixin):
+    """Phase Q: multi-account registry for the investment ledger (bookkeeping metadata only).
+
+    NEVER stores broker credentials, tokens or API keys (R2/R5). The append-only
+    ``ledger_transactions.account_id`` still references ``accounts``; this registry adds
+    human-facing labels (broker, default flag, note) and drives the `/portfolio`
+    account switcher and aggregated summary view.
+    """
+
+    __tablename__ = "portfolio_accounts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    broker_label: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    currency: Mapped[str] = mapped_column(String(8), nullable=False, default="CNY")
+    is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    __table_args__ = (UniqueConstraint("name", name="uq_portfolio_accounts_name"),)

@@ -17,6 +17,7 @@ from app.api.backtest import router as backtest_router
 from app.api.journal import router as journal_router
 from app.api.ledger import router as ledger_router
 from app.api.portfolio import router as portfolio_router
+from app.api.portfolio_accounts import router as portfolio_accounts_router
 from app.api.portfolio_risk import router as portfolio_risk_router
 from app.api.reconciliation import router as reconciliation_router
 from app.api.research import router as research_router
@@ -83,6 +84,7 @@ def create_app() -> FastAPI:
     app.include_router(screener_router, prefix=settings.api_prefix)
     app.include_router(ledger_router, prefix=settings.api_prefix)
     app.include_router(portfolio_router, prefix=settings.api_prefix)
+    app.include_router(portfolio_accounts_router, prefix=settings.api_prefix)
     app.include_router(portfolio_risk_router, prefix=settings.api_prefix)
     app.include_router(reconciliation_router, prefix=settings.api_prefix)
     app.include_router(journal_router, prefix=settings.api_prefix)

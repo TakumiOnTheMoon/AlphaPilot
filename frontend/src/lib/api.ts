@@ -694,6 +694,81 @@ export function fetchPortfolioRiskReport(accountId?: number): Promise<PortfolioR
   return getJson<PortfolioRiskReport>(`/api/v1/portfolio/risk-report${qs}`);
 }
 
+// ---- Phase Q: multi-account ledger management + aggregated summary ----
+
+export interface PortfolioAccountSummary {
+  id: number;
+  name: string;
+  broker_label: string | null;
+  currency: string;
+  is_default: boolean;
+  note: string | null;
+  ledger_account_id: number | null;
+  position_count: number;
+  transaction_count: number;
+  total_market_value: number;
+  cash: number;
+  net_value: number;
+  total_return: number;
+  total_return_pct: number | null;
+  position_ratio_pct: number | null;
+  valuation_complete: boolean;
+}
+
+export interface PortfolioAccountsResponse {
+  data_source: string;
+  note: string;
+  count: number;
+  total_net_value: number;
+  accounts: PortfolioAccountSummary[];
+}
+
+export interface PortfolioSummaryResponse {
+  data_source: string;
+  cost_basis_method: string;
+  note: string;
+  scope: "single" | "ALL";
+  account_id: number | null;
+  account_count: number;
+  position_count: number;
+  transaction_count: number;
+  active_transaction_count: number;
+  total_market_value: number;
+  total_cost: number;
+  cash: number;
+  net_value: number;
+  realized_pnl: number;
+  unrealized_pnl: number | null;
+  dividends: number;
+  fees: number;
+  total_return: number;
+  total_return_pct: number | null;
+  position_ratio_pct: number | null;
+  valuation_complete: boolean;
+  accounts: PortfolioAccountSummary[];
+}
+
+export function fetchPortfolioAccounts(): Promise<PortfolioAccountsResponse> {
+  return getJson<PortfolioAccountsResponse>("/api/v1/portfolio/accounts");
+}
+
+export function createPortfolioAccount(payload: {
+  name: string;
+  broker_label?: string | null;
+  currency?: string;
+  is_default?: boolean;
+  note?: string | null;
+}): Promise<PortfolioAccountSummary> {
+  return postJson<PortfolioAccountSummary>("/api/v1/portfolio/accounts", payload);
+}
+
+export function fetchPortfolioSummary(
+  accountId?: number | "ALL",
+): Promise<PortfolioSummaryResponse> {
+  const qs = accountId !== undefined ? `?account_id=${encodeURIComponent(String(accountId))}` : "";
+  return getJson<PortfolioSummaryResponse>(`/api/v1/portfolio/summary${qs}`);
+}
+
 // ---- Phase P: portfolio reconciliation report (ledger identity check + export) ----
 
 export interface ReconciliationPosition {
