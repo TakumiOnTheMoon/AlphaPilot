@@ -631,6 +631,69 @@ export function fetchJournalStats(params?: {
   return getJson<JournalStatsResponse>(`/api/v1/portfolio/journal-stats${qs}`);
 }
 
+// ---- Phase P: portfolio risk check (monthly return matrix + concentration + drawdown) ----
+
+export interface RiskPosition {
+  security_id: number;
+  code: string;
+  name: string;
+  board_type: string;
+  industry: string | null;
+  is_st: boolean;
+  quantity: number;
+  total_cost: number;
+  market_value: number | null;
+  weight_pct: number | null;
+}
+
+export interface MonthlyReturnCell {
+  year: number;
+  month: number;
+  return_pct: number;
+  start_equity: number;
+  end_equity: number;
+}
+
+export interface DrawdownInfo {
+  current_drawdown_pct: number;
+  max_drawdown_pct: number;
+  max_drawdown_start: string | null;
+  max_drawdown_trough: string | null;
+  recovery_days: number | null;
+  recovered: boolean;
+}
+
+export interface RiskHint {
+  code: string;
+  level: "info" | "warning";
+  message: string;
+}
+
+export interface PortfolioRiskReport {
+  data_source: string;
+  note: string;
+  as_of: string | null;
+  position_count: number;
+  total_market_value: number;
+  total_cost: number;
+  cash: number;
+  cash_share_pct: number | null;
+  invested_share_pct: number | null;
+  cr1_pct: number;
+  cr3_pct: number;
+  cr5_pct: number;
+  hhi: number | null;
+  top_positions: RiskPosition[];
+  monthly_returns: MonthlyReturnCell[];
+  drawdown: DrawdownInfo;
+  hints: RiskHint[];
+}
+
+export function fetchPortfolioRiskReport(accountId?: number): Promise<PortfolioRiskReport> {
+  const qs = accountId !== undefined ? `?account_id=${accountId}` : "";
+  return getJson<PortfolioRiskReport>(`/api/v1/portfolio/risk-report${qs}`);
+}
+
 // ---- Phase O: stock screener (read-only, no network) ----
 
 export interface ScreenerItem {

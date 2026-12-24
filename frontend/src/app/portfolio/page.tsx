@@ -10,6 +10,7 @@ import BoardWeightChart from "@/components/BoardWeightChart";
 import CsvImportPanel from "@/components/CsvImportPanel";
 import IndustryWeightChart from "@/components/IndustryWeightChart";
 import JournalStatsCard from "@/components/JournalStatsCard";
+import PortfolioRiskCard from "@/components/PortfolioRiskCard";
 import {
   ApiError,
   createAccount,
@@ -20,6 +21,7 @@ import {
   fetchLedgerTransactions,
   fetchPortfolioAttribution,
   fetchPortfolioPositions,
+  fetchPortfolioRiskReport,
   fetchSecurities,
   reverseLedgerTransaction,
   type Account,
@@ -29,6 +31,7 @@ import {
   type LedgerTransaction,
   type PortfolioAttributionResponse,
   type PortfolioPositionsResponse,
+  type PortfolioRiskReport,
   type SecuritySummary,
   type TransactionType,
 } from "@/lib/api";
@@ -84,6 +87,7 @@ export default function PortfolioPage() {
   const [txTypeFilter, setTxTypeFilter] = useState<TransactionType | "">("");
   const [journalRange, setJournalRange] = useState<JournalRange>("ALL");
   const [journalStats, setJournalStats] = useState<JournalStatsResponse | null>(null);
+  const [riskReport, setRiskReport] = useState<PortfolioRiskReport | null>(null);
   const [form, setForm] = useState<TransactionFormValues>(() => emptyForm(0));
   const [formErrors, setFormErrors] = useState<FormErrors>({});
   const [formNotice, setFormNotice] = useState<string | null>(null);
@@ -129,6 +133,9 @@ export default function PortfolioPage() {
         await fetchJournalStats({ account_id: activeId || undefined, range: journalRange }).catch(
           () => null,
         ),
+      );
+      setRiskReport(
+        await fetchPortfolioRiskReport(activeId || undefined).catch(() => null),
       );
       setState("ok");
     } catch (err) {
@@ -425,6 +432,8 @@ export default function PortfolioPage() {
               onExportCsv={onExportLedgerCsv}
             />
           )}
+
+          {riskReport && <PortfolioRiskCard report={riskReport} />}
 
           <h2 className="mb-2 text-lg font-medium">录入交易流水</h2>
           <form

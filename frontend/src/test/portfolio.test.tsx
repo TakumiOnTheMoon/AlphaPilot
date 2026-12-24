@@ -106,6 +106,7 @@ function stubFetch(reverseSpy: ReturnType<typeof vi.fn>) {
       if (url.includes("/api/v1/portfolio/positions")) return jsonResponse(positions);
       if (url.includes("/api/v1/portfolio/attribution")) return jsonResponse(attribution);
       if (url.includes("/api/v1/portfolio/journal-stats")) return jsonResponse(journalStats);
+      if (url.includes("/api/v1/portfolio/risk-report")) return jsonResponse(riskReport);
       if (url.includes("/reverse")) {
         reverseSpy(url);
         return jsonResponse({ ...transactions.items[0], id: 8, tx_type: "REVERSAL", reverses_tx_id: 7 }, 201);
@@ -117,6 +118,52 @@ function stubFetch(reverseSpy: ReturnType<typeof vi.fn>) {
     }),
   );
 }
+
+const riskReport = {
+  data_source: "mock",
+  note: "风险体检说明",
+  as_of: "2026-06-30",
+  position_count: 3,
+  total_market_value: 1000,
+  total_cost: 900,
+  cash: 10,
+  cash_share_pct: 0.99,
+  invested_share_pct: 99.01,
+  cr1_pct: 60,
+  cr3_pct: 100,
+  cr5_pct: 100,
+  hhi: 0.46,
+  top_positions: [
+    {
+      security_id: 1,
+      code: "600000",
+      name: "测试银行(MOCK)",
+      board_type: "MAIN",
+      industry: "银行",
+      is_st: false,
+      quantity: 100,
+      total_cost: 500,
+      market_value: 600,
+      weight_pct: 60,
+    },
+  ],
+  monthly_returns: [
+    { year: 2026, month: 1, return_pct: 10, start_equity: 1000, end_equity: 1100 },
+    { year: 2026, month: 2, return_pct: -5, start_equity: 1100, end_equity: 1045 },
+  ],
+  drawdown: {
+    current_drawdown_pct: 5,
+    max_drawdown_pct: 20,
+    max_drawdown_start: "2026-01-20",
+    max_drawdown_trough: "2026-02-10",
+    recovery_days: 0,
+    recovered: false,
+  },
+  hints: [
+    { code: "single_position_concentration", level: "warning", message: "单一持仓占比 60.00% 超过阈值 35%" },
+    { code: "cash_low", level: "warning", message: "现金占比 0.99% 低于阈值 5%" },
+  ],
+};
 
 const journalStats = {
   data_source: "mock",
@@ -173,7 +220,7 @@ describe("PortfolioPage", () => {
     await waitFor(() => expect(screen.getByTestId("portfolio-summary")).toBeInTheDocument());
     expect(screen.getAllByText("Mock Data 估值").length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText("1,200.00").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText("测试银行(MOCK)")).toBeInTheDocument();
+    expect(screen.getAllByText("测试银行(MOCK)").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByTestId("ledger-form")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "删除" })).toBeNull();
     expect(screen.getByRole("button", { name: "冲正" })).toBeInTheDocument();
@@ -219,5 +266,19 @@ describe("PortfolioPage", () => {
     const rangeButton = screen.getByTestId("journal-range-3M");
     fireEvent.click(rangeButton);
     await waitFor(() => expect(rangeButton).toHaveAttribute("aria-pressed", "true"));
+  });
+
+  it("renders the portfolio risk card with concentration, drawdown and heatmap", async () => {
+    stubFetch(vi.fn());
+    render(<PortfolioPage />);
+    await waitFor(() => expect(screen.getByTestId("portfolio-risk-card")).toBeInTheDocument());
+    expect(screen.getByTestId("risk-cr1")).toHaveTextContent("60.00%");
+    expect(screen.getByTestId("risk-hhi")).toHaveTextContent("0.4600");
+    expect(screen.getByTestId("risk-max-drawdown")).toHaveTextContent("-20.00%");
+    expect(screen.getByTestId("risk-hint-single_position_concentration")).toBeInTheDocument();
+    expect(screen.getByTestId("risk-hint-cash_low")).toBeInTheDocument();
+    expect(screen.getByTestId("monthly-return-heatmap")).toBeInTheDocument();
+    expect(screen.getByTestId("heatmap-cell-2026-1")).toBeInTheDocument();
+    expect(screen.getByTestId("heatmap-cell-2026-2")).toBeInTheDocument();
   });
 });
