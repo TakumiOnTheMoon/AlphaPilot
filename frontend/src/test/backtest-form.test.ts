@@ -124,7 +124,20 @@ describe("phase J grid form validation", () => {
       strategy: "MA_CROSS",
       split_date: "2026-03-01",
       param_grid: { fast_window: [3, 5, 10], slow_window: [15, 20, 30] },
+      sort_by: "in_sample_total_return",
     });
+    const sharpePayload = buildGridSearchPayload(
+      { ...initialBacktestGridForm(), sort_by: "in_sample_sharpe" },
+      form,
+    );
+    expect(sharpePayload.sort_by).toBe("in_sample_sharpe");
+    expect(
+      validateBacktestGridForm(
+        { ...initialBacktestGridForm(), sort_by: "oos_return" as never },
+        "MA_CROSS",
+        "2026-03-01",
+      ).sort_by,
+    ).toBeTruthy();
     const momPayload = buildGridSearchPayload(initialBacktestGridForm(), {
       ...form,
       strategy: "MOMENTUM",

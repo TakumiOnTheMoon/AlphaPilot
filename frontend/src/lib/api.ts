@@ -628,6 +628,9 @@ export interface BacktestMetrics {
   total_return_pct: number;
   annualized_return_pct: number;
   max_drawdown_pct: number;
+  sharpe_ratio?: number;
+  calmar_ratio?: number;
+  risk_free_rate?: number;
   trade_count: number;
   win_rate_pct: number;
   final_cash: number;
@@ -735,7 +738,9 @@ export function fetchBacktestRuns(
 
 
 
-// ---- Phase J: deterministic parameter grid search (IS-ranked, anti-overfitting) ----
+// ---- Phase J/L: deterministic parameter grid search (IS-ranked, anti-overfitting) ----
+
+export type GridSortBy = "in_sample_total_return" | "in_sample_sharpe" | "in_sample_calmar";
 
 export interface GridSearchPayload {
   security_id: number;
@@ -746,10 +751,12 @@ export interface GridSearchPayload {
   initial_cash: number;
   fee_rate: number;
   slippage_bps: number;
+  risk_free_rate?: number;
   market_rules?: Record<string, unknown>;
   fee_model?: Record<string, number>;
   split_date?: string;
   in_sample_ratio?: number;
+  sort_by?: GridSortBy;
   persist?: boolean;
 }
 
@@ -768,6 +775,7 @@ export interface GridSearchResponse {
   skipped_invalid: number;
   max_combinations: number;
   sort_by: string;
+  risk_free_rate?: number;
   split_config: Record<string, unknown>;
   market_rules: Record<string, unknown>;
   fee_model: Record<string, number>;
@@ -828,5 +836,35 @@ export function fetchDataSource(): Promise<DataSourceResponse> {
 
 export function triggerSyncNow(): Promise<SyncNowResponse> {
   return request<SyncNowResponse>("/api/v1/system/sync-now", { method: "POST" });
+}
+
+// ---- Phase L: controlled historical backfill & sync audit log ----
+
+export interface BackfillPayload {
+  security_codes?: string[];
+  start_date: string;
+  end_date: string;
+}
+
+export interface SyncRunListResponse {
+  items: SyncRunOut[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export function triggerBackfill(payload: BackfillPayload): Promise<SyncNowResponse> {
+  return postJson<SyncNowResponse>("/api/v1/system/backfill", payload);
+}
+
+export function fetchSyncRuns(
+  query: { limit?: number; offset?: number } = {},
+): Promise<SyncRunListResponse> {
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) {
+    if (v !== undefined && v !== null) params.set(k, String(v));
+  }
+  const qs = params.toString();
+  return getJson<SyncRunListResponse>(`/api/v1/system/sync-runs${qs ? `?${qs}` : ""}`);
 }
 

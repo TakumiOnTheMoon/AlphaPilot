@@ -13,9 +13,10 @@ import { formatDateTime } from "@/lib/format";
 interface Props {
   compact?: boolean;
   onSynced?: () => void;
+  refreshKey?: number;
 }
 
-export function DataSourceBanner({ compact = false, onSynced }: Props) {
+export function DataSourceBanner({ compact = false, onSynced, refreshKey = 0 }: Props) {
   const [data, setData] = useState<DataSourceResponse | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -33,7 +34,7 @@ export function DataSourceBanner({ compact = false, onSynced }: Props) {
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, refreshKey]);
 
   const remaining = syncRemainingSeconds(
     data?.last_sync?.started_at,

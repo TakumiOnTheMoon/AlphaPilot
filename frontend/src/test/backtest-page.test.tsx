@@ -22,6 +22,9 @@ const run = {
     total_return_pct: 4.2,
     annualized_return_pct: 8.4,
     max_drawdown_pct: 1.5,
+    sharpe_ratio: 1.25,
+    calmar_ratio: 2.8,
+    risk_free_rate: 0.02,
     trade_count: 1,
     win_rate_pct: 100,
     final_cash: 104200,
@@ -50,8 +53,8 @@ const run = {
     { date: "2026-01-02", equity: 102100, cash: 0, position: 10000, close: 3165 },
   ],
   split_config: { split_date: "2026-01-02" },
-  in_sample_metrics: { total_return_pct: 1.0, max_drawdown_pct: 0.5, win_rate_pct: 100, trade_count: 1 },
-  oos_metrics: { total_return_pct: 3.2, max_drawdown_pct: 1.0, win_rate_pct: 100, trade_count: 1 },
+  in_sample_metrics: { total_return_pct: 1.0, sharpe_ratio: 0.8, calmar_ratio: 1.2, max_drawdown_pct: 0.5, win_rate_pct: 100, trade_count: 1 },
+  oos_metrics: { total_return_pct: 3.2, sharpe_ratio: 1.1, calmar_ratio: 2.1, max_drawdown_pct: 1.0, win_rate_pct: 100, trade_count: 1 },
   blocked_signals: [
     { reason: "LIMIT_UP_BLOCKED", side: "BUY", signal_date: "2026-01-01", fill_date: "2026-01-02", detail: "开盘触及涨停" },
   ],
@@ -72,13 +75,15 @@ function stubFetch() {
         ]);
       }
       if (url.includes("/api/v1/backtest/grid-search")) {
+        const payload = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
         return jsonResponse({
           strategy: "MA_CROSS",
           total_combinations: 4,
           evaluated: 3,
           skipped_invalid: 1,
           max_combinations: 25,
-          sort_by: "in_sample_total_return_pct",
+          sort_by: typeof payload.sort_by === "string" ? payload.sort_by : "in_sample_total_return",
+          risk_free_rate: 0.02,
           split_config: { split_date: "2026-03-01" },
           market_rules: { board_type: "MAIN", limit_up_pct: 10, limit_down_pct: 10 },
           fee_model: {},
@@ -86,15 +91,15 @@ function stubFetch() {
             {
               rank: 1,
               params: { fast_window: 3, slow_window: 20 },
-              in_sample_metrics: { total_return_pct: 12.5, max_drawdown_pct: 2.0 },
-              oos_metrics: { total_return_pct: 6.25, max_drawdown_pct: 3.0 },
+              in_sample_metrics: { total_return_pct: 12.5, sharpe_ratio: 1.42, calmar_ratio: 2.1, max_drawdown_pct: 2.0 },
+              oos_metrics: { total_return_pct: 6.25, sharpe_ratio: 0.9, calmar_ratio: 1.1, max_drawdown_pct: 3.0 },
               oos_degradation: 6.25,
             },
             {
               rank: 2,
               params: { fast_window: 5, slow_window: 20 },
-              in_sample_metrics: { total_return_pct: 4.2, max_drawdown_pct: 1.0 },
-              oos_metrics: { total_return_pct: 10.0, max_drawdown_pct: 1.5 },
+              in_sample_metrics: { total_return_pct: 4.2, sharpe_ratio: 0.7, calmar_ratio: 1.3, max_drawdown_pct: 1.0 },
+              oos_metrics: { total_return_pct: 10.0, sharpe_ratio: 1.5, calmar_ratio: 2.4, max_drawdown_pct: 1.5 },
               oos_degradation: -5.8,
             },
           ],
@@ -132,6 +137,10 @@ describe("BacktestPage", () => {
     expect(createSpy).toHaveBeenCalled();
     expect(screen.getAllByText("+4.20%").length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText("-1.50%").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("夏普比率")).toBeInTheDocument();
+    expect(screen.getByText("卡玛比率")).toBeInTheDocument();
+    expect(screen.getByText("1.25")).toBeInTheDocument();
+    expect(screen.getByText("2.80")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "回测净值曲线" })).toBeInTheDocument();
     expect(screen.getByText("基准净值")).toBeInTheDocument();
     expect(screen.getByText("超额收益(相对基准)")).toBeInTheDocument();
@@ -159,10 +168,22 @@ describe("BacktestPage", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "运行网格扫描" }));
     await waitFor(() => expect(screen.getByTestId("grid-result")).toBeInTheDocument());
-    expect(screen.getByTestId("grid-notice")).toHaveTextContent("按 in_sample_total_return_pct 排序");
+    expect(screen.getByTestId("grid-notice")).toHaveTextContent("按 in_sample_total_return 排序");
     expect(screen.getByText("fast_window=3, slow_window=20")).toBeInTheDocument();
     expect(screen.getByText("+12.50%")).toBeInTheDocument();
     expect(screen.getByText("-5.80%")).toBeInTheDocument(); // oos_degradation of rank 2
+
+    // Phase L: IS-only sort selector and dual IS/OOS heatmap.
+    fireEvent.change(screen.getByLabelText("排序依据（仅样本内）"), {
+      target: { value: "in_sample_sharpe" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "运行网格扫描" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("grid-notice")).toHaveTextContent("按 in_sample_sharpe 排序"),
+    );
+    expect(screen.getByTestId("grid-heatmap")).toBeInTheDocument();
+    expect(screen.getByText("样本内 (IS) 总收益")).toBeInTheDocument();
+    expect(screen.getByText("样本外 (OOS) 总收益")).toBeInTheDocument();
 
     // Backfill the rank-1 parameters into the main backtest form.
     fireEvent.click(screen.getAllByRole("button", { name: "回填参数" })[0]);

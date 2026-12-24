@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { DataSourceBanner } from "@/components/DataSourceBanner";
 import { EquityCurveChart } from "@/components/EquityCurveChart";
+import { GridHeatmap } from "@/components/GridHeatmap";
 import { EmptyState, ErrorState, LoadingState } from "@/components/StateViews";
 import {
   ApiError,
@@ -320,10 +321,12 @@ export default function BacktestPage() {
               <h2 className="mb-2 text-lg font-medium">
                 回测结果 #{current.id} · {current.strategy_name} · {current.code} {current.name}
               </h2>
-              <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
+              <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
                 <MetricCard label="总收益率" value={formatMetricPct(current.metrics.total_return_pct)} />
                 <MetricCard label="年化收益率" value={formatMetricPct(current.metrics.annualized_return_pct)} />
                 <MetricCard label="最大回撤" value={formatMetricPct(-Math.abs(current.metrics.max_drawdown_pct))} />
+                <MetricCard label="夏普比率" value={formatRatio(current.metrics.sharpe_ratio)} />
+                <MetricCard label="卡玛比率" value={formatRatio(current.metrics.calmar_ratio)} />
                 <MetricCard label="胜率" value={formatMetricPct(current.metrics.win_rate_pct)} />
                 <MetricCard label="交易次数" value={String(current.metrics.trade_count)} />
                 {current.benchmark_metrics && current.benchmark_metrics.excess_return_pct !== undefined && (
@@ -336,7 +339,9 @@ export default function BacktestPage() {
                   <div className="rounded border border-slate-200 p-3 text-xs dark:border-slate-700">
                     <div className="font-semibold">样本内 (IS)</div>
                     <div className="mt-1">
-                      收益 {formatMetricPct(current.in_sample_metrics?.total_return_pct)} · 回撤{" "}
+                      收益 {formatMetricPct(current.in_sample_metrics?.total_return_pct)} · 夏普{" "}
+                      {formatRatio(current.in_sample_metrics?.sharpe_ratio)} · 卡玛{" "}
+                      {formatRatio(current.in_sample_metrics?.calmar_ratio)} · 回撤{" "}
                       {formatMetricPct(current.in_sample_metrics?.max_drawdown_pct)} · 胜率{" "}
                       {formatMetricPct(current.in_sample_metrics?.win_rate_pct)} · 交易{" "}
                       {current.in_sample_metrics?.trade_count ?? 0}
@@ -345,7 +350,9 @@ export default function BacktestPage() {
                   <div className="rounded border border-slate-200 p-3 text-xs dark:border-slate-700">
                     <div className="font-semibold">样本外 (OOS)</div>
                     <div className="mt-1">
-                      收益 {formatMetricPct(current.oos_metrics?.total_return_pct)} · 回撤{" "}
+                      收益 {formatMetricPct(current.oos_metrics?.total_return_pct)} · 夏普{" "}
+                      {formatRatio(current.oos_metrics?.sharpe_ratio)} · 卡玛{" "}
+                      {formatRatio(current.oos_metrics?.calmar_ratio)} · 回撤{" "}
                       {formatMetricPct(current.oos_metrics?.max_drawdown_pct)} · 胜率{" "}
                       {formatMetricPct(current.oos_metrics?.win_rate_pct)} · 交易{" "}
                       {current.oos_metrics?.trade_count ?? 0}
@@ -427,9 +434,9 @@ export default function BacktestPage() {
           <section data-testid="backtest-grid" className="mb-6 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
             <h2 className="mb-1 text-lg font-medium">参数网格扫描（防过拟合：仅按样本内指标排序）</h2>
             <p className="mb-3 text-xs text-slate-500">
-              对白名单策略做确定性网格扫描（单次最多 25 组，非法组合自动过滤）；必须填写样本外切分日期；结果严格按样本内（IS）总收益排序，绝不按样本外（OOS）挑参，并标注过拟合退化值（IS−OOS）。
+              对白名单策略做确定性网格扫描（单次最多 25 组，非法组合自动过滤）；必须填写样本外切分日期；结果严格按样本内（IS）总收益 / 夏普 / 卡玛排序，绝不按样本外（OOS）挑参，并标注过拟合退化值（IS−OOS）。
             </p>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-5">
               {form.strategy === "MA_CROSS" ? (
                 <>
                   <Field label="快线候选（逗号分隔）" error={gridErrors.fast_windows}>
@@ -449,6 +456,18 @@ export default function BacktestPage() {
                   </Field>
                 </>
               )}
+              <Field label="排序依据（仅样本内）" error={gridErrors.sort_by}>
+                <select
+                  aria-label="排序依据（仅样本内）"
+                  value={gridForm.sort_by}
+                  onChange={(e) => setGridField("sort_by", e.target.value as BacktestGridFormValues["sort_by"])}
+                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+                >
+                  <option value="in_sample_total_return">IS 总收益</option>
+                  <option value="in_sample_sharpe">IS 夏普比率</option>
+                  <option value="in_sample_calmar">IS 卡玛比率</option>
+                </select>
+              </Field>
               <Field label="样本外切分日期（复用主表单）" error={gridErrors.split_date}>
                 <input type="date" aria-label="网格样本外切分日期" value={form.split_date} onChange={(e) => setField("split_date", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800" />
               </Field>
@@ -473,6 +492,8 @@ export default function BacktestPage() {
                       <th className="px-3 py-2">排名(按IS)</th>
                       <th className="px-3 py-2">参数组合</th>
                       <th className="px-3 py-2 text-right">IS 总收益</th>
+                      <th className="px-3 py-2 text-right">IS 夏普</th>
+                      <th className="px-3 py-2 text-right">IS 卡玛</th>
                       <th className="px-3 py-2 text-right">IS 最大回撤</th>
                       <th className="px-3 py-2 text-right">OOS 总收益</th>
                       <th className="px-3 py-2 text-right">OOS 最大回撤</th>
@@ -490,6 +511,8 @@ export default function BacktestPage() {
                             .join(", ")}
                         </td>
                         <td className="px-3 py-2 text-right">{formatMetricPct(row.in_sample_metrics.total_return_pct)}</td>
+                        <td className="px-3 py-2 text-right">{formatRatio(row.in_sample_metrics.sharpe_ratio)}</td>
+                        <td className="px-3 py-2 text-right">{formatRatio(row.in_sample_metrics.calmar_ratio)}</td>
                         <td className="px-3 py-2 text-right">{formatMetricPct(-Math.abs(row.in_sample_metrics.max_drawdown_pct))}</td>
                         <td className="px-3 py-2 text-right">{formatMetricPct(row.oos_metrics.total_return_pct)}</td>
                         <td className="px-3 py-2 text-right">{formatMetricPct(-Math.abs(row.oos_metrics.max_drawdown_pct))}</td>
@@ -509,6 +532,7 @@ export default function BacktestPage() {
                 </table>
               </div>
             )}
+            {gridResult && <GridHeatmap rows={gridResult.rows} strategy={gridResult.strategy} />}
           </section>
 
           <h2 className="mb-2 text-lg font-medium">历史回测记录</h2>
@@ -583,5 +607,10 @@ function MetricCard({ label, value }: { label: string; value: string }) {
       <div className="mt-1 font-semibold tabular-nums">{value}</div>
     </div>
   );
+}
+
+function formatRatio(value: number | null | undefined): string {
+  if (value === null || value === undefined || Number.isNaN(value)) return "--";
+  return value.toFixed(2);
 }
 

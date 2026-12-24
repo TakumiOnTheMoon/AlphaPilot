@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { DataSourceBanner } from "@/components/DataSourceBanner";
+import { SystemSyncPanel } from "@/components/SystemSyncPanel";
 import { ErrorState, LoadingState } from "@/components/StateViews";
 import { ApiError, fetchDataHealth, fetchMcpTools, type DataHealthResponse, type MCPToolsResponse } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
@@ -13,9 +14,10 @@ export default function SystemHealthPage() {
   const [data, setData] = useState<DataHealthResponse | null>(null);
   const [mcp, setMcp] = useState<MCPToolsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [bannerRefresh, setBannerRefresh] = useState(0);
 
-  const load = useCallback(async () => {
-    setState("loading");
+  const load = useCallback(async (showLoading = true) => {
+    if (showLoading) setState("loading");
     setError(null);
     try {
       const [health, tools] = await Promise.all([fetchDataHealth(), fetchMcpTools()]);
@@ -29,16 +31,22 @@ export default function SystemHealthPage() {
   }, []);
 
   useEffect(() => {
-    void load();
+    void load(true);
   }, [load]);
 
   return (
     <main className="mx-auto max-w-6xl p-4 sm:p-6">
       <h1 className="mb-4 text-xl font-semibold">数据健康</h1>
-      <DataSourceBanner onSynced={() => void load()} />
+      <DataSourceBanner refreshKey={bannerRefresh} onSynced={() => void load(false)} />
+      <SystemSyncPanel
+        onChanged={() => {
+          setBannerRefresh((n) => n + 1);
+          void load(false);
+        }}
+      />
 
       {state === "loading" && <LoadingState />}
-      {state === "error" && <ErrorState message={error ?? "unknown"} onRetry={() => void load()} />}
+      {state === "error" && <ErrorState message={error ?? "unknown"} onRetry={() => void load(true)} />}
 
       {state === "ok" && data && (
         <>

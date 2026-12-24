@@ -3,6 +3,7 @@ import type {
   BacktestRunCreatePayload,
   BacktestStrategy,
   GridSearchPayload,
+  GridSortBy,
 } from "@/lib/api";
 
 export interface BacktestFormValues {
@@ -164,6 +165,7 @@ export interface BacktestGridFormValues {
   slow_windows: string;
   lookback_windows: string;
   threshold_pcts: string;
+  sort_by: GridSortBy;
 }
 
 export type BacktestGridErrors = Partial<
@@ -176,6 +178,7 @@ export function initialBacktestGridForm(): BacktestGridFormValues {
     slow_windows: "15,20,30",
     lookback_windows: "5,10,20",
     threshold_pcts: "1,2,5",
+    sort_by: "in_sample_total_return",
   };
 }
 
@@ -212,6 +215,9 @@ export function validateBacktestGridForm(
 ): BacktestGridErrors {
   const errors: BacktestGridErrors = {};
   if (!splitDate.trim()) errors.split_date = "网格扫描必须填写样本外切分日期";
+  if (!["in_sample_total_return", "in_sample_sharpe", "in_sample_calmar"].includes(grid.sort_by)) {
+    errors.sort_by = "排序依据仅允许样本内指标（总收益/夏普/卡玛）";
+  }
   if (strategy === "MA_CROSS") {
     const fastErr = checkNumberList(grid.fast_windows, "快线窗口", 2, 60, true);
     const slowErr = checkNumberList(grid.slow_windows, "慢线窗口", 3, 200, true);
@@ -253,6 +259,6 @@ export function buildGridSearchPayload(
           lookback_window: parseNumberList(grid.lookback_windows),
           threshold_pct: parseNumberList(grid.threshold_pcts),
         };
-  return { ...base, param_grid };
+  return { ...base, param_grid, sort_by: grid.sort_by };
 }
 
