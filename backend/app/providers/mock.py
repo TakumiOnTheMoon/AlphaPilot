@@ -187,3 +187,39 @@ class MockMarketDataProvider:
                 )
             )
         return bars
+
+    def get_simulated_quotes(
+        self, symbols: list[str] | None = None, *, timestamp: str | None = None
+    ) -> list[dict[str, object]]:
+        """Deterministic in-memory quote snapshots for tests/demo (Phase T; zero network)."""
+        from app.services.quote_sources import canonical_symbol
+
+        ts = timestamp or "2026-06-30T15:00:00+08:00"
+        by_symbol: dict[str, InstrumentDTO] = {
+            f"{inst.code}.{inst.exchange}": inst for inst in self._instruments
+        }
+        targets = [canonical_symbol(s) for s in symbols] if symbols else sorted(by_symbol.keys())
+        out: list[dict[str, object]] = []
+        for idx, symbol in enumerate(targets):
+            inst = by_symbol.get(symbol)
+            code, _, exchange = symbol.partition(".")
+            base = self._bases.get(code)
+            if base is None:
+                continue
+            wave = math.sin((idx + 1) * 1.37)
+            price = round(max(0.01, base * (1.0 + 0.002 * wave)), 2)
+            change = round(0.15 * wave, 2)
+            out.append(
+                {
+                    "symbol": symbol,
+                    "code": code,
+                    "exchange": exchange,
+                    "name": inst.name if inst else None,
+                    "price": price,
+                    "change_pct": change,
+                    "volume": float(1_000_000 + (idx % 5) * 100_000),
+                    "timestamp": ts,
+                    "source": "mock",
+                }
+            )
+        return out

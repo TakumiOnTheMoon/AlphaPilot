@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -22,6 +23,7 @@ from app.api.ledger import router as ledger_router
 from app.api.portfolio import router as portfolio_router
 from app.api.portfolio_accounts import router as portfolio_accounts_router
 from app.api.portfolio_risk import router as portfolio_risk_router
+from app.api.quotes import router as quotes_router
 from app.api.reconciliation import router as reconciliation_router
 from app.api.research import router as research_router
 from app.api.routes import router as system_router
@@ -30,6 +32,7 @@ from app.api.system_sync import router as sync_router
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.logging import configure_logging, get_logger
+from app.services.realtime_quotes import direct_poll_loop
 from app.worker.scheduler import SchedulerBoundary
 
 logger = get_logger(__name__)
@@ -40,14 +43,27 @@ async def lifespan(_: FastAPI):
     """Start the single APScheduler boundary only when explicitly enabled (ADR-0007)."""
     settings = get_settings()
     boundary: SchedulerBoundary | None = None
+    direct_task: asyncio.Task[None] | None = None
     if settings.scheduler_enabled or settings.auto_sync_enabled:
         boundary = SchedulerBoundary()
         if not boundary.start():
             logger.warning("scheduler not started (leader lock held by another instance)")
             boundary = None
+    if settings.realtime_quotes_mode == "direct":
+        direct_task = asyncio.create_task(direct_poll_loop())
+        logger.info(
+            "direct realtime quote poller started (interval=%ss)",
+            settings.realtime_poll_interval_seconds,
+        )
     try:
         yield
     finally:
+        if direct_task is not None:
+            direct_task.cancel()
+            try:
+                await direct_task
+            except asyncio.CancelledError:
+                pass
         if boundary is not None:
             boundary.shutdown()
 
@@ -98,6 +114,7 @@ def create_app() -> FastAPI:
     app.include_router(alerts_router, prefix=settings.api_prefix)
     app.include_router(backtest_router, prefix=settings.api_prefix)
     app.include_router(sync_router, prefix=settings.api_prefix)
+    app.include_router(quotes_router, prefix=settings.api_prefix)
 
     @app.exception_handler(AppError)
     async def _app_error_handler(_: Request, exc: AppError) -> JSONResponse:
