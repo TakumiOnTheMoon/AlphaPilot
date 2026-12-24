@@ -29,6 +29,7 @@ services:
       dockerfile: Dockerfile
       args:
         INSTALL_AKSHARE: ${INSTALL_AKSHARE:-false}
+        INSTALL_BAOSTOCK: ${INSTALL_BAOSTOCK:-false}
     restart: unless-stopped
     environment:
       ENVIRONMENT: ${ENVIRONMENT:-production}
@@ -48,6 +49,9 @@ services:
       AKSHARE_SYNC_INDICES: ${AKSHARE_SYNC_INDICES:-000001.SH,000300.SH,399006.SZ}
       AKSHARE_BACKFILL_TIMEOUT_SECONDS: ${AKSHARE_BACKFILL_TIMEOUT_SECONDS:-300}
       BACKTEST_RISK_FREE_RATE: ${BACKTEST_RISK_FREE_RATE:-0.02}
+      # Phase N: optional free fallback provider (BaoStock; default none = disabled)
+      MARKET_DATA_FALLBACK_PROVIDER: ${MARKET_DATA_FALLBACK_PROVIDER:-none}
+      BAOSTOCK_REQUEST_INTERVAL_SEC: ${BAOSTOCK_REQUEST_INTERVAL_SEC:-1.0}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-alphapilot}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-alphapilot}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"

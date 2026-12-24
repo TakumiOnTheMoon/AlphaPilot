@@ -3,6 +3,7 @@
 FROM python:3.12-slim AS runtime
 
 ARG INSTALL_AKSHARE=false
+ARG INSTALL_BAOSTOCK=false
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -18,9 +19,12 @@ COPY app ./app
 COPY alembic ./alembic
 COPY alembic.ini ./
 
-# Optional real-data adapter: explicitly opt-in at build time, personal research / non-commercial only.
-RUN if [ "$INSTALL_AKSHARE" = "true" ]; then \
-        pip install --no-cache-dir ".[akshare]"; \
+# Optional real-data adapters: explicitly opt-in at build time, personal research / non-commercial only.
+RUN set -e; EXTRAS=""; \
+    if [ "$INSTALL_AKSHARE" = "true" ]; then EXTRAS="$EXTRAS,akshare"; fi; \
+    if [ "$INSTALL_BAOSTOCK" = "true" ]; then EXTRAS="$EXTRAS,baostock"; fi; \
+    if [ -n "$EXTRAS" ]; then \
+        pip install --no-cache-dir ".[${EXTRAS#,}]"; \
     else \
         pip install --no-cache-dir .; \
     fi \

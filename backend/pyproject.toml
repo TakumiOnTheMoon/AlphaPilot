@@ -34,6 +34,11 @@ akshare = [
     "akshare>=1.14,<2",
 ]
 
+# Optional, opt-in 免费备源（BaoStock；仅 MARKET_DATA_FALLBACK_PROVIDER=baostock 时使用）。
+baostock = [
+    "baostock>=0.8.9,<1",
+]
+
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["app*"]

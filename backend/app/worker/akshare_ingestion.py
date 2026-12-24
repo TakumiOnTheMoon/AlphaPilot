@@ -37,23 +37,29 @@ def filter_quality_bars(bars: Sequence[BarDTO]) -> tuple[list[BarDTO], list[BarD
 
 
 def _persist_bars(
-    session, sec: SecurityMaster, code: str, bars: Sequence[BarDTO], run_id: int
+    session,
+    sec: SecurityMaster,
+    code: str,
+    bars: Sequence[BarDTO],
+    run_id: int,
+    *,
+    source: str = "akshare",
 ) -> int:
     written = 0
     for bar in bars:
         captured = datetime.now(UTC)
         existing_raw = session.execute(
             select(RawMarketData.id).where(
-                RawMarketData.provider == "akshare",
+                RawMarketData.provider == source,
                 RawMarketData.security_id == sec.security_id,
                 RawMarketData.raw_security_code == code,
-                RawMarketData.source == "akshare",
+                RawMarketData.source == source,
             )
         ).first()
         if existing_raw is None:
             session.add(
                 RawMarketData(
-                    provider="akshare",
+                    provider=source,
                     security_id=sec.security_id,
                     raw_security_code=code,
                     payload=json.dumps(
@@ -68,7 +74,7 @@ def _persist_bars(
                             "amount": bar.amount,
                         }
                     ),
-                    source="akshare",
+                    source=source,
                     source_version=bar.source_version,
                     captured_at=captured,
                     ingestion_run_id=run_id,
@@ -79,7 +85,7 @@ def _persist_bars(
                 MarketBar.security_id == sec.security_id,
                 MarketBar.trade_date == bar.trade_date,
                 MarketBar.adjust_type == bar.adjust_type,
-                MarketBar.source == "akshare",
+                MarketBar.source == source,
                 MarketBar.revision == bar.revision,
             )
         ).first()
@@ -91,7 +97,7 @@ def _persist_bars(
                     MarketBar.security_id == sec.security_id,
                     MarketBar.trade_date == bar.trade_date,
                     MarketBar.adjust_type == bar.adjust_type,
-                    MarketBar.source != "akshare",
+                    MarketBar.source != source,
                 )
             )
             .scalars()
@@ -114,7 +120,7 @@ def _persist_bars(
                 business_time=bar.business_time or bar.trade_date,
                 disclosed_at=bar.disclosed_at,
                 captured_at=captured,
-                source="akshare",
+                source=source,
                 source_version=bar.source_version,
                 revision=bar.revision,
                 quality_status=DataQualityValidator().validate_bar(bar).status,
@@ -126,8 +132,10 @@ def _persist_bars(
     return written
 
 
-# Public alias used by the Phase K market sync job.
+# Public aliases: default source is "akshare" (Phase K), generic `persist_source_bars`
+# lets the Phase N fallback provider persist with its own `source` (e.g. "baostock").
 persist_akshare_bars = _persist_bars
+persist_source_bars = _persist_bars
 
 
 def run_akshare_ingestion(

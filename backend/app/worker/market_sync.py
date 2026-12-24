@@ -12,6 +12,7 @@ import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 from uuid import uuid4
 
 from apscheduler.schedulers.base import BaseScheduler
@@ -31,7 +32,11 @@ from app.db.models import (
 from app.db.session import session_scope
 from app.providers.akshare import SHANGHAI_TZ, AKShareProvider
 from app.providers.contracts import BarDTO
-from app.worker.akshare_ingestion import filter_quality_bars, persist_akshare_bars
+from app.worker.akshare_ingestion import (
+    filter_quality_bars,
+    persist_akshare_bars,
+    persist_source_bars,
+)
 from app.worker.runner import run_job
 
 logger = get_logger(__name__)
@@ -202,8 +207,18 @@ def _incremental_start(session, sec: SecurityMaster, adjust: str) -> date:
     return max(latest - timedelta(days=3), earliest)
 
 
+def _make_fallback_provider() -> Any | None:
+    """Opt-in fallback provider (only when MARKET_DATA_FALLBACK_PROVIDER=baostock)."""
+    settings = get_settings()
+    if not settings.baostock_fallback_active:
+        return None
+    from app.providers.baostock_provider import BaoStockProvider
+
+    return BaoStockProvider()
+
+
 def _fetch_target_bars(
-    provider: AKShareProvider,
+    provider: Any,
     sec: SecurityMaster,
     is_index: bool,
     start: date,
@@ -355,6 +370,7 @@ def _run_akshare_market_sync_locked(
         written = 0
         succeeded = 0
         targets: list[tuple[SecurityMaster, bool]] = []
+        fallback_provider = _make_fallback_provider()
         with session_scope() as session:
             resolution_errors: list[dict[str, str]] = []
             if security_codes is not None:
@@ -364,16 +380,21 @@ def _run_akshare_market_sync_locked(
             errors.extend(resolution_errors)
             for sec, is_index in targets:
                 label = f"{sec.code}.{sec.exchange}"
+                bar_adjust = "none" if is_index else settings.akshare_adjust
+                if trigger == "backfill":
+                    assert start_date is not None and end_date is not None
+                    window_start, window_end = start_date, end_date
+                else:
+                    window_start = _incremental_start(session, sec, bar_adjust)
+                    window_end = datetime.now(SHANGHAI_TZ).date()
                 try:
-                    bar_adjust = "none" if is_index else settings.akshare_adjust
-                    if trigger == "backfill":
-                        assert start_date is not None and end_date is not None
-                        start, end = start_date, end_date
-                    else:
-                        start = _incremental_start(session, sec, bar_adjust)
-                        end = datetime.now(SHANGHAI_TZ).date()
                     raw_bars = _fetch_target_bars(
-                        active_provider, sec, is_index, start, end, settings.akshare_adjust
+                        active_provider,
+                        sec,
+                        is_index,
+                        window_start,
+                        window_end,
+                        settings.akshare_adjust,
                     )
                     accepted, rejected = filter_quality_bars(raw_bars)
                     if rejected:
@@ -383,8 +404,53 @@ def _run_akshare_market_sync_locked(
                     written += persist_akshare_bars(session, sec, sec.code, accepted, run_id)
                     succeeded += 1
                 except Exception as exc:  # noqa: BLE001
-                    errors.append({"target": label, "error": str(exc)[:500]})
+                    primary_error = str(exc)[:500]
                     logger.warning("akshare sync failed for %s: %s", label, exc)
+                    if fallback_provider is not None:
+                        try:
+                            fb_bars = _fetch_target_bars(
+                                fallback_provider,
+                                sec,
+                                is_index,
+                                window_start,
+                                window_end,
+                                settings.akshare_adjust,
+                            )
+                            fb_accepted, fb_rejected = filter_quality_bars(fb_bars)
+                            if fb_rejected:
+                                logger.warning(
+                                    "baostock quality filtered %d bars for %s",
+                                    len(fb_rejected),
+                                    label,
+                                )
+                            written += persist_source_bars(
+                                session,
+                                sec,
+                                sec.code,
+                                fb_accepted,
+                                run_id,
+                                source="baostock",
+                            )
+                            succeeded += 1
+                            logger.info(
+                                "baostock fallback filled %s after primary failure: %s",
+                                label,
+                                primary_error,
+                            )
+                            continue
+                        except Exception as fb_exc:  # noqa: BLE001
+                            logger.warning("baostock fallback failed for %s: %s", label, fb_exc)
+                            errors.append(
+                                {
+                                    "target": label,
+                                    "error": (
+                                        f"主源失败: {primary_error}; "
+                                        f"备源(baostock)失败: {str(fb_exc)[:250]}"
+                                    ),
+                                }
+                            )
+                            continue
+                    errors.append({"target": label, "error": primary_error})
             if not errors:
                 status = "success"
             elif succeeded > 0:

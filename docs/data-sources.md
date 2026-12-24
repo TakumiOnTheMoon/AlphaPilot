@@ -141,3 +141,34 @@ cd ../frontend && npm run typecheck && npm run test && npm run build
 - 前端 `/backtest` 增加「排序依据（仅样本内）」下拉与原生 SVG `GridHeatmap`（MA_CROSS 的 IS/OOS 双视图参数敏感性热力图）。
 
 
+## 8. BaoStock 免费备源（Phase N，2026-12-24；opt-in 默认关闭）
+
+> 目标：为 AKShare 主源提供免费备源，仅在主源某标的失败且显式配置时触发；默认完全关闭，
+> CI / 常规 `pytest -q` 永不安装、永不发起外网请求。
+
+### 8.1 启用方式（三处显式开启，缺一不生效）
+1. 安装可选依赖：`pip install -e ".[baostock]"`（Docker 构建参数 `INSTALL_BAOSTOCK=true`）；
+2. 环境变量 `MARKET_DATA_FALLBACK_PROVIDER=baostock`（默认 `none`）；
+3. 主源仍为 `MARKET_DATA_PROVIDER=akshare`（备源只在主源同步任务内被调用）。
+
+### 8.2 行为与边界
+- `backend/app/providers/baostock_provider.py` 实现统一 `MarketDataProvider` 契约：
+  日线 `get_daily_bars`、核心指数 `get_index_daily_bars`、`list_instruments`、`trading_days`、
+  `health_check`（仅本地能力检查，不发网络请求）；
+- 复权口径映射：`none → adjustflag 3`、`qfq → 2`、`hfq → 1`；保守 `disclosed_at`（交易日 17:00 Asia/Shanghai）；
+- 复用 `ProviderInvoker`（超时/重试/限流）与 `BAOSTOCK_REQUEST_INTERVAL_SEC` 节流（默认 1.0 秒）；
+- 错误标准化为 `ProviderTimeoutError / ProviderRateLimitedError / ProviderAccessDeniedError / ProviderError`；
+- 同步降级：`app/worker/market_sync.py` 在**主源某标的异常**时，若 `MARKET_DATA_FALLBACK_PROVIDER=baostock`
+  则用 `BaoStockProvider` 重试同一窗口；写入 `raw_market_data` / `market_bars(source="baostock")`，
+  按 ADR-0005 与既有来源双向标记 `is_conflict`，**绝不覆盖 Mock 或主源数据**；
+- 备源也失败时，同步审计 `market_sync_runs.errors` 记录组合错误（`主源失败: ...; 备源(baostock)失败: ...`）；
+- 仍仅限个人研究/学习/非商用，不得对外提供服务或再分发。
+
+### 8.3 验证命令（离线）
+```powershell
+cd backend
+.venv\Scripts\pytest.exe tests/test_baostock_provider.py -q          # DB-free 适配器单测
+.venv\Scripts\pytest.exe tests/test_pg_phase_n.py -q                 # 双源降级 PG 集成（需 PostgreSQL）
+```
+
+

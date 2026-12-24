@@ -57,9 +57,18 @@ class Settings(BaseSettings):
     # Phase L: risk-adjusted backtest ratio annual risk-free rate (default 2.0%).
     backtest_risk_free_rate: float = Field(default=0.02, ge=0, le=0.2)
 
+    # Phase N: optional free fallback provider (BaoStock; opt-in, default none = no fallback).
+    market_data_fallback_provider: str = Field(default="none", pattern="^(none|baostock)$")
+    baostock_request_interval_sec: float = 1.0
+
     @property
     def is_postgres(self) -> bool:
         return self.database_url.startswith("postgresql")
+
+    @property
+    def baostock_fallback_active(self) -> bool:
+        """Fallback pulls only run when explicitly configured (never by default)."""
+        return self.market_data_fallback_provider == "baostock"
 
     @property
     def is_mock_provider(self) -> bool:
