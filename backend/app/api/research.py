@@ -150,7 +150,10 @@ def _bar_point(bar: MarketBar) -> BarPoint:
 
 
 @router.get("/market/overview", response_model=MarketOverview)
-def market_overview(db: Session = Depends(get_db)) -> MarketOverview:
+def market_overview(
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> MarketOverview:
     securities = db.execute(select(SecurityMaster)).scalars().all()
     indices = [s for s in securities if s.security_type == "index"]
     stocks = [s for s in securities if s.security_type != "index"]
@@ -205,6 +208,7 @@ def list_securities(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
 ) -> SecurityListResponse:
     stmt = select(SecurityMaster)
     if q:
@@ -231,6 +235,7 @@ def list_securities(
 def market_search(
     q: str = Query(default="", max_length=64, description="本地代码/名称模糊搜索（零外网请求）"),
     db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
 ) -> MarketSearchResponse:
     """Lightweight local security search over stored master data (max 10, no network)."""
     keyword = q.strip()
@@ -275,7 +280,11 @@ def market_search(
 
 
 @router.get("/securities/{security_id}", response_model=SecurityDetail)
-def security_detail(security_id: int, db: Session = Depends(get_db)) -> SecurityDetail:
+def security_detail(
+    security_id: int,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> SecurityDetail:
     sec = _expect(security_id, db)
     latest = _latest_bar(db, security_id)
     return SecurityDetail(
@@ -306,6 +315,7 @@ def security_bars(
     as_of: datetime | None = Query(default=None, description="point-in-time (ADR-0004)"),
     limit: int = Query(default=500, ge=1, le=2000),
     db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
 ) -> BarsResponse:
     from app.domain.quality import is_point_in_time_available
 
@@ -374,7 +384,10 @@ def _watchlist_item_out(item: WatchlistItem, sec: SecurityMaster, db: Session) -
 
 
 @router.get("/watchlists", response_model=list[WatchlistOut])
-def list_watchlists(db: Session = Depends(get_db)) -> list[WatchlistOut]:
+def list_watchlists(
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> list[WatchlistOut]:
     wls = db.execute(select(Watchlist).order_by(Watchlist.id)).scalars().all()
     out: list[WatchlistOut] = []
     for wl in wls:
@@ -542,7 +555,10 @@ def delete_watchlist_item(
 
 
 @router.get("/data-health", response_model=DataHealthResponse)
-def data_health(db: Session = Depends(get_db)) -> DataHealthResponse:
+def data_health(
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> DataHealthResponse:
     settings = get_settings()
     provider = get_market_data_provider()
     hs = provider.health_check()

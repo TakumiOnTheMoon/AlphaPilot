@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import AuthGate from "@/components/AuthGate";
 import CommandPalette from "@/components/CommandPalette";
 import { Nav } from "@/components/Nav";
 import { ThemeProvider } from "@/components/ThemeProvider";
@@ -22,7 +23,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ThemeProvider>
           <Nav />
           <CommandPalette />
-          <div className="min-h-[calc(100vh-3.5rem)] lg:pl-60">{children}</div>
+          <div className="min-h-[calc(100vh-3.5rem)] lg:pl-60">
+            <AuthGate>{children}</AuthGate>
+          </div>
         </ThemeProvider>
       </body>
     </html>

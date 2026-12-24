@@ -75,7 +75,10 @@ def _sync_run_out(run: MarketSyncRun) -> SyncRunOut:
 
 
 @router.get("/system/data-source", response_model=DataSourceResponse)
-def get_data_source(db: Session = Depends(get_db)) -> DataSourceResponse:
+def get_data_source(
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> DataSourceResponse:
     settings = get_settings()
     provider = get_market_data_provider()
     health = provider.health_check()

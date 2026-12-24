@@ -75,6 +75,7 @@ def list_notes(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
 ) -> list[ResearchNoteOut]:
     stmt = select(AiResearchNote, SecurityMaster).join(
         SecurityMaster, AiResearchNote.security_id == SecurityMaster.security_id
@@ -113,7 +114,7 @@ def list_notes(
 
 
 @router.get("/mcp/tools", response_model=MCPToolsResponse)
-def mcp_tools() -> MCPToolsResponse:
+def mcp_tools(_auth: CurrentUser = Depends(require_auth)) -> MCPToolsResponse:
     """List the read-only MCP whitelist and safety boundary."""
     return MCPToolsResponse(
         read_only=True,
@@ -126,6 +127,10 @@ def mcp_tools() -> MCPToolsResponse:
 
 
 @router.post("/mcp/rpc")
-def mcp_rpc(payload: MCPJsonRpcRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
+def mcp_rpc(
+    payload: MCPJsonRpcRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> dict[str, Any]:
     """JSON-RPC 2.0 read-only adapter (tools/list, tools/call over whitelisted tools)."""
     return handle_jsonrpc(payload.model_dump(), db)

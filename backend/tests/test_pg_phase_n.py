@@ -238,7 +238,8 @@ def test_auth_gating_and_login_logout_flow(monkeypatch):
         r_before = client.get("/api/v1/accounts")
         assert r_before.status_code == 401, r_before.text
         assert r_before.json()["detail"]["error"]["code"] == "unauthorized"
-        assert client.get("/api/v1/market/overview").status_code == 200
+        # Phase U: all business routes are gated when AUTH_REQUIRED=true.
+        assert client.get("/api/v1/market/overview").status_code == 401
 
         # Wrong password rejected.
         r_bad = client.post(

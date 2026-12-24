@@ -12,6 +12,7 @@ import {
   verifyPasskeyLogin,
 } from "@/lib/api";
 import { getPasskeyCredential, isPasskeySupported } from "@/lib/webauthn-browser";
+import { sanitizeNextPath } from "@/lib/auth-redirect";
 
 /** Phase N/O login page: password (+ optional 2FA step) or passkey -> session cookie. */
 export default function LoginPage() {
@@ -28,11 +29,11 @@ export default function LoginPage() {
   useEffect(() => {
     setPasskeySupported(isPasskeySupported());
     const params = new URLSearchParams(window.location.search);
-    const target = params.get("next");
-    if (target && target.startsWith("/")) setNext(target);
+    const target = sanitizeNextPath(params.get("next"), "/");
+    setNext(target);
     fetchAuthMe()
       .then((me) => {
-        if (me.authenticated) router.replace(target && target.startsWith("/") ? target : "/");
+        if (me.authenticated) router.replace(target);
       })
       .catch(() => undefined);
   }, [router]);

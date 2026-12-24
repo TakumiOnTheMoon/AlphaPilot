@@ -3,9 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  fetchAuthMe,
   fetchDailyDigests,
   fetchStrategyPresets,
   searchMarketSecurities,
+  type AuthMe,
   type DailyDigest,
   type MarketSearchItem,
   type StrategyPreset,
@@ -41,7 +43,9 @@ export default function CommandPalette() {
   const [stocks, setStocks] = useState<MarketSearchItem[]>([]);
   const [presets, setPresets] = useState<StrategyPreset[]>([]);
   const [digest, setDigest] = useState<DailyDigest | null>(null);
+  const [auth, setAuth] = useState<AuthMe | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const locked = Boolean(auth?.auth_required && !auth.authenticated);
 
   const close = useCallback(() => {
     setOpen(false);
@@ -50,7 +54,22 @@ export default function CommandPalette() {
   }, []);
 
   useEffect(() => {
+    let active = true;
+    fetchAuthMe()
+      .then((me) => {
+        if (!active) return;
+        setAuth(me);
+        if (me.auth_required && !me.authenticated) close();
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [close]);
+
+  useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      if (locked) return;
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setOpen((prev) => !prev);
@@ -59,6 +78,7 @@ export default function CommandPalette() {
       }
     }
     function onOpenEvent() {
+      if (locked) return;
       setOpen(true);
     }
     window.addEventListener("keydown", onKeyDown);
@@ -67,10 +87,10 @@ export default function CommandPalette() {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("alphapilot:command", onOpenEvent);
     };
-  }, []);
+  }, [locked]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || locked) return;
     const timer = window.setTimeout(() => inputRef.current?.focus(), 0);
     fetchStrategyPresets()
       .then((list) => setPresets(Array.isArray(list) ? list : []))
@@ -79,10 +99,10 @@ export default function CommandPalette() {
       .then((res) => setDigest(res.items[0] ?? null))
       .catch(() => setDigest(null));
     return () => window.clearTimeout(timer);
-  }, [open]);
+  }, [open, locked]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || locked) return;
     const keyword = query.trim();
     if (!keyword) {
       setStocks([]);
@@ -102,9 +122,10 @@ export default function CommandPalette() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [open, query]);
+  }, [open, query, locked]);
 
   const items = useMemo<PaletteItem[]>(() => {
+    if (locked) return [];
     const keyword = query.trim().toLowerCase();
     const stockItems: PaletteItem[] = stocks.map((s) => ({
       id: `stock-${s.security_id}`,
@@ -136,7 +157,7 @@ export default function CommandPalette() {
         item.hint.toLowerCase().includes(keyword) ||
         item.href.toLowerCase().includes(keyword),
     );
-  }, [query, stocks, presets, digest]);
+  }, [query, stocks, presets, digest, locked]);
 
   useEffect(() => {
     setActiveIndex(0);

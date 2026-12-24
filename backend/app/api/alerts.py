@@ -64,7 +64,10 @@ def _event_out(event: AlertEvent) -> AlertEventOut:
 
 
 @router.get("/alerts/rules", response_model=list[AlertRuleOut])
-def list_rules(db: Session = Depends(get_db)) -> list[AlertRuleOut]:
+def list_rules(
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> list[AlertRuleOut]:
     rules = db.execute(select(AlertRule).order_by(AlertRule.id)).scalars().all()
     return [_rule_out(r) for r in rules]
 
@@ -165,6 +168,7 @@ def list_events(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
 ) -> AlertEventListResponse:
     stmt = select(AlertEvent)
     if is_read is not None:

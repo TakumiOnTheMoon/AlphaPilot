@@ -184,7 +184,9 @@ def portfolio_correlation(
 
 @router.post("/market/correlation", response_model=CorrelationResponse)
 def market_correlation(
-    payload: MarketCorrelationRequest, db: Session = Depends(get_db)
+    payload: MarketCorrelationRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
 ) -> CorrelationResponse:
     """Public read-only correlation matrix for an explicit symbol list (2~15)."""
     ids = list(dict.fromkeys(payload.symbols))

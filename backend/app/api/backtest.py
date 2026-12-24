@@ -207,7 +207,7 @@ def _run_out(run: BacktestRun, sec: SecurityMaster) -> BacktestRunOut:
 
 
 @router.get("/backtest/strategies", response_model=list[StrategyOut])
-def list_strategies() -> list[StrategyOut]:
+def list_strategies(_auth: CurrentUser = Depends(require_auth)) -> list[StrategyOut]:
     return [
         StrategyOut(name=name, description=spec["description"], parameters=spec["parameters"])
         for name, spec in STRATEGY_SCHEMAS.items()
@@ -216,7 +216,9 @@ def list_strategies() -> list[StrategyOut]:
 
 @router.post("/backtest/runs", response_model=BacktestRunOut, status_code=201)
 def create_backtest_run(
-    payload: BacktestRunCreate, db: Session = Depends(get_db)
+    payload: BacktestRunCreate,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
 ) -> BacktestRunOut:
     try:
         params = validate_backtest_params(payload.strategy.value, payload.params)
@@ -282,7 +284,11 @@ def create_backtest_run(
 
 
 @router.post("/backtest/grid-search", response_model=GridSearchResponse)
-def grid_search(payload: GridSearchRequest, db: Session = Depends(get_db)) -> GridSearchResponse:
+def grid_search(
+    payload: GridSearchRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> GridSearchResponse:
     """Deterministic parameter grid scan (read-only unless persist=true).
 
     Ranked strictly by in-sample metrics to avoid overfitting; never writes
@@ -393,6 +399,7 @@ def list_backtest_runs(
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
 ) -> list[BacktestRunOut]:
     return _list_runs(
         db, security_id=security_id, strategy_name=strategy_name, limit=limit, offset=offset
@@ -448,7 +455,11 @@ def compare_backtest_runs(
 
 
 @router.get("/backtest/runs/{run_id}", response_model=BacktestRunOut)
-def get_backtest_run(run_id: int, db: Session = Depends(get_db)) -> BacktestRunOut:
+def get_backtest_run(
+    run_id: int,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> BacktestRunOut:
     pair = db.execute(
         select(BacktestRun, SecurityMaster)
         .join(SecurityMaster, BacktestRun.security_id == SecurityMaster.security_id)
@@ -462,7 +473,9 @@ def get_backtest_run(run_id: int, db: Session = Depends(get_db)) -> BacktestRunO
 
 @router.post("/backtest/portfolio-run", response_model=PortfolioBacktestResponse)
 def portfolio_backtest(
-    payload: PortfolioBacktestRequest, db: Session = Depends(get_db)
+    payload: PortfolioBacktestRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
 ) -> PortfolioBacktestResponse:
     """Equal-weight (default) multi-security deterministic backtest (read-only simulation).
 
@@ -647,7 +660,11 @@ def delete_strategy_preset(
 
 
 @router.post("/backtest/walk-forward", response_model=WalkForwardResponse)
-def walk_forward(payload: WalkForwardRequest, db: Session = Depends(get_db)) -> WalkForwardResponse:
+def walk_forward(
+    payload: WalkForwardRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> WalkForwardResponse:
     """Rolling walk-forward validation: IS grid selection + OOS test, read-only simulation."""
     sec = db.get(SecurityMaster, payload.security_id)
     if sec is None:
@@ -720,7 +737,11 @@ def walk_forward(payload: WalkForwardRequest, db: Session = Depends(get_db)) -> 
 
 
 @router.post("/backtest/monte-carlo", response_model=MonteCarloResponse)
-def monte_carlo(payload: MonteCarloRequest, db: Session = Depends(get_db)) -> MonteCarloResponse:
+def monte_carlo(
+    payload: MonteCarloRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> MonteCarloResponse:
     """Fixed-seed bootstrap stress test from an equity curve, returns or a saved run (read-only)."""
     source = "returns"
     run_id: int | None = None

@@ -148,6 +148,7 @@ def market_screener(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
 ) -> ScreenerResponse:
     """Read-only screener over normalized daily bars (no network, deterministic)."""
     securities = (
@@ -332,7 +333,9 @@ def _collect_candidates(
 
 @router.post("/market/screener/score", response_model=ScreenerScoreResponse)
 def market_screener_score(
-    payload: ScreenerScoreRequest, db: Session = Depends(get_db)
+    payload: ScreenerScoreRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
 ) -> ScreenerScoreResponse:
     """Read-only cross-sectional multi-factor scoring over stored daily bars (no network)."""
     try:

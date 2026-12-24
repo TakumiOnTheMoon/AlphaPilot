@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import CurrentUser, get_current_user, get_db
+from app.api.deps import CurrentUser, get_db, require_auth
 from app.core.config import get_settings
 from app.db.enums import TransactionType
 from app.db.models import Account, LedgerTransaction, MarketBar, SecurityMaster
@@ -95,7 +95,7 @@ def security_chart_data(
         default=None, ge=1, description="optional ledger account_id filter for personal markers"
     ),
     db: Session = Depends(get_db),
-    user: CurrentUser = Depends(get_current_user),
+    user: CurrentUser = Depends(require_auth),
 ) -> ChartDataResponse:
     """OHLCV + MA5/10/20/60 + personal BUY/SELL markers for the selected range."""
     sec = db.get(SecurityMaster, security_id)

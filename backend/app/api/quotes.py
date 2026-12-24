@@ -5,10 +5,11 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, model_validator
 
+from app.api.deps import CurrentUser, require_auth
 from app.core.config import get_settings
 from app.services.realtime_quotes import (
     get_quote_store,
@@ -105,6 +106,7 @@ def ingest_quotes(
 @router.get("/market/quotes/latest", response_model=QuotesLatestResponse)
 def latest_quotes(
     symbols: str | None = Query(default=None, description="逗号分隔标的（CODE 或 CODE.EXCHANGE）"),
+    _auth: CurrentUser = Depends(require_auth),
 ) -> QuotesLatestResponse:
     """First-screen snapshot / fallback when SSE is unavailable."""
     settings = get_settings()
@@ -121,6 +123,7 @@ def latest_quotes(
 @router.get("/market/quotes/stream")
 async def stream_quotes(
     symbols: str | None = Query(default=None, description="逗号分隔标的（CODE 或 CODE.EXCHANGE）"),
+    _auth: CurrentUser = Depends(require_auth),
 ) -> StreamingResponse:
     """SSE stream (`text/event-stream`): snapshot then quote events; cleans up on disconnect."""
     settings = get_settings()
