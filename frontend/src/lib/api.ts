@@ -956,6 +956,104 @@ export function fetchScreener(params?: ScreenerParams): Promise<ScreenerResponse
   return getJson<ScreenerResponse>(`/api/v1/market/screener${qs}`);
 }
 
+// ---- Phase R-1: multi-factor cross-sectional scoring + saved screener presets ----
+
+export type FactorName = "momentum" | "trend" | "volume" | "low_volatility";
+
+export const FACTOR_NAMES: FactorName[] = [
+  "momentum",
+  "trend",
+  "volume",
+  "low_volatility",
+];
+
+export const FACTOR_LABELS: Record<FactorName, string> = {
+  momentum: "动量",
+  trend: "趋势",
+  volume: "量能",
+  low_volatility: "低波",
+};
+
+export interface FactorWeights {
+  momentum: number;
+  trend: number;
+  volume: number;
+  low_volatility: number;
+}
+
+export interface ScreenerScorePayload {
+  board?: string;
+  include_st?: boolean;
+  only_st?: boolean;
+  change_min?: number;
+  change_max?: number;
+  momentum_days?: number;
+  momentum_min?: number;
+  momentum_max?: number;
+  above_ma20?: boolean;
+  industry?: string;
+  weights?: Partial<FactorWeights>;
+  limit?: number;
+  offset?: number;
+}
+
+export interface ScreenerScoreItem extends ScreenerItem {
+  factor_scores: Partial<Record<FactorName, number>>;
+  factor_raw: Record<string, number | null>;
+  total_score: number;
+  rank: number;
+}
+
+export interface ScreenerScoreResponse {
+  items: ScreenerScoreItem[];
+  total: number;
+  limit: number;
+  offset: number;
+  as_of: string | null;
+  weights: Partial<FactorWeights>;
+  filters: Record<string, unknown>;
+  note: string;
+}
+
+export function fetchScreenerScore(
+  payload: ScreenerScorePayload,
+): Promise<ScreenerScoreResponse> {
+  return postJson<ScreenerScoreResponse>("/api/v1/market/screener/score", payload);
+}
+
+export interface ScreenerPreset {
+  id: number;
+  name: string;
+  filters_json: Record<string, unknown>;
+  weights_json: Partial<FactorWeights>;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ScreenerPresetPayload {
+  name: string;
+  filters_json: Record<string, unknown>;
+  weights_json: FactorWeights;
+}
+
+export function fetchScreenerPresets(): Promise<ScreenerPreset[]> {
+  return getJson<ScreenerPreset[]>("/api/v1/market/screener/presets");
+}
+
+export function createScreenerPreset(
+  payload: ScreenerPresetPayload,
+): Promise<ScreenerPreset> {
+  return postJson<ScreenerPreset>("/api/v1/market/screener/presets", payload);
+}
+
+export function deleteScreenerPreset(
+  presetId: number,
+): Promise<{ deleted: boolean; id: number }> {
+  return deleteJson<{ deleted: boolean; id: number }>(
+    `/api/v1/market/screener/presets/${presetId}`,
+  );
+}
+
 
 
 

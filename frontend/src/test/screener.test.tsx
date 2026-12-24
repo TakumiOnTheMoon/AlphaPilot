@@ -24,7 +24,7 @@ const admin = {
   expires_at: null,
 };
 
-const screenerResponse = {
+const scoreResponse = {
   items: [
     {
       security_id: 1,
@@ -41,8 +41,19 @@ const screenerResponse = {
       ma20: 11.1,
       above_ma20: true,
       volume: 1500000,
-      score: 66.5,
+      score: 82.5,
       quality_status: "ok",
+      factor_scores: { momentum: 90, trend: 80, volume: 70, low_volatility: 90 },
+      factor_raw: {
+        momentum_20_pct: 8.2,
+        momentum_60_pct: 20.1,
+        trend_ma20_pct: 4.5,
+        trend_ma60_pct: 9.1,
+        volume_ratio_5_20: 1.4,
+        volatility_20_ann_pct: 18.2,
+      },
+      total_score: 82.5,
+      rank: 1,
     },
     {
       security_id: 2,
@@ -59,32 +70,94 @@ const screenerResponse = {
       ma20: null,
       above_ma20: null,
       volume: 80000,
-      score: null,
+      score: 50.0,
       quality_status: "ok",
+      factor_scores: { momentum: 50, trend: 50, volume: 50, low_volatility: 50 },
+      factor_raw: {
+        momentum_20_pct: null,
+        momentum_60_pct: null,
+        trend_ma20_pct: null,
+        trend_ma60_pct: null,
+        volume_ratio_5_20: null,
+        volatility_20_ann_pct: null,
+      },
+      total_score: 50.0,
+      rank: 2,
     },
   ],
   total: 2,
   limit: 100,
   offset: 0,
   as_of: "2026-06-30",
+  weights: { momentum: 0.25, trend: 0.25, volume: 0.25, low_volatility: 0.25 },
   filters: {},
-  note: "选股器说明",
+  note: "多因子横截面评分说明",
 };
 
-function stubFetch(me: unknown) {
+const presets = [
+  {
+    id: 5,
+    name: "动量主线",
+    filters_json: { board: "MAIN", change_min: 2, momentum_days: 30 },
+    weights_json: { momentum: 0.5, trend: 0.25, volume: 0.25, low_volatility: 0 },
+    created_at: "2026-07-01T00:00:00Z",
+    updated_at: "2026-07-01T00:00:00Z",
+  },
+];
+
+function stubFetch(
+  me: unknown,
+  options: { presetList?: typeof presets } = {},
+) {
   const addSpy = vi.fn(async () => jsonResponse({ id: 1 }, 201));
+  const saveSpy = vi.fn(async (_url: string, init?: RequestInit) => {
+    const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
+    return jsonResponse(
+      {
+        id: 9,
+        name: String(body.name ?? "新方案"),
+        filters_json: body.filters_json ?? {},
+        weights_json: body.weights_json ?? {},
+        created_at: "2026-07-01T00:00:00Z",
+        updated_at: "2026-07-01T00:00:00Z",
+      },
+      201,
+    );
+  });
+  const deleteSpy = vi.fn(async (url: string) => {
+    const id = Number(url.split("/").pop());
+    return jsonResponse({ deleted: true, id });
+  });
+  const scoreBodies: Record<string, unknown>[] = [];
   const calls: string[] = [];
+  let currentPresets = options.presetList ?? presets;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       calls.push(url);
-      if (url.includes("/api/v1/market/screener")) return jsonResponse(screenerResponse);
+      if (url.endsWith("/api/v1/market/screener/score") && init?.method === "POST") {
+        if (init.body) scoreBodies.push(JSON.parse(String(init.body)));
+        return jsonResponse(scoreResponse);
+      }
+      if (url.includes("/api/v1/market/screener/presets") && init?.method === "POST") {
+        const res = await saveSpy(url, init);
+        currentPresets = [...currentPresets, (await res.clone().json()) as (typeof presets)[number]];
+        return res;
+      }
+      if (url.includes("/api/v1/market/screener/presets") && init?.method === "DELETE") {
+        const res = await deleteSpy(url);
+        currentPresets = [];
+        return res;
+      }
+      if (url.includes("/api/v1/market/screener/presets")) {
+        return jsonResponse(currentPresets);
+      }
       if (url.includes("/api/v1/auth/me")) return jsonResponse(me);
       if (url.includes("/api/v1/watchlists/items") && init?.method === "POST") return addSpy();
       return jsonResponse({});
     }),
   );
-  return { addSpy, calls };
+  return { addSpy, saveSpy, deleteSpy, scoreBodies, calls };
 }
 
 afterEach(() => {
@@ -93,7 +166,7 @@ afterEach(() => {
 });
 
 describe("ScreenerPage", () => {
-  it("renders screener rows with momentum, MA20 and ST badge", async () => {
+  it("renders scores, factor badges and ST badge", async () => {
     stubFetch(guest);
     render(<ScreenerPage />);
     await waitFor(() => expect(screen.getByTestId("screener-table")).toBeInTheDocument());
@@ -102,21 +175,50 @@ describe("ScreenerPage", () => {
     expect(screen.getByTestId("screener-row-1")).toHaveTextContent("+3.50%");
     expect(screen.getByTestId("screener-row-1")).toHaveTextContent("+8.20%");
     expect(screen.getByTestId("screener-row-2")).toHaveTextContent("ST");
+    expect(screen.getByTestId("score-badge-1")).toHaveTextContent("82.5");
+    expect(screen.getByTestId("score-breakdown-1")).toHaveTextContent("动量 90.0");
+    expect(screen.getByTestId("score-breakdown-1")).toHaveTextContent("低波 90.0");
+    expect(screen.getByTestId("score-badge-1")).toHaveAttribute(
+      "title",
+      expect.stringContaining("综合评分 82.50"),
+    );
     expect(screen.queryByTestId("scr-login-hint")).toBeInTheDocument();
   });
 
-  it("submits filters into the screener query string", async () => {
-    const { calls } = stubFetch(admin);
+  it("submits filters and factor weights to the scoring endpoint", async () => {
+    const { scoreBodies } = stubFetch(admin);
     render(<ScreenerPage />);
     await waitFor(() => expect(screen.getByTestId("screener-table")).toBeInTheDocument());
+    expect(scoreBodies.length).toBe(1);
     fireEvent.change(screen.getByTestId("scr-board"), { target: { value: "GEM" } });
     fireEvent.change(screen.getByTestId("scr-change-min"), { target: { value: "1" } });
     fireEvent.change(screen.getByTestId("scr-above-ma20"), { target: { value: "yes" } });
+    fireEvent.change(screen.getByTestId("factor-weight-momentum"), { target: { value: "60" } });
+    expect(screen.getByTestId("factor-weight-value-momentum")).toHaveTextContent("60");
+    fireEvent.click(screen.getByTestId("scr-submit"));
+    await waitFor(() => expect(scoreBodies.length).toBe(2));
+    const last = scoreBodies[scoreBodies.length - 1];
+    expect(last.board).toBe("GEM");
+    expect(last.change_min).toBe(1);
+    expect(last.above_ma20).toBe(true);
+    expect((last.weights as Record<string, number>).momentum).toBe(60);
+  });
+
+  it("rejects zero total weights before calling the API", async () => {
+    const { scoreBodies } = stubFetch(admin);
+    render(<ScreenerPage />);
+    await waitFor(() => expect(screen.getByTestId("screener-table")).toBeInTheDocument());
+    fireEvent.change(screen.getByTestId("factor-weight-momentum"), { target: { value: "0" } });
+    fireEvent.change(screen.getByTestId("factor-weight-trend"), { target: { value: "0" } });
+    fireEvent.change(screen.getByTestId("factor-weight-volume"), { target: { value: "0" } });
+    fireEvent.change(screen.getByTestId("factor-weight-low_volatility"), {
+      target: { value: "0" },
+    });
     fireEvent.click(screen.getByTestId("scr-submit"));
     await waitFor(() =>
-      expect(calls.some((u) => u.includes("board=GEM") && u.includes("change_min=1"))).toBe(true),
+      expect(screen.getByTestId("scr-notice")).toHaveTextContent("因子权重总和必须大于 0"),
     );
-    expect(calls.some((u) => u.includes("above_ma20=true"))).toBe(true);
+    expect(scoreBodies.length).toBe(1);
   });
 
   it("multi-selects 2+ symbols and exposes the portfolio backtest link", async () => {
@@ -142,7 +244,10 @@ describe("ScreenerPage", () => {
     await waitFor(() => expect(screen.getByTestId("screener-table")).toBeInTheDocument());
     expect(screen.getByTestId("screener-backtest-1")).toHaveAttribute("href", "/backtest?symbol=1");
     expect(screen.getByTestId("screener-alert-1")).toHaveAttribute("href", "/alerts?symbol=1");
-    expect(screen.getByTestId("screener-notes-1")).toHaveAttribute("href", "/securities/1#research-notes");
+    expect(screen.getByTestId("screener-notes-1")).toHaveAttribute(
+      "href",
+      "/securities/1#research-notes",
+    );
   });
 
   it("adds a screener row to the default watchlist when logged in", async () => {
@@ -153,4 +258,75 @@ describe("ScreenerPage", () => {
     await waitFor(() => expect(addSpy).toHaveBeenCalled());
     await waitFor(() => expect(screen.getByTestId("scr-notice")).toHaveTextContent("已加入自选"));
   });
+
+  it("saves the current filters and factor weights as a screener preset", async () => {
+    const { saveSpy } = stubFetch(admin);
+    render(<ScreenerPage />);
+    await waitFor(() => expect(screen.getByTestId("screener-preset-save")).toBeInTheDocument());
+    fireEvent.change(screen.getByTestId("scr-board"), { target: { value: "STAR" } });
+    fireEvent.change(screen.getByTestId("factor-weight-momentum"), { target: { value: "50" } });
+    fireEvent.change(screen.getByTestId("screener-preset-name"), {
+      target: { value: "科创板动量" },
+    });
+    fireEvent.click(screen.getByTestId("screener-preset-save"));
+    await waitFor(() => expect(saveSpy).toHaveBeenCalled());
+    const [, init] = saveSpy.mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(String(init.body)) as {
+      name: string;
+      filters_json: Record<string, unknown>;
+      weights_json: Record<string, number>;
+    };
+    expect(body.name).toBe("科创板动量");
+    expect(body.filters_json.board).toBe("STAR");
+    expect(body.weights_json.momentum).toBe(50);
+    await waitFor(() =>
+      expect(screen.getByTestId("screener-preset-notice")).toHaveTextContent("方案已保存"),
+    );
+  });
+
+  it("loads a preset into filters/weights and reloads scores", async () => {
+    const { scoreBodies } = stubFetch(admin);
+    render(<ScreenerPage />);
+    await waitFor(() =>
+      expect(screen.getByTestId("screener-preset-select")).toBeInTheDocument(),
+    );
+    fireEvent.change(screen.getByTestId("screener-preset-select"), { target: { value: "5" } });
+    fireEvent.click(screen.getByTestId("screener-preset-load"));
+    await waitFor(() => expect(scoreBodies.length).toBe(2));
+    const last = scoreBodies[scoreBodies.length - 1];
+    expect(last.board).toBe("MAIN");
+    expect(last.change_min).toBe(2);
+    expect(last.momentum_days).toBe(30);
+    expect((last.weights as Record<string, number>).momentum).toBe(50);
+    expect(screen.getByTestId("factor-weight-value-momentum")).toHaveTextContent("50");
+    expect(screen.getByTestId("scr-board")).toHaveValue("MAIN");
+  });
+
+  it("deletes the selected preset", async () => {
+    const { deleteSpy } = stubFetch(admin);
+    render(<ScreenerPage />);
+    await waitFor(() =>
+      expect(screen.getByTestId("screener-preset-select")).toBeInTheDocument(),
+    );
+    fireEvent.change(screen.getByTestId("screener-preset-select"), { target: { value: "5" } });
+    fireEvent.click(screen.getByTestId("screener-preset-delete"));
+    await waitFor(() => expect(deleteSpy).toHaveBeenCalled());
+    expect(deleteSpy.mock.calls[0][0]).toContain("/api/v1/market/screener/presets/5");
+    await waitFor(() =>
+      expect(screen.getByTestId("screener-preset-notice")).toHaveTextContent("方案已删除"),
+    );
+  });
+
+  it("blocks saving presets for guests when auth is required", async () => {
+    const { saveSpy } = stubFetch(guest);
+    render(<ScreenerPage />);
+    await waitFor(() => expect(screen.getByTestId("screener-preset-save")).toBeInTheDocument());
+    fireEvent.change(screen.getByTestId("screener-preset-name"), { target: { value: "游客方案" } });
+    fireEvent.click(screen.getByTestId("screener-preset-save"));
+    await waitFor(() =>
+      expect(screen.getByTestId("screener-preset-notice")).toHaveTextContent("请先登录"),
+    );
+    expect(saveSpy).not.toHaveBeenCalled();
+  });
 });
+

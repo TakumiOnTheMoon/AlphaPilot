@@ -460,6 +460,22 @@ class PortfolioAccount(Base, TimestampMixin):
     __table_args__ = (UniqueConstraint("name", name="uq_portfolio_accounts_name"),)
 
 
+class ScreenerPreset(Base, TimestampMixin):
+    """Phase R: saved screener configuration (structured filters + factor weights only).
+
+    Configuration only — never executes code, never writes the ledger or places orders.
+    """
+
+    __tablename__ = "screener_presets"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    filters_json: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    weights_json: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+
+    __table_args__ = (UniqueConstraint("name", name="uq_screener_presets_name"),)
+
+
 class DailyDigest(Base, TimestampMixin):
     """Phase Q Stage 3: deterministic daily research digest snapshot (no news/financials).
 

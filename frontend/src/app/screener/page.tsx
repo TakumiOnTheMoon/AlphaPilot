@@ -5,13 +5,22 @@ import { useCallback, useEffect, useState } from "react";
 import { EmptyState, ErrorState, LoadingState, QualityBadge } from "@/components/StateViews";
 import {
   ApiError,
+  FACTOR_LABELS,
+  FACTOR_NAMES,
   addWatchlistItem,
+  createScreenerPreset,
+  deleteScreenerPreset,
   fetchAuthMe,
-  fetchScreener,
+  fetchScreenerPresets,
+  fetchScreenerScore,
   type AuthMe,
+  type FactorName,
+  type FactorWeights,
   type ScreenerItem,
-  type ScreenerParams,
-  type ScreenerResponse,
+  type ScreenerPreset,
+  type ScreenerScoreItem,
+  type ScreenerScorePayload,
+  type ScreenerScoreResponse,
 } from "@/lib/api";
 import { changeColorClass, formatPrice, formatVolume, pnlColorClass } from "@/lib/format";
 
@@ -23,19 +32,49 @@ const BOARDS = [
   { value: "BSE", label: "北交所" },
 ];
 
+const DEFAULT_WEIGHTS: FactorWeights = {
+  momentum: 25,
+  trend: 25,
+  volume: 25,
+  low_volatility: 25,
+};
+
 function errText(err: unknown): string {
   return err instanceof ApiError ? `${err.code}: ${err.message}` : "unknown error";
 }
 
-/** Phase O stock screener: read-only filters over stored daily bars (no network). */
+function fmtScore(value: number | undefined | null): string {
+  return value === undefined || value === null ? "--" : value.toFixed(1);
+}
+
+function weightsFromPreset(raw: Partial<FactorWeights>): FactorWeights {
+  return {
+    momentum: Math.round((raw.momentum ?? 0) * 100),
+    trend: Math.round((raw.trend ?? 0) * 100),
+    volume: Math.round((raw.volume ?? 0) * 100),
+    low_volatility: Math.round((raw.low_volatility ?? 0) * 100),
+  };
+}
+
+function filterNumber(value: unknown): string {
+  return typeof value === "number" && Number.isFinite(value) ? String(value) : "";
+}
+
+/** Phase O/R stock screener: read-only filters + multi-factor scoring over stored daily bars. */
 export default function ScreenerPage() {
   const [state, setState] = useState<"loading" | "ok" | "error">("loading");
   const [error, setError] = useState<string | null>(null);
-  const [data, setData] = useState<ScreenerResponse | null>(null);
+  const [data, setData] = useState<ScreenerScoreResponse | null>(null);
   const [auth, setAuth] = useState<AuthMe | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [weights, setWeights] = useState<FactorWeights>({ ...DEFAULT_WEIGHTS });
+  const [presets, setPresets] = useState<ScreenerPreset[]>([]);
+  const [presetId, setPresetId] = useState("");
+  const [presetName, setPresetName] = useState("");
+  const [presetNotice, setPresetNotice] = useState<string | null>(null);
+  const [presetBusy, setPresetBusy] = useState(false);
 
   function toggleSelected(id: number, checked: boolean) {
     setSelectedIds((prev) => {
@@ -60,35 +99,61 @@ export default function ScreenerPage() {
   const [momentumMin, setMomentumMin] = useState("");
   const [momentumMax, setMomentumMax] = useState("");
   const [aboveMa20, setAboveMa20] = useState<"any" | "yes" | "no">("any");
-  const [sort, setSort] = useState<ScreenerParams["sort"]>("change_pct");
-  const [order, setOrder] = useState<"asc" | "desc">("desc");
+  function num(raw: string): number | undefined {
+    const v = Number(raw);
+    return raw.trim() === "" || !Number.isFinite(v) ? undefined : v;
+  }
 
-  function buildParams(): ScreenerParams {
-    const num = (raw: string): number | undefined => {
-      const v = Number(raw);
-      return raw.trim() === "" || !Number.isFinite(v) ? undefined : v;
-    };
+  function buildFilters(): ScreenerScorePayload {
     return {
       board: board === "ALL" ? undefined : board,
       include_st: includeSt,
       only_st: onlySt || undefined,
       change_min: num(changeMin),
       change_max: num(changeMax),
-      momentum_days: Number.isInteger(Number(momentumDays)) && Number(momentumDays) >= 1 ? Number(momentumDays) : 20,
+      momentum_days:
+        Number.isInteger(Number(momentumDays)) && Number(momentumDays) >= 1
+          ? Number(momentumDays)
+          : 20,
       momentum_min: num(momentumMin),
       momentum_max: num(momentumMax),
       above_ma20: aboveMa20 === "any" ? undefined : aboveMa20 === "yes",
-      sort,
-      order,
+    };
+  }
+
+  function filtersFromPreset(raw: Record<string, unknown>): ScreenerScorePayload {
+    return {
+      board: typeof raw.board === "string" && raw.board !== "ALL" ? raw.board : undefined,
+      include_st: typeof raw.include_st === "boolean" ? raw.include_st : undefined,
+      only_st: typeof raw.only_st === "boolean" ? raw.only_st : undefined,
+      change_min: typeof raw.change_min === "number" ? raw.change_min : undefined,
+      change_max: typeof raw.change_max === "number" ? raw.change_max : undefined,
+      momentum_days: typeof raw.momentum_days === "number" ? raw.momentum_days : undefined,
+      momentum_min: typeof raw.momentum_min === "number" ? raw.momentum_min : undefined,
+      momentum_max: typeof raw.momentum_max === "number" ? raw.momentum_max : undefined,
+      above_ma20: typeof raw.above_ma20 === "boolean" ? raw.above_ma20 : undefined,
+    };
+  }
+
+  function buildPayload(
+    filtersOverride?: ScreenerScorePayload,
+    weightsOverride?: FactorWeights,
+  ): ScreenerScorePayload {
+    return {
+      ...(filtersOverride ?? buildFilters()),
+      weights: weightsOverride ?? weights,
       limit: 100,
     };
   }
 
-  const load = useCallback(async (params: ScreenerParams) => {
+  const load = useCallback(async (payload: ScreenerScorePayload) => {
     setState("loading");
     setError(null);
     try {
-      const [res, me] = await Promise.all([fetchScreener(params), fetchAuthMe().catch(() => null)]);
+      const [res, me] = await Promise.all([
+        fetchScreenerScore(payload),
+        fetchAuthMe().catch(() => null),
+      ]);
       setData(res);
       setAuth(me);
       setState("ok");
@@ -96,11 +161,13 @@ export default function ScreenerPage() {
       setError(errText(err));
       setState("error");
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    void load(buildParams());
+    void load({ ...buildFilters(), weights: DEFAULT_WEIGHTS, limit: 100 });
+    fetchScreenerPresets()
+      .then((list) => setPresets(Array.isArray(list) ? list : []))
+      .catch(() => setPresets([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -108,7 +175,100 @@ export default function ScreenerPage() {
 
   async function onSearch() {
     setNotice(null);
-    await load(buildParams());
+    if (FACTOR_NAMES.reduce((sum, name) => sum + weights[name], 0) <= 0) {
+      setNotice("因子权重总和必须大于 0");
+      return;
+    }
+    await load(buildPayload());
+  }
+
+  async function refreshPresets() {
+    setPresets(
+      await fetchScreenerPresets()
+        .then((list) => (Array.isArray(list) ? list : []))
+        .catch(() => [] as ScreenerPreset[]),
+    );
+  }
+
+  function applyPresetFilters(raw: Record<string, unknown>) {
+    setBoard(typeof raw.board === "string" ? raw.board : "ALL");
+    setIncludeSt(typeof raw.include_st === "boolean" ? raw.include_st : true);
+    setOnlySt(typeof raw.only_st === "boolean" ? raw.only_st : false);
+    setChangeMin(filterNumber(raw.change_min));
+    setChangeMax(filterNumber(raw.change_max));
+    setMomentumDays(
+      typeof raw.momentum_days === "number" ? String(raw.momentum_days) : "20",
+    );
+    setMomentumMin(filterNumber(raw.momentum_min));
+    setMomentumMax(filterNumber(raw.momentum_max));
+    setAboveMa20(
+      raw.above_ma20 === true ? "yes" : raw.above_ma20 === false ? "no" : "any",
+    );
+  }
+
+  function onLoadPreset() {
+    const preset = presets.find((p) => String(p.id) === presetId);
+    if (!preset) {
+      setPresetNotice("请选择筛选方案");
+      return;
+    }
+    const nextWeights = weightsFromPreset(preset.weights_json);
+    applyPresetFilters(preset.filters_json);
+    setWeights(nextWeights);
+    setPresetNotice(`已加载方案：${preset.name}`);
+    void load(buildPayload(filtersFromPreset(preset.filters_json), nextWeights));
+  }
+
+  async function onSavePreset() {
+    setPresetNotice(null);
+    if (locked) {
+      setPresetNotice("请先登录后再保存筛选方案。");
+      return;
+    }
+    if (!presetName.trim()) {
+      setPresetNotice("请填写方案名称");
+      return;
+    }
+    setPresetBusy(true);
+    try {
+      const created = await createScreenerPreset({
+        name: presetName.trim(),
+        filters_json: { ...buildFilters() },
+        weights_json: weights,
+      });
+      setPresetName("");
+      setPresetNotice(`方案已保存：#${created.id} ${created.name}`);
+      await refreshPresets();
+    } catch (err) {
+      setPresetNotice(errText(err));
+    } finally {
+      setPresetBusy(false);
+    }
+  }
+
+  async function onDeletePreset() {
+    setPresetNotice(null);
+    if (!presetId) {
+      setPresetNotice("请选择要删除的方案");
+      return;
+    }
+    setPresetBusy(true);
+    try {
+      await deleteScreenerPreset(Number(presetId));
+      setPresetId("");
+      await refreshPresets();
+      setPresetNotice("方案已删除");
+    } catch (err) {
+      setPresetNotice(errText(err));
+    } finally {
+      setPresetBusy(false);
+    }
+  }
+
+  function setWeight(name: FactorName, raw: string) {
+    const value = Number(raw);
+    if (!Number.isFinite(value)) return;
+    setWeights((prev) => ({ ...prev, [name]: Math.max(0, Math.min(100, value)) }));
   }
 
   async function onAddToWatchlist(item: ScreenerItem) {
@@ -246,31 +406,41 @@ export default function ScreenerPage() {
               <option value="no">低于 MA20</option>
             </select>
           </Field>
-          <Field label="排序字段">
-            <select
-              data-testid="scr-sort"
-              value={sort}
-              onChange={(e) => setSort(e.target.value as ScreenerParams["sort"])}
-              className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
-            >
-              <option value="change_pct">涨跌幅</option>
-              <option value="momentum_pct">N 日动量</option>
-              <option value="close">最新价</option>
-              <option value="score">综合评分</option>
-            </select>
-          </Field>
-          <Field label="排序方向">
-            <select
-              data-testid="scr-order"
-              value={order}
-              onChange={(e) => setOrder(e.target.value as "asc" | "desc")}
-              className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
-            >
-              <option value="desc">降序</option>
-              <option value="asc">升序</option>
-            </select>
-          </Field>
           {/* FIELDS_MARKER */}
+        </div>
+        <div
+          data-testid="factor-weights-panel"
+          className="mt-4 rounded border border-slate-200 p-3 dark:border-slate-700"
+        >
+          <div className="mb-2 text-xs font-medium">
+            多因子权重
+            <span className="ml-1 font-normal text-slate-500">
+              （动量 / 趋势 / 量能 / 低波；自动归一化，总和须 &gt; 0）
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {FACTOR_NAMES.map((name) => (
+              <label key={name} className="block text-xs text-slate-600 dark:text-slate-300">
+                <span className="mb-1 flex items-center justify-between">
+                  <span>{FACTOR_LABELS[name]}</span>
+                  <span data-testid={`factor-weight-value-${name}`} className="tabular-nums">
+                    {weights[name]}
+                  </span>
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={weights[name]}
+                  data-testid={`factor-weight-${name}`}
+                  aria-label={`${FACTOR_LABELS[name]}权重`}
+                  onChange={(e) => setWeight(name, e.target.value)}
+                  className="w-full"
+                />
+              </label>
+            ))}
+          </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <button
@@ -283,7 +453,7 @@ export default function ScreenerPage() {
           </button>
           {locked && (
             <span data-testid="scr-login-hint" className="text-xs text-amber-600 dark:text-amber-400">
-              未登录仅可浏览筛选结果；登录后可「加入自选」。
+              未登录仅可浏览筛选结果；登录后可「加入自选」与保存筛选方案。
             </span>
           )}
           {notice && (
@@ -293,6 +463,73 @@ export default function ScreenerPage() {
           )}
         </div>
       </form>
+
+      <section
+        data-testid="screener-preset-panel"
+        className="mb-4 rounded-lg border border-slate-200 p-3 text-xs dark:border-slate-700"
+      >
+        <div className="mb-2">
+          <span className="font-medium">筛选方案</span>
+          <span className="ml-1 text-slate-500">
+            （保存当前筛选条件与因子权重，一键加载/删除；仅结构化配置，不写账本）
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            data-testid="screener-preset-select"
+            value={presetId}
+            onChange={(e) => setPresetId(e.target.value)}
+            className="rounded border border-slate-300 px-2 py-1 dark:border-slate-600 dark:bg-slate-800"
+          >
+            <option value="">选择已存方案…</option>
+            {presets.map((p) => (
+              <option key={p.id} value={p.id}>
+                #{p.id} {p.name}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            data-testid="screener-preset-load"
+            onClick={() => onLoadPreset()}
+            disabled={presetBusy || !presetId || locked}
+            className="rounded border border-slate-300 px-3 py-1 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-600 dark:hover:bg-slate-800"
+          >
+            加载方案
+          </button>
+          <button
+            type="button"
+            data-testid="screener-preset-delete"
+            onClick={() => void onDeletePreset()}
+            disabled={presetBusy || !presetId || locked}
+            className="rounded border border-red-400 px-3 py-1 text-red-700 hover:bg-red-50 disabled:opacity-40 dark:text-red-300"
+          >
+            删除方案
+          </button>
+          <span className="mx-1 text-slate-300">|</span>
+          <input
+            data-testid="screener-preset-name"
+            value={presetName}
+            onChange={(e) => setPresetName(e.target.value)}
+            placeholder="方案名称，如 动量主线"
+            className="w-44 rounded border border-slate-300 px-2 py-1 dark:border-slate-600 dark:bg-slate-800"
+          />
+          <button
+            type="button"
+            data-testid="screener-preset-save"
+            onClick={() => void onSavePreset()}
+            disabled={presetBusy}
+            className="rounded bg-slate-900 px-3 py-1 text-white hover:opacity-90 disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900"
+          >
+            保存当前方案
+          </button>
+          {presetNotice && (
+            <span data-testid="screener-preset-notice" className="text-amber-600 dark:text-amber-400">
+              {presetNotice}
+            </span>
+          )}
+        </div>
+      </section>
       {state === "loading" && <LoadingState />}
       {state === "error" && <ErrorState message={error ?? "unknown"} onRetry={() => void onSearch()} />}
 
@@ -351,7 +588,7 @@ export default function ScreenerPage() {
                     <th className="px-3 py-2 text-right">MA20</th>
                     <th className="px-3 py-2">站上 MA20</th>
                     <th className="px-3 py-2 text-right">成交量</th>
-                    <th className="px-3 py-2 text-right">评分</th>
+                    <th className="px-3 py-2 text-right">综合评分</th>
                     <th className="px-3 py-2">质量</th>
                     <th className="px-3 py-2 text-right">操作</th>
                   </tr>
@@ -406,7 +643,7 @@ export default function ScreenerPage() {
                       </td>
                       <td className="px-3 py-2 text-right">{formatVolume(it.volume)}</td>
                       <td className="px-3 py-2 text-right">
-                        {it.score === null ? "--" : it.score.toFixed(1)}
+                        <ScoreBadge item={it} />
                       </td>
                       <td className="px-3 py-2">
                         <QualityBadge status={it.quality_status} />
@@ -455,6 +692,58 @@ export default function ScreenerPage() {
         </>
       )}
     </main>
+  );
+}
+
+function ScoreBadge({ item }: { item: ScreenerScoreItem }) {
+  const scores = item.factor_scores ?? {};
+  const raw = item.factor_raw ?? {};
+  const total = item.total_score ?? item.score;
+  const breakdown = FACTOR_NAMES.map(
+    (name) => `${FACTOR_LABELS[name]} ${fmtScore(scores[name])}`,
+  ).join(" · ");
+  const rawText = [
+    raw.momentum_20_pct !== null && raw.momentum_20_pct !== undefined
+      ? `20日动量 ${raw.momentum_20_pct.toFixed(2)}%`
+      : null,
+    raw.momentum_60_pct !== null && raw.momentum_60_pct !== undefined
+      ? `60日动量 ${raw.momentum_60_pct.toFixed(2)}%`
+      : null,
+    raw.trend_ma20_pct !== null && raw.trend_ma20_pct !== undefined
+      ? `MA20偏离 ${raw.trend_ma20_pct.toFixed(2)}%`
+      : null,
+    raw.trend_ma60_pct !== null && raw.trend_ma60_pct !== undefined
+      ? `MA60偏离 ${raw.trend_ma60_pct.toFixed(2)}%`
+      : null,
+    raw.volume_ratio_5_20 !== null && raw.volume_ratio_5_20 !== undefined
+      ? `量比 ${raw.volume_ratio_5_20.toFixed(2)}`
+      : null,
+    raw.volatility_20_ann_pct !== null && raw.volatility_20_ann_pct !== undefined
+      ? `年化波动 ${raw.volatility_20_ann_pct.toFixed(2)}%`
+      : null,
+  ]
+    .filter((v): v is string => v !== null)
+    .join(" · ");
+  const tip = `综合评分 ${total === null || total === undefined ? "--" : total.toFixed(2)}（排名 #${item.rank ?? "--"}）\n${breakdown}${rawText ? `\n${rawText}` : ""}`;
+  return (
+    <span
+      className="group relative inline-block"
+      data-testid={`score-badge-${item.security_id}`}
+      tabIndex={0}
+      title={tip}
+      aria-label={tip}
+    >
+      <span className="inline-flex items-center rounded bg-slate-900 px-2 py-0.5 text-xs font-semibold text-white dark:bg-slate-100 dark:text-slate-900">
+        {total === null || total === undefined ? "--" : total.toFixed(1)}
+      </span>
+      <span
+        data-testid={`score-breakdown-${item.security_id}`}
+        role="tooltip"
+        className="pointer-events-none absolute right-0 top-full z-20 mt-1 hidden w-64 whitespace-pre-line rounded border border-slate-300 bg-white p-2 text-left text-[11px] text-slate-700 shadow-lg group-hover:block group-focus:block dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200"
+      >
+        {tip}
+      </span>
+    </span>
   );
 }
 
