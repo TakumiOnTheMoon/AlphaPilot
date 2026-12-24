@@ -76,6 +76,7 @@
 | [reports/PHASE_P_COMPLETION_REPORT.md](reports/PHASE_P_COMPLETION_REPORT.md) | **Phase P 完成报告（选股→回测→自选串联 + 策略预设 + 风险体检热力图 + 账本对账 + 研究笔记联动）** |
 | [reports/PHASE_Q_COMPLETION_REPORT.md](reports/PHASE_Q_COMPLETION_REPORT.md) | **Phase Q 完成报告（多账户账本 + 个股图表/K 线组件 + 每日简报）** |
 | [reports/PHASE_R_COMPLETION_REPORT.md](reports/PHASE_R_COMPLETION_REPORT.md) | **Phase R 完成报告（多因子评分 + 再平衡/回测诊断 + 相关性矩阵与数据健康度升级）** |
+| [reports/PHASE_S_COMPLETION_REPORT.md](reports/PHASE_S_COMPLETION_REPORT.md) | **Phase S 完成报告（PRD/UI 规格补齐 + 金融终端自适应主题焕新 + Walk-Forward/蒙特卡洛稳健性 + 回测横向对比/资金效率 + 自选标签/⌘K 命令面板）** |
 | [HANDOFF_CONTEXT.md](HANDOFF_CONTEXT.md) | **开发交接上下文（给下一个开发 Agent 的现状快照/接手步骤）** |
 
 ### Phase A 工程文档（新增）

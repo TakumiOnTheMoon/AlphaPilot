@@ -10,7 +10,7 @@
 AlphaPilot（面向个人 A 股投资者的研究/行情分析/风险提示/交易记录平台，**不接券商交易接口**）已完成 **Phase A–O** 全部阶段：
 数据基础（Provider 契约 / Mock / 迁移 / 调度 / 质量）→ MVP 研究工作台 → 策略 / 回测 / AI 证据链与 MCP / 提醒 / 账本 → 容器化部署（GitHub Actions 标签触发上线）→ AKShare 合规启用与每日行情同步 → 受控历史回填与风险调整回测（Phase L）→ 券商 CSV 导入与收益归因（Phase M）→ Phase N（CSV 分红/送转 + 行业/基准归因、BaoStock opt-in 双源兜底、ST ±5% 与多标的等权组合回测、可选登录认证 `AUTH_REQUIRED`）→ **Phase O（可选 TOTP 两步验证、可选 Passkey / WebAuthn 登录与安全设置页、账本 FIFO 交易日志统计 + 区间切换 + CSV 导出、`MA_CROSS`/`VOLUME_SPIKE` 告警规则、只读选股器 `/screener`）** → **Phase P（选股器多选一键带入组合回测与单行一键回测/新建告警/相关笔记深链、策略预设 `strategy_presets` 保存/加载/删除、组合风险体检 CR1/CR3/CR5/HHI/回撤 + 月度收益热力图、账本会计恒等式对账 + CSV/JSON 导出、研究笔记按 symbol 筛选与回测结果沉淀为笔记草稿）** → **Phase Q（多账户账本注册表 `portfolio_accounts` 与账户切换/ALL 汇总、个股 `chart-data`（OHLCV + MA5/10/20/60 + 个人 B/S 标记）与原生 SVG `KlineChart.tsx`、确定性每日简报 `daily_digests`（`/digest` 页面 + `/api/v1/digest/*`））** → **Phase R（多因子横截面评分 `factor_score.py` + 筛选方案 `screener_presets`（0015）与 `/screener` 权重/评分/方案 UI、组合定期再平衡 `rebalance_freq` + 回测诊断（收益分布/VaR、滚动 60 日指标、Top 3 回撤）与 SVG 组件、组合/自选相关性矩阵（共同有效交易日对齐）与数据健康度分析就绪度升级）**。
 
-- 最新阶段报告：`docs/reports/PHASE_R_COMPLETION_REPORT.md`（Phase A–R 报告见 `docs/reports/`）
+- 最新阶段报告：`docs/reports/PHASE_S_COMPLETION_REPORT.md`（Phase A–S 报告见 `docs/reports/`）；产品/设计规格见 `docs/specs/`
 - 架构决策：`docs/adr/README.md`（ADR-0001～0009 均 **Approved**，但"批准 ADR ≠ 批准实现全部能力"）
 - 路线图：`docs/roadmap.md`；待用户决策：`docs/research/OPEN_QUESTIONS.md`
 
@@ -133,7 +133,7 @@ npm run build
 - **部署方式**：`.github/workflows/deploy.yml`（**`Deploy (AlphaPilot)`**）—— **tag 触发**（`deploy-v*`，推荐）或手动 `workflow_dispatch`；在服务器上用原生 Docker Compose 构建（无 GHCR），SSH 使用 pinned host key + 专用 deploy key；隔离在 `/opt/alphapilot/AlphaPilot` 与 Compose 项目 `alphapilot`，不改动服务器现有 Nginx/Caddy/其他容器/防火墙。
 - **所需 Secrets**：`SERVER_HOST`、`SERVER_KNOWN_HOSTS`、`SSH_PRIVATE_KEY`；可选 vars：`SERVER_USER`、`SERVER_SSH_PORT`、`ALPHAPILOT_REMOTE_DIR`、`BACKEND_BIND_PORT`、`FRONTEND_BIND_PORT`、`NEXT_PUBLIC_API_BASE_URL`。
 - **部署步骤**：checkout → 预检（compose YAML / smoke_test 语法）→ 打包 tarball → SSH 上传解包 → 确保 `.env.production`（不覆盖）→ `docker compose up -d --build` → `alembic upgrade head` → `seed_mock`（幂等）→ smoke test 与容器健康 → 部署隔离校验（PG 不发布端口）。
-- **已发布 tag**：`deploy-v0.1.0`、`deploy-v0.1.1`、`deploy-v0.2.0`、`deploy-v0.3.0`、`deploy-v0.3.1`、`deploy-v0.4.0`、`deploy-v0.5.0`、`deploy-v0.6.0`、`deploy-v0.7.0`、`deploy-v0.8.0`；`origin/main` 当前为 `59a130b`（Phase Q 已上线，迁移 `0014`）；**Phase R 仅在本地 commit**（含迁移 `0015_screener_presets`，待用户验收后 push + `deploy-v0.9.0`，部署会自动 `alembic upgrade head` 应用 `0015`）。
+- **已发布 tag**：`deploy-v0.1.0`、`deploy-v0.1.1`、`deploy-v0.2.0`、`deploy-v0.3.0`、`deploy-v0.3.1`、`deploy-v0.4.0`、`deploy-v0.5.0`、`deploy-v0.6.0`、`deploy-v0.7.0`、`deploy-v0.8.0`、`deploy-v0.9.0`；`origin/main` 当前为 `b0ac13c`（Phase R 已上线，迁移 `0015_screener_presets`）；**Phase S 仅在本地 commit**（含迁移 `0016_watchlist_tags`，待用户验收后 push + `deploy-v0.10.0`，部署会自动 `alembic upgrade head` 应用 `0016`）。
 - 首次部署/升级/备份/回滚/Nginx 反代片段见 `docs/deployment-guide.md`。
 
 ---
@@ -225,13 +225,18 @@ npm run build
   - `POST /backtest/portfolio-run` 支持 `rebalance_freq=none|monthly|quarterly` 并返回 `analytics`；单标的 `POST /backtest/runs` 与 `GET /backtest/runs*` 响应新增 `analytics`；
   - `GET /portfolio/correlation?account_id=<ledger_id>&window=60`（`require_auth`，基于当前账户持仓）；`POST /market/correlation`（公开只读，`{symbols, window}` 2~15 只）；
   - `GET /data-health` 新增 `stock_count`、`trusted_bar_count`、`quality_ok_pct`、`analysis_ready_symbols`（≥61 条可信日线）、`latest_trade_date`
-- **测试**：`backend/tests/` 共 48 个文件 / 271 个用例（单元 DB-free + `test_pg_*.py` PostgreSQL 集成；本地全量 271 passed / 0 skipped）。
+- Phase S：
+  - `POST /backtest/walk-forward`（滚动训练/测试无未来函数 + 纯 OOS 拼接与衰减，只读）；`POST /backtest/monte-carlo`（`run_id`/`returns`/`equity_curve` 三选一，固定 seed Bootstrap，只读）；
+  - `GET /backtest/runs/compare?ids=1,2,3`（`require_auth`，2~4 条已保存回测：对齐归一化净值 + 指标矩阵 + 最优标记 + 资金效率/费用拖累）；
+  - `PATCH /watchlists/items/{id}`、`POST /watchlists/items/{id}/tags`、`DELETE /watchlists/items/{id}/tags/{tag}`（`require_auth`，标签/备注配置）；`GET /market/search?q=`（本地模糊搜索 ≤10 条，零外网）；
+  - 迁移 `0016_watchlist_tags`（`watchlist_items.tags_json` JSONB + GIN 索引，可逆）；前端自适应深浅色主题、分组侧边栏/顶栏/移动抽屉、全局 `⌘K` 命令面板、`/backtest` 稳健性 Tab 与历史横向对比、`/watchlist` 标签筛选/编辑。
+- **测试**：`backend/tests/` 共 52 个文件 / 285 个用例（单元 DB-free + `test_pg_*.py` PostgreSQL 集成；本地全量 285 passed / 0 skipped）；前端 32 文件 / 129 项 Vitest。
 
 ---
 
 ## 9. 下一个开发 Agent 的建议顺序
 
-1. **发布（需用户确认）**：`origin/main` 当前为 `59a130b`（Phase Q，已上线 `deploy-v0.8.0`），本地已提交 Phase R（迁移 `0015_screener_presets`）。确认后 `git push origin main` → 等 CI 绿（含 `0015↔0014` 升降级、271 后端测试 0 skipped、119 前端测试与 build）→ `git tag deploy-v0.9.0 && git push origin deploy-v0.9.0` → 确认 `Deploy (AlphaPilot)` 全部步骤通过（自动 `alembic upgrade head` 应用 `0015`）→ 线上核对 `/screener`（多因子权重/评分悬浮/方案保存加载删除）、`/backtest`（单标的与组合诊断/再平衡）、`/portfolio` 与 `/watchlist`（相关性矩阵与窗口切换）、`/system`（分析就绪度）。
+1. **发布（需用户确认）**：`origin/main` 当前为 `b0ac13c`（Phase R 已上线 `deploy-v0.9.0`，迁移 `0015`），本地已提交 Phase S（迁移 `0016_watchlist_tags`）。确认后 `git push origin main` → 等 CI 绿（含 `0015↔0016` 升降级、285 后端测试 0 skipped、129 前端测试与 build）→ `git tag deploy-v0.10.0 && git push origin deploy-v0.10.0` → 确认 `Deploy (AlphaPilot)` 全部步骤通过（自动 `alembic upgrade head` 应用 `0016`）→ 线上核对 `/backtest`（稳健性检验/横向对比）、`/watchlist`（标签/备注筛选）与全局 `⌘K`、主题切换。
 2. **线上开启登录 / 2FA / Passkey**（均可选，沿用 Phase N/O 步骤；Phase R 明确不改动认证/OIDC）：
    - 登录：`.env.production` 配 `AUTH_SECRET_KEY`（≥32 位随机）+ `AUTH_REQUIRED=true` → 重启 backend → `docker compose -p alphapilot --env-file .env.production -f docker-compose.prod.yml exec backend python -m app.worker.create_admin`。开启后 `/digest` 需登录；`chart-data` 对未登录用户隐藏个人 B/S 标记（K 线仍公开）。
    - Passkey（HTTPS 域名）：`.env.production` 增 `WEBAUTHN_RP_ID=alpha.takumionthemoon.top`、`WEBAUTHN_RP_NAME=AlphaPilot`、`WEBAUTHN_ORIGIN=https://alpha.takumionthemoon.top` → 重启 backend。
