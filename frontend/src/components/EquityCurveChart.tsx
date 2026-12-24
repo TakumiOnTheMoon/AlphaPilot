@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import type { EquityPoint } from "@/lib/api";
 
 /** Native SVG equity curve (terminal style): gradient area, benchmark overlay, crosshair tooltip. */
 export function EquityCurveChart({
@@ -10,8 +9,8 @@ export function EquityCurveChart({
   splitDate,
   height = 240,
 }: {
-  points: EquityPoint[];
-  benchmark?: EquityPoint[];
+  points: Array<{ date: string; equity: number }>;
+  benchmark?: Array<{ date: string; equity: number }>;
   splitDate?: string;
   height?: number;
 }) {
@@ -32,11 +31,11 @@ export function EquityCurveChart({
   const x = (d: string) =>
     pad.left + (dates.length === 1 ? plotW / 2 : (dates.indexOf(d) / (dates.length - 1)) * plotW);
   const y = (v: number) => pad.top + ((max - v) / range) * plotH;
-  const toLine = (series: EquityPoint[]) =>
+  const toLine = (series: Array<{ date: string; equity: number }>) =>
     series
       .map((p, i) => `${i === 0 ? "M" : "L"}${x(p.date).toFixed(1)},${y(p.equity).toFixed(1)}`)
       .join(" ");
-  const toArea = (series: EquityPoint[]) =>
+  const toArea = (series: Array<{ date: string; equity: number }>) =>
     `${toLine(series)} L${x(series[series.length - 1].date).toFixed(1)},${(pad.top + plotH).toFixed(1)} L${x(series[0].date).toFixed(1)},${(pad.top + plotH).toFixed(1)} Z`;
   const baseline = pad.top + plotH;
   const hovered = hoverIndex !== null ? points[hoverIndex] : null;

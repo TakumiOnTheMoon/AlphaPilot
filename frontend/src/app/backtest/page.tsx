@@ -7,7 +7,9 @@ import { DataSourceBanner } from "@/components/DataSourceBanner";
 import { EquityCurveChart } from "@/components/EquityCurveChart";
 import { GridHeatmap } from "@/components/GridHeatmap";
 import PortfolioBacktestPanel from "@/components/PortfolioBacktestPanel";
+import ParameterHeatmapPanel from "@/components/ParameterHeatmapPanel";
 import RobustnessPanel from "@/components/RobustnessPanel";
+import StrategyCombinePanel from "@/components/StrategyCombinePanel";
 import ReturnDistributionChart from "@/components/ReturnDistributionChart";
 import TopDrawdownsTable from "@/components/TopDrawdownsTable";
 import { EmptyState, ErrorState, LoadingState } from "@/components/StateViews";
@@ -54,7 +56,9 @@ function errText(err: unknown): string {
 
 export default function BacktestPage() {
   const [state, setState] = useState<LoadState>("loading");
-  const [tab, setTab] = useState<"single" | "portfolio" | "robustness">("single");
+  const [tab, setTab] = useState<
+    "single" | "portfolio" | "robustness" | "combine" | "heatmap"
+  >("single");
   const [error, setError] = useState<string | null>(null);
   const [strategies, setStrategies] = useState<StrategyDefinition[]>([]);
   const [securities, setSecurities] = useState<SecuritySummary[]>([]);
@@ -148,6 +152,8 @@ export default function BacktestPage() {
     const modeParam = params.get("mode");
     if (modeParam === "portfolio") setTab("portfolio");
     if (modeParam === "robustness") setTab("robustness");
+    if (modeParam === "combine") setTab("combine");
+    if (modeParam === "heatmap") setTab("heatmap");
     const symbolsParam = params.get("symbols");
     if (symbolsParam) {
       const ids = symbolsParam
@@ -440,6 +446,34 @@ export default function BacktestPage() {
           >
             稳健性检验
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "combine"}
+            data-testid="tab-combine"
+            onClick={() => setTab("combine")}
+            className={`rounded px-3 py-1.5 text-sm ${
+              tab === "combine"
+                ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                : "border border-slate-300 dark:border-white/10"
+            }`}
+          >
+            组合合成
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "heatmap"}
+            data-testid="tab-heatmap"
+            onClick={() => setTab("heatmap")}
+            className={`rounded px-3 py-1.5 text-sm ${
+              tab === "heatmap"
+                ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                : "border border-slate-300 dark:border-white/10"
+            }`}
+          >
+            参数热力图
+          </button>
         </div>
       )}
 
@@ -516,6 +550,12 @@ export default function BacktestPage() {
 
       {state === "ok" && tab === "robustness" && (
         <RobustnessPanel securities={securities} runs={runs} />
+      )}
+
+      {state === "ok" && tab === "combine" && <StrategyCombinePanel runs={runs} />}
+
+      {state === "ok" && tab === "heatmap" && (
+        <ParameterHeatmapPanel securities={securities} />
       )}
 
       {state === "ok" && tab === "single" && (

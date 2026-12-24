@@ -2322,5 +2322,132 @@ export function fetchAuthAuditLogs(limit = 30): Promise<AuthAuditLogListResponse
   return getJson<AuthAuditLogListResponse>(`/api/v1/auth/audit-logs?limit=${limit}`);
 }
 
+// ---- Phase U Stage 4: combine saved runs + parameter sensitivity heatmap ----
+
+export interface CombineRunItem {
+  run_id: number;
+  weight: number;
+}
+
+export interface CombineComponent {
+  run_id: number;
+  code: string;
+  name: string;
+  strategy_name: string;
+  params: Record<string, number>;
+  start_date: string;
+  end_date: string;
+  weight: number;
+  weight_pct: number;
+  normalized_total_return_pct: number;
+  normalized_annualized_return_pct: number;
+  annualized_volatility_pct: number;
+  sample_size: number;
+}
+
+export interface PortfolioCombineResponse {
+  run_ids: number[];
+  weights: Record<string, number>;
+  aligned_dates: string[];
+  date_range: { start: string; end: string; points: number };
+  equity_curve: Array<{ date: string; equity: number; value?: number }>;
+  metrics: {
+    total_return_pct: number;
+    annualized_return_pct: number;
+    sharpe_ratio: number;
+    calmar_ratio: number;
+    max_drawdown_pct: number;
+    annualized_volatility_pct: number;
+    final_equity: number;
+    initial_cash: number;
+    bar_count: number;
+    risk_free_rate: number;
+  };
+  components: CombineComponent[];
+  correlation: {
+    run_ids: number[];
+    labels: string[];
+    matrix: (number | null)[][];
+    sample_size: number;
+  };
+  notice: string;
+}
+
+export function combineBacktestRuns(
+  items: CombineRunItem[],
+  riskFreeRate?: number,
+): Promise<PortfolioCombineResponse> {
+  return postJson<PortfolioCombineResponse>("/api/v1/backtest/portfolio-combine", {
+    items,
+    risk_free_rate: riskFreeRate,
+  });
+}
+
+export type HeatmapMetric = "sharpe" | "annualized" | "max_drawdown";
+
+export interface ParamHeatmapCell {
+  x_index: number;
+  y_index: number;
+  x: number | string;
+  y: number | string;
+  params: Record<string, unknown>;
+  valid: boolean;
+  error: string | null;
+  total_return_pct: number | null;
+  annualized_return_pct: number | null;
+  sharpe_ratio: number | null;
+  calmar_ratio: number | null;
+  max_drawdown_pct: number | null;
+  trade_count: number | null;
+}
+
+export interface ParamHeatmapResponse {
+  strategy: string;
+  x_param: string;
+  y_param: string;
+  x_values: number[];
+  y_values: number[];
+  metric: HeatmapMetric;
+  metric_key: "sharpe_ratio" | "annualized_return_pct" | "max_drawdown_pct";
+  metric_label: string;
+  higher_is_better: boolean;
+  cells: ParamHeatmapCell[];
+  evaluated_count: number;
+  skipped_invalid: number;
+  max_cells: number;
+  best_cell: { x: number; y: number; value: number; params: Record<string, unknown> };
+  plateau_analysis: {
+    is_plateau: boolean;
+    neighbor_count: number;
+    neighbor_average: number | null;
+    best_value: number;
+    quality: "plateau" | "isolated_peak";
+    note: string;
+  };
+  risk_free_rate: number;
+  notice: string;
+}
+
+export interface ParamHeatmapRequest {
+  security_id: number;
+  strategy: BacktestStrategy;
+  x_param: string;
+  x_values: number[];
+  y_param: string;
+  y_values: number[];
+  fixed_params?: Record<string, number>;
+  metric?: HeatmapMetric;
+  start_date?: string;
+  end_date?: string;
+  initial_cash?: number;
+  fee_rate?: number;
+  slippage_bps?: number;
+  risk_free_rate?: number;
+}
+
+export function runParamHeatmap(payload: ParamHeatmapRequest): Promise<ParamHeatmapResponse> {
+  return postJson<ParamHeatmapResponse>("/api/v1/backtest/param-heatmap", payload);
+}
+
 
 

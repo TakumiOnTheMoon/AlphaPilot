@@ -316,3 +316,67 @@ class BacktestCompareResponse(BaseModel):
     metric_matrix: list[dict[str, Any]] = Field(default_factory=list)
     best_by_metric: dict[str, int | None] = Field(default_factory=dict)
     notice: str
+
+
+# ---- Phase U Stage 4: strategy combine + parameter heatmap ----
+
+
+class PortfolioCombineItem(BaseModel):
+    run_id: int = Field(ge=1)
+    weight: float = Field(gt=0, le=1000000)
+
+
+class PortfolioCombineRequest(BaseModel):
+    items: list[PortfolioCombineItem] = Field(min_length=2, max_length=5)
+    risk_free_rate: float | None = Field(default=None, ge=0, le=0.2)
+
+
+class PortfolioCombineResponse(BaseModel):
+    run_ids: list[int]
+    weights: dict[str, float] = Field(default_factory=dict)
+    aligned_dates: list[str] = Field(default_factory=list)
+    date_range: dict[str, Any] = Field(default_factory=dict)
+    equity_curve: list[dict[str, Any]] = Field(default_factory=list)
+    metrics: dict[str, Any] = Field(default_factory=dict)
+    components: list[dict[str, Any]] = Field(default_factory=list)
+    correlation: dict[str, Any] = Field(default_factory=dict)
+    notice: str
+
+
+class ParamHeatmapRequest(BaseModel):
+    security_id: int = Field(ge=1)
+    strategy: StrategyName
+    x_param: str = Field(min_length=1, max_length=64)
+    x_values: list[Any] = Field(min_length=2, max_length=6)
+    y_param: str = Field(min_length=1, max_length=64)
+    y_values: list[Any] = Field(min_length=2, max_length=6)
+    fixed_params: dict[str, Any] = Field(default_factory=dict)
+    metric: str = Field(default="sharpe", pattern="^(sharpe|annualized|max_drawdown)$")
+    start_date: date | None = None
+    end_date: date | None = None
+    initial_cash: float = Field(default=100000.0, gt=0, le=100000000.0)
+    fee_rate: float = Field(default=0.0003, ge=0, le=0.05)
+    slippage_bps: float = Field(default=5.0, ge=0, le=500)
+    risk_free_rate: float | None = Field(default=None, ge=0, le=0.2)
+    market_rules: dict[str, Any] = Field(default_factory=dict)
+    fee_model: dict[str, Any] = Field(default_factory=dict)
+
+
+class ParamHeatmapResponse(BaseModel):
+    strategy: str
+    x_param: str
+    y_param: str
+    x_values: list[Any] = Field(default_factory=list)
+    y_values: list[Any] = Field(default_factory=list)
+    metric: str
+    metric_key: str
+    metric_label: str
+    higher_is_better: bool
+    cells: list[dict[str, Any]] = Field(default_factory=list)
+    evaluated_count: int = 0
+    skipped_invalid: int = 0
+    max_cells: int
+    best_cell: dict[str, Any] = Field(default_factory=dict)
+    plateau_analysis: dict[str, Any] = Field(default_factory=dict)
+    risk_free_rate: float = DEFAULT_RISK_FREE_RATE
+    notice: str

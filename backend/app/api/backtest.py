@@ -24,8 +24,12 @@ from app.api.backtest_schemas import (
     GridSearchResponse,
     MonteCarloRequest,
     MonteCarloResponse,
+    ParamHeatmapRequest,
+    ParamHeatmapResponse,
     PortfolioBacktestRequest,
     PortfolioBacktestResponse,
+    PortfolioCombineRequest,
+    PortfolioCombineResponse,
     PortfolioSymbolOut,
     StrategyOut,
     StrategyPresetCreate,
@@ -52,6 +56,11 @@ from app.domain.backtest import (
 from app.domain.backtest_analytics import build_backtest_analytics, equity_returns_pct
 from app.domain.backtest_compare import CompareRunInput, build_backtest_comparison
 from app.domain.backtest_robustness import run_monte_carlo, run_walk_forward
+from app.domain.portfolio_strategy_backtest import (
+    CombineRunInput,
+    build_parameter_heatmap,
+    combine_strategy_runs,
+)
 
 router = APIRouter(tags=["backtest"])
 
@@ -791,3 +800,94 @@ def monte_carlo(
         run_id=run_id,
         notice=result.notice,
     )
+
+
+# ---- Phase U Stage 4: saved strategy combination + parameter heatmap (read-only) ----
+
+
+@router.post("/backtest/portfolio-combine", response_model=PortfolioCombineResponse)
+def portfolio_combine(
+    payload: PortfolioCombineRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> PortfolioCombineResponse:
+    """Weighted combination of 2~5 saved backtest runs (common-date aligned)."""
+    ids = [item.run_id for item in payload.items]
+    if len(set(ids)) != len(ids):
+        raise _error(422, "validation_error", "组合合成的回测记录不可重复")
+    rows = db.execute(
+        select(BacktestRun, SecurityMaster)
+        .join(SecurityMaster, BacktestRun.security_id == SecurityMaster.security_id)
+        .where(BacktestRun.id.in_(ids))
+    ).all()
+    by_id = {run.id: (run, sec) for run, sec in rows}
+    missing = [rid for rid in ids if rid not in by_id]
+    if missing:
+        raise _error(404, "not_found", f"backtest run {missing[0]} not found")
+    inputs = [
+        CombineRunInput(
+            run_id=item.run_id,
+            code=by_id[item.run_id][1].code,
+            name=by_id[item.run_id][1].name,
+            strategy_name=by_id[item.run_id][0].strategy_name,
+            params=by_id[item.run_id][0].params or {},
+            start_date=by_id[item.run_id][0].start_date.isoformat(),
+            end_date=by_id[item.run_id][0].end_date.isoformat(),
+            initial_cash=float(by_id[item.run_id][0].initial_cash),
+            metrics=by_id[item.run_id][0].metrics or {},
+            equity_curve=by_id[item.run_id][0].equity_curve or [],
+            weight=item.weight,
+        )
+        for item in payload.items
+    ]
+    try:
+        result = combine_strategy_runs(
+            inputs, risk_free_rate=_resolve_risk_free_rate(payload.risk_free_rate)
+        )
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
+    return PortfolioCombineResponse(**asdict(result))
+
+
+@router.post("/backtest/param-heatmap", response_model=ParamHeatmapResponse)
+def param_heatmap(
+    payload: ParamHeatmapRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> ParamHeatmapResponse:
+    """Two-parameter grid (2~6 each, <=36 cells) for plateau vs spike diagnosis."""
+    sec = db.get(SecurityMaster, payload.security_id)
+    if sec is None:
+        raise _error(404, "not_found", f"security {payload.security_id} not found")
+    if payload.start_date and payload.end_date and payload.start_date > payload.end_date:
+        raise _error(422, "validation_error", "start_date 不能晚于 end_date")
+    bars = _load_bars(db, payload.security_id, payload.start_date, payload.end_date)
+    if not bars:
+        raise _error(422, "validation_error", "所选标的区间内没有可用行情")
+    try:
+        result = build_parameter_heatmap(
+            bars,
+            strategy=payload.strategy.value,
+            x_param=payload.x_param,
+            x_values=payload.x_values,
+            y_param=payload.y_param,
+            y_values=payload.y_values,
+            fixed_params=payload.fixed_params,
+            metric=payload.metric,
+            initial_cash=payload.initial_cash,
+            fee_rate=payload.fee_rate,
+            slippage_bps=payload.slippage_bps,
+            risk_free_rate=_resolve_risk_free_rate(payload.risk_free_rate),
+            data_source=get_settings().market_data_provider,
+            market_rules=payload.market_rules,
+            fee_model=payload.fee_model,
+            start=payload.start_date,
+            end=payload.end_date,
+            code=sec.code,
+            exchange=sec.exchange,
+            security_type=sec.security_type,
+            name=sec.name,
+        )
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
+    return ParamHeatmapResponse(**result)
