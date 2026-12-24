@@ -70,6 +70,14 @@ class Settings(BaseSettings):
     # Phase O: optional TOTP 2FA (challenge token TTL + otpauth issuer).
     mfa_challenge_ttl_seconds: int = Field(default=300, ge=60, le=1800)
     totp_issuer: str = "AlphaPilot"
+    # Phase O: passkey / WebAuthn relying party (prod: WEBAUTHN_RP_ID=alpha.takumionthemoon.top,
+    # WEBAUTHN_ORIGIN=https://alpha.takumionthemoon.top; local default works on localhost:3000).
+    webauthn_rp_id: str = "localhost"
+    webauthn_rp_name: str = "AlphaPilot"
+    webauthn_origin: str = (
+        "http://localhost:3000,http://127.0.0.1:3000,https://alpha.takumionthemoon.top"
+    )
+    webauthn_challenge_ttl_seconds: int = Field(default=300, ge=60, le=1800)
 
     @property
     def is_postgres(self) -> bool:

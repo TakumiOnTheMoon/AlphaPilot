@@ -14,6 +14,7 @@ const NAV_ITEMS = [
   { href: "/portfolio", label: "持仓与账本" },
   { href: "/backtest", label: "策略回测" },
   { href: "/alerts", label: "提醒中心" },
+  { href: "/screener", label: "选股器" },
   { href: "/system", label: "数据健康" },
 ];
 
@@ -122,6 +123,13 @@ export function Nav() {
                 <span data-testid="auth-username" className="text-slate-600 dark:text-slate-300">
                   {auth.username}
                 </span>
+                <Link
+                  data-testid="security-link"
+                  href="/settings/security"
+                  className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+                >
+                  安全设置
+                </Link>
                 <button
                   type="button"
                   data-testid="auth-logout"

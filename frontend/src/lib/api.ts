@@ -1076,6 +1076,9 @@ export interface AuthMe {
   role: string | null;
   user_id: number | null;
   expires_at: string | null;
+  mfa_required?: boolean;
+  mfa_challenge_token?: string | null;
+  totp_enabled?: boolean;
 }
 
 export function fetchAuthMe(): Promise<AuthMe> {
@@ -1088,6 +1091,102 @@ export function loginAuth(username: string, password: string): Promise<AuthMe> {
 
 export function logoutAuth(): Promise<AuthMe> {
   return postJson<AuthMe>("/api/v1/auth/logout", {});
+}
+
+// ---- Phase O: TOTP 2FA (non-mandatory) ----
+
+export interface TotpStatus {
+  totp_enabled: boolean;
+  recovery_codes_remaining: number;
+}
+
+export interface TotpSetup {
+  totp_enabled: boolean;
+  secret: string;
+  otpauth_uri: string;
+  issuer: string;
+  account: string;
+}
+
+export interface TotpEnableResponse {
+  totp_enabled: boolean;
+  recovery_codes: string[];
+  recovery_codes_count: number;
+}
+
+export function fetchTotpStatus(): Promise<TotpStatus> {
+  return getJson<TotpStatus>("/api/v1/auth/2fa/status");
+}
+
+export function setupTotp(): Promise<TotpSetup> {
+  return postJson<TotpSetup>("/api/v1/auth/2fa/setup", {});
+}
+
+export function enableTotp(code: string): Promise<TotpEnableResponse> {
+  return postJson<TotpEnableResponse>("/api/v1/auth/2fa/enable", { code });
+}
+
+export function disableTotp(payload: {
+  password?: string;
+  code?: string;
+}): Promise<{ totp_enabled: boolean }> {
+  return postJson<{ totp_enabled: boolean }>("/api/v1/auth/2fa/disable", payload);
+}
+
+export function verifyLogin2fa(mfaChallengeToken: string, code: string): Promise<AuthMe> {
+  return postJson<AuthMe>("/api/v1/auth/2fa/verify-login", {
+    mfa_challenge_token: mfaChallengeToken,
+    code,
+  });
+}
+
+// ---- Phase O: passkey / WebAuthn ----
+
+export interface PasskeyOptionsResponse {
+  challenge_id: string;
+  options: Record<string, unknown>;
+}
+
+export interface PasskeyInfo {
+  id: number;
+  device_name: string | null;
+  transports: string[];
+  sign_count: number;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+export function fetchPasskeyRegisterOptions(): Promise<PasskeyOptionsResponse> {
+  return postJson<PasskeyOptionsResponse>("/api/v1/auth/passkey/register/options", {});
+}
+
+export function verifyPasskeyRegistration(payload: {
+  challenge_id: string;
+  credential: unknown;
+  device_name?: string;
+}): Promise<PasskeyInfo> {
+  return postJson<PasskeyInfo>("/api/v1/auth/passkey/register/verify", payload);
+}
+
+export function fetchPasskeyLoginOptions(username?: string): Promise<PasskeyOptionsResponse> {
+  return postJson<PasskeyOptionsResponse>("/api/v1/auth/passkey/login/options", {
+    username: username ?? null,
+  });
+}
+
+export function verifyPasskeyLogin(payload: {
+  challenge_id: string;
+  credential: unknown;
+}): Promise<AuthMe> {
+  return postJson<AuthMe>("/api/v1/auth/passkey/login/verify", payload);
+}
+
+export function fetchPasskeys(): Promise<PasskeyInfo[]> {
+  return getJson<PasskeyInfo[]>("/api/v1/auth/passkey/list");
+}
+
+export function deletePasskey(passkeyId: number): Promise<{ deleted: boolean; id: number }> {
+  return deleteJson<{ deleted: boolean; id: number }>(`/api/v1/auth/passkey/${passkeyId}`);
 }
 
 

@@ -214,3 +214,128 @@ def test_totp_2fa_two_step_login_flow(monkeypatch):
         assert r_final.json()["mfa_required"] is False
     finally:
         _disable_auth_env(monkeypatch)
+
+
+def test_passkey_register_login_list_delete_flow(monkeypatch):
+    from types import SimpleNamespace
+
+    from fastapi.testclient import TestClient
+    from webauthn.helpers import bytes_to_base64url
+
+    import app.api.auth_passkey as passkey_api
+    from app.main import app
+    from app.worker.create_admin import create_admin
+
+    _enable_auth_env(monkeypatch)
+    username = f"pk-{uuid4().hex[:8]}"
+    password = "test-password-123"
+    create_admin(username=username, password=password)
+
+    fake_credential_id = b"credential-" + uuid4().bytes
+    fake_cred_id_b64 = bytes_to_base64url(fake_credential_id)
+
+    def fake_verify_registration(
+        *, credential, expected_challenge, expected_rp_id, expected_origin, **_kwargs
+    ):
+        assert expected_challenge  # bytes from the stored challenge
+        return SimpleNamespace(
+            credential_id=fake_credential_id,
+            credential_public_key=b"pubkey-bytes",
+            sign_count=0,
+        )
+
+    def fake_verify_auth(
+        *,
+        credential,
+        expected_challenge,
+        expected_rp_id,
+        expected_origin,
+        credential_public_key,
+        credential_current_sign_count,
+        **_kwargs,
+    ):
+        assert credential_public_key == b"pubkey-bytes"
+        return SimpleNamespace(new_sign_count=credential_current_sign_count + 1)
+
+    monkeypatch.setattr(passkey_api, "verify_registration_response", fake_verify_registration)
+    monkeypatch.setattr(passkey_api, "verify_authentication_response", fake_verify_auth)
+    try:
+        client = TestClient(app)
+        # 1) password login to manage passkeys
+        r = client.post("/api/v1/auth/login", json={"username": username, "password": password})
+        assert r.status_code == 200
+        assert r.json()["authenticated"] is True
+
+        # 2) registration options for the logged-in user
+        r_opt = client.post("/api/v1/auth/passkey/register/options")
+        assert r_opt.status_code == 200, r_opt.text
+        opt_body = r_opt.json()
+        assert opt_body["options"]["rp"]["id"] == "localhost"
+        assert opt_body["challenge_id"]
+
+        # 3) verify registration (library verification monkeypatched)
+        r_ver = client.post(
+            "/api/v1/auth/passkey/register/verify",
+            json={
+                "challenge_id": opt_body["challenge_id"],
+                "credential": {
+                    "id": fake_cred_id_b64,
+                    "response": {"transports": ["internal", "usb"]},
+                },
+                "device_name": "MacBook Touch ID",
+            },
+        )
+        assert r_ver.status_code == 200, r_ver.text
+        pk_body = r_ver.json()
+        assert pk_body["device_name"] == "MacBook Touch ID"
+        assert sorted(pk_body["transports"]) == ["internal", "usb"]
+        pk_id = pk_body["id"]
+
+        # 4) challenge is single-use (replay rejected)
+        r_replay = client.post(
+            "/api/v1/auth/passkey/register/verify",
+            json={"challenge_id": opt_body["challenge_id"], "credential": {"id": fake_cred_id_b64}},
+        )
+        assert r_replay.status_code == 400
+        assert r_replay.json()["detail"]["error"]["code"] == "invalid_challenge"
+
+        # 5) list
+        listed = client.get("/api/v1/auth/passkey/list").json()
+        assert [p["id"] for p in listed] == [pk_id]
+
+        # 6) logout then passkey login (public options + verify)
+        client.post("/api/v1/auth/logout")
+        assert client.get("/api/v1/accounts").status_code == 401
+        r_lo = client.post("/api/v1/auth/passkey/login/options", json={"username": username})
+        assert r_lo.status_code == 200, r_lo.text
+        lo_body = r_lo.json()
+        allow = lo_body["options"]["allowCredentials"]
+        assert allow and allow[0]["id"] == fake_cred_id_b64
+        r_lv = client.post(
+            "/api/v1/auth/passkey/login/verify",
+            json={"challenge_id": lo_body["challenge_id"], "credential": {"id": fake_cred_id_b64}},
+        )
+        assert r_lv.status_code == 200, r_lv.text
+        assert r_lv.json()["authenticated"] is True
+        assert client.get("/api/v1/accounts").status_code == 200
+
+        # 7) sign_count incremented + last_used_at recorded
+        listed2 = client.get("/api/v1/auth/passkey/list").json()
+        assert listed2[0]["sign_count"] == 1
+        assert listed2[0]["last_used_at"] is not None
+
+        # 8) delete passkey -> login with it now rejected
+        r_del = client.delete(f"/api/v1/auth/passkey/{pk_id}")
+        assert r_del.status_code == 200
+        assert client.get("/api/v1/auth/passkey/list").json() == []
+        r_lo2 = client.post("/api/v1/auth/passkey/login/options", json={"username": username})
+        r_lv2 = client.post(
+            "/api/v1/auth/passkey/login/verify",
+            json={
+                "challenge_id": r_lo2.json()["challenge_id"],
+                "credential": {"id": fake_cred_id_b64},
+            },
+        )
+        assert r_lv2.status_code == 401
+    finally:
+        _disable_auth_env(monkeypatch)
