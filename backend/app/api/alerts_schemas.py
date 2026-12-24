@@ -15,7 +15,27 @@ ALLOWED_RULE_PARAMS: dict[str, set[str]] = {
     AlertRuleType.PRICE_BELOW.value: {"threshold"},
     AlertRuleType.PCT_CHANGE_ABOVE.value: {"threshold_pct"},
     AlertRuleType.QUALITY_ALERT.value: {"statuses"},
+    AlertRuleType.MA_CROSS.value: {"fast_window", "slow_window"},
+    AlertRuleType.VOLUME_SPIKE.value: {"lookback", "ratio"},
 }
+
+
+def _positive_number(params: dict[str, Any], key: str) -> float:
+    if key not in params:
+        raise ValueError(f"missing required param: {key}")
+    value = params[key]
+    if not isinstance(value, (int, float)) or isinstance(value, bool) or value <= 0:
+        raise ValueError(f"{key} must be a positive number")
+    return float(value)
+
+
+def _positive_int(params: dict[str, Any], key: str, minimum: int = 1) -> int:
+    if key not in params:
+        raise ValueError(f"missing required param: {key}")
+    value = params[key]
+    if not isinstance(value, int) or isinstance(value, bool) or value < minimum:
+        raise ValueError(f"{key} must be an integer >= {minimum}")
+    return value
 
 
 def validate_rule_params(rule_type: AlertRuleType, params: dict[str, Any]) -> dict[str, Any]:
@@ -29,11 +49,19 @@ def validate_rule_params(rule_type: AlertRuleType, params: dict[str, Any]) -> di
         AlertRuleType.PCT_CHANGE_ABOVE,
     }:
         key = "threshold_pct" if rule_type == AlertRuleType.PCT_CHANGE_ABOVE else "threshold"
-        if key not in params:
-            raise ValueError(f"missing required param: {key}")
-        value = params[key]
-        if not isinstance(value, (int, float)) or isinstance(value, bool) or value <= 0:
-            raise ValueError(f"{key} must be a positive number")
+        _positive_number(params, key)
+    elif rule_type == AlertRuleType.MA_CROSS:
+        fast = _positive_int(params, "fast_window", 1)
+        slow = _positive_int(params, "slow_window", 2)
+        if fast >= slow:
+            raise ValueError("fast_window must be smaller than slow_window")
+        if slow > 250:
+            raise ValueError("slow_window must be <= 250")
+    elif rule_type == AlertRuleType.VOLUME_SPIKE:
+        lookback = _positive_int(params, "lookback", 2)
+        if lookback > 120:
+            raise ValueError("lookback must be <= 120")
+        _positive_number(params, "ratio")
     elif rule_type == AlertRuleType.QUALITY_ALERT and "statuses" in params:
         statuses = params["statuses"]
         if not isinstance(statuses, list) or not all(isinstance(s, str) for s in statuses):
@@ -54,7 +82,7 @@ class AlertRuleCreate(BaseModel):
     def _check(self) -> AlertRuleCreate:
         self.params = validate_rule_params(self.rule_type, self.params)
         if self.rule_type != AlertRuleType.QUALITY_ALERT and self.security_id is None:
-            raise ValueError("security_id is required for price/pct-change rules")
+            raise ValueError("security_id is required for price/pct-change/ma/volume rules")
         return self
 
 

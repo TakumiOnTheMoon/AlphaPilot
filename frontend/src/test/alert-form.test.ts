@@ -11,6 +11,7 @@ function form(overrides: Partial<AlertRuleFormValues> = {}): AlertRuleFormValues
     rule_type: "PRICE_ABOVE",
     security_id: "1",
     threshold: "10.5",
+    secondary: "",
     cooldown_minutes: "60",
     ...overrides,
   };
@@ -51,5 +52,21 @@ describe("alert rule form validation", () => {
     expect(validateAlertRuleForm(form({ threshold: "abc" })).threshold).toBeTruthy();
     expect(validateAlertRuleForm(form({ cooldown_minutes: "-1" })).cooldown_minutes).toBeTruthy();
     expect(validateAlertRuleForm(form({ cooldown_minutes: "99999" })).cooldown_minutes).toBeTruthy();
+  });
+
+  it("builds MA_CROSS params and enforces fast < slow", () => {
+    const ok = form({ rule_type: "MA_CROSS", threshold: "20", secondary: "5" });
+    expect(validateAlertRuleForm(ok)).toEqual({});
+    expect(buildAlertRulePayload(ok).params).toEqual({ fast_window: 5, slow_window: 20 });
+    const bad = form({ rule_type: "MA_CROSS", threshold: "5", secondary: "20" });
+    expect(validateAlertRuleForm(bad).secondary).toBeTruthy();
+  });
+
+  it("builds VOLUME_SPIKE params and validates lookback range", () => {
+    const ok = form({ rule_type: "VOLUME_SPIKE", threshold: "2.5", secondary: "5" });
+    expect(validateAlertRuleForm(ok)).toEqual({});
+    expect(buildAlertRulePayload(ok).params).toEqual({ lookback: 5, ratio: 2.5 });
+    expect(validateAlertRuleForm(form({ rule_type: "VOLUME_SPIKE", threshold: "2", secondary: "1" })).secondary).toBeTruthy();
+    expect(validateAlertRuleForm(form({ rule_type: "VOLUME_SPIKE", threshold: "2", secondary: "121" })).secondary).toBeTruthy();
   });
 });

@@ -9,12 +9,14 @@ import BenchmarkCompareCard from "@/components/BenchmarkCompareCard";
 import BoardWeightChart from "@/components/BoardWeightChart";
 import CsvImportPanel from "@/components/CsvImportPanel";
 import IndustryWeightChart from "@/components/IndustryWeightChart";
+import JournalStatsCard from "@/components/JournalStatsCard";
 import {
   ApiError,
   createAccount,
   createLedgerTransaction,
   fetchAccounts,
   fetchAuthMe,
+  fetchJournalStats,
   fetchLedgerTransactions,
   fetchPortfolioAttribution,
   fetchPortfolioPositions,
@@ -22,6 +24,8 @@ import {
   reverseLedgerTransaction,
   type Account,
   type AuthMe,
+  type JournalRange,
+  type JournalStatsResponse,
   type LedgerTransaction,
   type PortfolioAttributionResponse,
   type PortfolioPositionsResponse,
@@ -78,6 +82,8 @@ export default function PortfolioPage() {
   const [transactions, setTransactions] = useState<LedgerTransaction[]>([]);
   const [txTotal, setTxTotal] = useState(0);
   const [txTypeFilter, setTxTypeFilter] = useState<TransactionType | "">("");
+  const [journalRange, setJournalRange] = useState<JournalRange>("ALL");
+  const [journalStats, setJournalStats] = useState<JournalStatsResponse | null>(null);
   const [form, setForm] = useState<TransactionFormValues>(() => emptyForm(0));
   const [formErrors, setFormErrors] = useState<FormErrors>({});
   const [formNotice, setFormNotice] = useState<string | null>(null);
@@ -119,12 +125,17 @@ export default function PortfolioPage() {
       setAttribution(
         await fetchPortfolioAttribution(activeId || undefined).catch(() => null),
       );
+      setJournalStats(
+        await fetchJournalStats({ account_id: activeId || undefined, range: journalRange }).catch(
+          () => null,
+        ),
+      );
       setState("ok");
     } catch (err) {
       setError(errText(err));
       setState("error");
     }
-  }, [accountId]);
+  }, [accountId, journalRange]);
 
   useEffect(() => {
     void load(txTypeFilter);
@@ -192,6 +203,68 @@ export default function PortfolioPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function onJournalRangeChange(next: JournalRange) {
+    setJournalRange(next);
+    try {
+      setJournalStats(
+        await fetchJournalStats({
+          account_id: accountId || undefined,
+          range: next,
+        }),
+      );
+    } catch (err) {
+      setError(errText(err));
+    }
+  }
+
+  function onExportLedgerCsv() {
+    // Client-side CSV export of the loaded ledger rows (no server call, no new data).
+    const header = [
+      "id",
+      "tx_type",
+      "security_id",
+      "quantity",
+      "price",
+      "fee",
+      "tax",
+      "other_fee",
+      "business_time",
+      "note",
+      "is_reversed",
+    ];
+    const escape = (v: unknown) => {
+      const s = v === null || v === undefined ? "" : String(v);
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const lines = [header.join(",")];
+    for (const tx of transactions) {
+      lines.push(
+        [
+          tx.id,
+          tx.tx_type,
+          tx.security_id,
+          tx.quantity,
+          tx.price,
+          tx.fee,
+          tx.tax,
+          tx.other_fee,
+          tx.business_time,
+          tx.note ?? tx.reason ?? "",
+          tx.is_reversed,
+        ]
+          .map(escape)
+          .join(","),
+      );
+    }
+    const blob = new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `ledger-transactions-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
 
@@ -342,6 +415,15 @@ export default function PortfolioPage() {
                 )}
               </section>
             </>
+          )}
+
+          {journalStats && (
+            <JournalStatsCard
+              stats={journalStats}
+              range={journalRange}
+              onRangeChange={(next) => void onJournalRangeChange(next)}
+              onExportCsv={onExportLedgerCsv}
+            />
           )}
 
           <h2 className="mb-2 text-lg font-medium">录入交易流水</h2>

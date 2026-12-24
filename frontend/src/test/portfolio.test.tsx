@@ -105,6 +105,7 @@ function stubFetch(reverseSpy: ReturnType<typeof vi.fn>) {
       if (url.includes("/api/v1/securities?")) return jsonResponse({ items: securities, total: 1, limit: 200, offset: 0 });
       if (url.includes("/api/v1/portfolio/positions")) return jsonResponse(positions);
       if (url.includes("/api/v1/portfolio/attribution")) return jsonResponse(attribution);
+      if (url.includes("/api/v1/portfolio/journal-stats")) return jsonResponse(journalStats);
       if (url.includes("/reverse")) {
         reverseSpy(url);
         return jsonResponse({ ...transactions.items[0], id: 8, tx_type: "REVERSAL", reverses_tx_id: 7 }, 201);
@@ -116,6 +117,49 @@ function stubFetch(reverseSpy: ReturnType<typeof vi.fn>) {
     }),
   );
 }
+
+const journalStats = {
+  data_source: "mock",
+  cost_basis_method: "fifo",
+  range: "ALL",
+  range_label: "全部",
+  note: "交易日志统计说明",
+  closed_trade_count: 2,
+  winning_trades: 1,
+  losing_trades: 1,
+  win_rate_pct: 50,
+  avg_win: 500,
+  avg_loss: -250,
+  profit_loss_ratio: 2,
+  avg_holding_days: 10,
+  max_win: 500,
+  max_loss: -250,
+  realized_pnl: 250,
+  total_fees: 10,
+  dividends: 0,
+  invested_cost: 3005,
+  buy_turnover: 3000,
+  sell_turnover: 1500,
+  turnover_ratio: 1.5,
+  fee_ratio_pct: 0.33,
+  open_position_count: 1,
+  trades: [
+    {
+      security_id: 1,
+      code: "600000",
+      name: "测试银行(MOCK)",
+      open_time: "2026-01-10T09:30:00Z",
+      close_time: "2026-01-20T09:30:00Z",
+      quantity: 100,
+      entry_price: 10.05,
+      exit_price: 15,
+      pnl: 495,
+      fees: 5,
+      holding_days: 10,
+      return_pct: 49.25,
+    },
+  ],
+};
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -160,5 +204,20 @@ describe("PortfolioPage", () => {
     expect(screen.getByText("主板")).toBeInTheDocument();
     expect(screen.getByText("银行")).toBeInTheDocument();
     expect(screen.getByTestId("csv-import-panel")).toBeInTheDocument();
+  });
+
+  it("renders journal stats card and switches range", async () => {
+    stubFetch(vi.fn());
+    const { fireEvent } = await import("@testing-library/react");
+    render(<PortfolioPage />);
+    await waitFor(() => expect(screen.getByTestId("journal-stats-card")).toBeInTheDocument());
+    expect(screen.getByTestId("journal-closed-count")).toHaveTextContent("2");
+    expect(screen.getByTestId("journal-win-rate")).toHaveTextContent("+50.00%");
+    expect(screen.getByTestId("journal-profit-loss-ratio")).toHaveTextContent("2.00");
+    expect(screen.getByTestId("journal-trades-table")).toBeInTheDocument();
+    expect(screen.getByTestId("journal-export-csv")).toBeInTheDocument();
+    const rangeButton = screen.getByTestId("journal-range-3M");
+    fireEvent.click(rangeButton);
+    await waitFor(() => expect(rangeButton).toHaveAttribute("aria-pressed", "true"));
   });
 });

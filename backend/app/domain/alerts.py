@@ -44,6 +44,7 @@ class AlertBarInput:
     revision: int = 0
     quality_status: str = "ok"
     is_conflict: bool = False
+    volume: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -108,6 +109,88 @@ def _threshold(params: dict[str, Any], key: str = "threshold") -> float:
         return float(value)
     except (TypeError, ValueError) as exc:
         raise ValueError(f"规则参数 {key} 不是有效数字") from exc
+
+
+def _ma(values: Sequence[float], window: int) -> float | None:
+    if window <= 0 or len(values) < window:
+        return None
+    return sum(values[-window:]) / window
+
+
+def _evaluate_ma_cross(rule: AlertRuleInput, bars: list[AlertBarInput]) -> AlertCandidate | None:
+    """Golden/death cross on the latest disclosed bar: fast MA crosses slow MA."""
+    fast = int(rule.params.get("fast_window", 0))
+    slow = int(rule.params.get("slow_window", 0))
+    if fast <= 0 or slow <= fast:
+        raise ValueError("MA_CROSS 需要 0 < fast_window < slow_window")
+    if len(bars) < slow + 1:
+        return None
+    closes = [b.close for b in bars]
+    fast_now = _ma(closes, fast)
+    slow_now = _ma(closes, slow)
+    fast_prev = _ma(closes[:-1], fast)
+    slow_prev = _ma(closes[:-1], slow)
+    if None in (fast_now, slow_now, fast_prev, slow_prev):
+        return None
+    assert fast_now is not None and slow_now is not None
+    assert fast_prev is not None and slow_prev is not None
+    latest = bars[-1]
+    if fast_prev <= slow_prev and fast_now > slow_now:
+        kind = "金叉(上穿)"
+    elif fast_prev >= slow_prev and fast_now < slow_now:
+        kind = "死叉(下穿)"
+    else:
+        return None
+    return AlertCandidate(
+        rule_id=rule.id,
+        rule_name=rule.name,
+        security_id=latest.security_id,
+        business_time=latest.business_time,
+        disclosed_at=latest.disclosed_at,
+        idempotency_key=f"alert:{rule.id}:{latest.business_time.isoformat()}:MA_CROSS",
+        message=(
+            f"均线{kind}：MA{fast} {fast_now:.2f} vs MA{slow} {slow_now:.2f}"
+            f"（{latest.business_time}，{latest.source}）"
+        ),
+        evidence_refs=[ref_from_bar(latest, "close")],
+    )
+
+
+def _evaluate_volume_spike(
+    rule: AlertRuleInput, bars: list[AlertBarInput]
+) -> AlertCandidate | None:
+    """Latest volume >= ratio * average volume of the previous `lookback` bars."""
+    lookback = int(rule.params.get("lookback", 0))
+    ratio = float(rule.params.get("ratio", 0))
+    if lookback < 1 or ratio <= 0:
+        raise ValueError("VOLUME_SPIKE 需要 lookback>=1 且 ratio>0")
+    if len(bars) < lookback + 1:
+        return None
+    latest = bars[-1]
+    if latest.volume <= 0:
+        return None
+    window = [b.volume for b in bars[-lookback - 1 : -1] if b.volume > 0]
+    if not window:
+        return None
+    avg = sum(window) / len(window)
+    if avg <= 0:
+        return None
+    multiple = latest.volume / avg
+    if multiple < ratio:
+        return None
+    return AlertCandidate(
+        rule_id=rule.id,
+        rule_name=rule.name,
+        security_id=latest.security_id,
+        business_time=latest.business_time,
+        disclosed_at=latest.disclosed_at,
+        idempotency_key=f"alert:{rule.id}:{latest.business_time.isoformat()}:VOLUME_SPIKE",
+        message=(
+            f"成交量放大：量比 {multiple:.2f}x ≥ 阈值 {ratio:.2f}x"
+            f"（前{lookback}日均量 {avg:.0f}，当日 {latest.volume:.0f}，{latest.source}）"
+        ),
+        evidence_refs=[ref_from_bar(latest, "volume")],
+    )
 
 
 def evaluate_rules(
@@ -198,6 +281,10 @@ def evaluate_rules(
                         ),
                         evidence_refs=[ref_from_bar(prev, "close"), ref_from_bar(latest, "close")],
                     )
+        elif rule.rule_type == AlertRuleType.MA_CROSS.value:
+            candidate = _evaluate_ma_cross(rule, bars)
+        elif rule.rule_type == AlertRuleType.VOLUME_SPIKE.value:
+            candidate = _evaluate_volume_spike(rule, bars)
         elif rule.rule_type == AlertRuleType.QUALITY_ALERT.value:
             statuses = set(rule.params.get("statuses") or DEFAULT_QUALITY_STATUSES)
             flagged = [b for b in bars if b.quality_status in statuses or b.is_conflict]

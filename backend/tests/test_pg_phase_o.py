@@ -339,3 +339,66 @@ def test_passkey_register_login_list_delete_flow(monkeypatch):
         assert r_lv2.status_code == 401
     finally:
         _disable_auth_env(monkeypatch)
+
+
+def test_journal_stats_and_screener_api():
+    """Phase O-3/O-4: journal-stats FIFO derivation + screener filters over seeded mock data."""
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.worker.seed_mock import seed_mock_data
+
+    seed_mock_data()
+    client = TestClient(app)
+
+    # ---- journal-stats ----
+    acc = client.post("/api/v1/accounts", json={"name": f"journal-{uuid4().hex[:8]}"})
+    assert acc.status_code == 201, acc.text
+    acc_id = acc.json()["id"]
+    sec_id = client.get("/api/v1/securities", params={"q": "600000"}).json()["items"][0][
+        "security_id"
+    ]
+
+    def post(tx_type: str, **kw):
+        payload = {"account_id": acc_id, "tx_type": tx_type, "security_id": sec_id}
+        payload.update(kw)
+        r = client.post("/api/v1/ledger/transactions", json=payload)
+        assert r.status_code == 201, (tx_type, r.text)
+        return r.json()
+
+    post("BUY", quantity=100, price=10, fee=5, business_time="2026-01-10T09:30:00Z")
+    post("SELL", quantity=100, price=12, fee=6, business_time="2026-01-20T09:30:00Z")
+
+    res = client.get("/api/v1/portfolio/journal-stats", params={"account_id": acc_id})
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["cost_basis_method"] == "fifo"
+    assert body["closed_trade_count"] == 1
+    assert body["winning_trades"] == 1
+    assert body["win_rate_pct"] == pytest.approx(100.0)
+    assert body["realized_pnl"] == pytest.approx(189.0)
+    assert body["trades"][0]["code"] == "600000"
+    assert body["trades"][0]["holding_days"] == 10
+
+    ranged = client.get(
+        "/api/v1/portfolio/journal-stats", params={"account_id": acc_id, "range": "1M"}
+    )
+    assert ranged.status_code == 200, ranged.text
+    assert ranged.json()["range"] == "1M"
+    bad = client.get(
+        "/api/v1/portfolio/journal-stats", params={"account_id": acc_id, "range": "BOGUS"}
+    )
+    assert bad.status_code == 422
+
+    # ---- screener ----
+    scr = client.get("/api/v1/market/screener", params={"limit": 5})
+    assert scr.status_code == 200, scr.text
+    sbody = scr.json()
+    assert sbody["total"] >= 1
+    assert len(sbody["items"]) <= 5
+    assert all(i["code"] for i in sbody["items"])
+    changes = [i["change_pct"] for i in sbody["items"] if i["change_pct"] is not None]
+    assert changes == sorted(changes, reverse=True)
+    st_only = client.get("/api/v1/market/screener", params={"only_st": True})
+    assert st_only.status_code == 200
+    assert all(i["is_st"] for i in st_only.json()["items"])

@@ -73,9 +73,11 @@ class TransactionType(StrEnum):
 
 
 class AlertRuleType(StrEnum):
-    """Read-only observation rule types (Phase E; no trading actions)."""
+    """Read-only observation rule types (Phase E/O; no trading actions)."""
 
     PRICE_ABOVE = "PRICE_ABOVE"
     PRICE_BELOW = "PRICE_BELOW"
     PCT_CHANGE_ABOVE = "PCT_CHANGE_ABOVE"
     QUALITY_ALERT = "QUALITY_ALERT"
+    MA_CROSS = "MA_CROSS"
+    VOLUME_SPIKE = "VOLUME_SPIKE"

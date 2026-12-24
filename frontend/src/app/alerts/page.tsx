@@ -26,6 +26,8 @@ import { formatDateTime } from "@/lib/format";
 import {
   ALERT_RULE_LABELS,
   ALERT_RULE_TYPES,
+  ALERT_SECONDARY_LABELS,
+  ALERT_THRESHOLD_LABELS,
   buildAlertRulePayload,
   validateAlertRuleForm,
   type AlertFormErrors,
@@ -40,6 +42,7 @@ function initialForm(): AlertRuleFormValues {
     rule_type: "PRICE_ABOVE",
     security_id: "",
     threshold: "",
+    secondary: "",
     cooldown_minutes: "60",
   };
 }
@@ -220,7 +223,7 @@ export default function AlertsPage() {
               }}
               className="mb-4 rounded-lg border border-slate-200 p-4 dark:border-slate-700"
             >
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-5">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-4 lg:grid-cols-7">
                 <AlertField label="规则名称" error={formErrors.name}>
                   <input
                     value={form.name}
@@ -258,7 +261,7 @@ export default function AlertsPage() {
                   </select>
                 </AlertField>
                 <AlertField
-                  label={form.rule_type === "PCT_CHANGE_ABOVE" ? "涨跌幅阈值 (%)" : "价格阈值"}
+                  label={ALERT_THRESHOLD_LABELS[form.rule_type]}
                   error={formErrors.threshold}
                 >
                   <input
@@ -266,7 +269,37 @@ export default function AlertsPage() {
                     value={form.threshold}
                     onChange={(e) => setField("threshold", e.target.value)}
                     disabled={form.rule_type === "QUALITY_ALERT"}
-                    placeholder={form.rule_type === "QUALITY_ALERT" ? "不适用" : "例如 10"}
+                    placeholder={
+                      form.rule_type === "QUALITY_ALERT"
+                        ? "不适用"
+                        : form.rule_type === "MA_CROSS"
+                          ? "例如 20"
+                          : form.rule_type === "VOLUME_SPIKE"
+                            ? "例如 2.0"
+                            : "例如 10"
+                    }
+                    className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800"
+                  />
+                </AlertField>
+                <AlertField
+                  label={
+                    ALERT_SECONDARY_LABELS[form.rule_type] ?? "扩展参数（MA_CROSS / VOLUME_SPIKE 使用）"
+                  }
+                  error={formErrors.secondary}
+                >
+                  <input
+                    inputMode="numeric"
+                    data-testid="alert-secondary"
+                    value={form.secondary}
+                    onChange={(e) => setField("secondary", e.target.value)}
+                    disabled={!ALERT_SECONDARY_LABELS[form.rule_type]}
+                    placeholder={
+                      form.rule_type === "MA_CROSS"
+                        ? "例如 5"
+                        : form.rule_type === "VOLUME_SPIKE"
+                          ? "例如 5"
+                          : "不适用"
+                    }
                     className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-40 dark:border-slate-600 dark:bg-slate-800"
                   />
                 </AlertField>

@@ -560,6 +560,148 @@ export function fetchPortfolioAttribution(
   return getJson<PortfolioAttributionResponse>(`/api/v1/portfolio/attribution${qs}`);
 }
 
+// ---- Phase O: portfolio journal statistics (FIFO closed trades) ----
+
+export type JournalRange = "ALL" | "1M" | "3M" | "6M" | "YTD" | "1Y";
+
+export const JOURNAL_RANGES: JournalRange[] = ["ALL", "1M", "3M", "6M", "YTD", "1Y"];
+
+export const JOURNAL_RANGE_LABELS: Record<JournalRange, string> = {
+  ALL: "全部",
+  "1M": "近 1 月",
+  "3M": "近 3 月",
+  "6M": "近 6 月",
+  YTD: "年初至今",
+  "1Y": "近 1 年",
+};
+
+export interface JournalTrade {
+  security_id: number;
+  code: string | null;
+  name: string | null;
+  open_time: string;
+  close_time: string;
+  quantity: number;
+  entry_price: number;
+  exit_price: number;
+  pnl: number;
+  fees: number;
+  holding_days: number;
+  return_pct: number;
+}
+
+export interface JournalStatsResponse {
+  data_source: string;
+  cost_basis_method: string;
+  range: string;
+  range_label: string;
+  note: string;
+  closed_trade_count: number;
+  winning_trades: number;
+  losing_trades: number;
+  win_rate_pct: number | null;
+  avg_win: number;
+  avg_loss: number;
+  profit_loss_ratio: number | null;
+  avg_holding_days: number | null;
+  max_win: number;
+  max_loss: number;
+  realized_pnl: number;
+  total_fees: number;
+  dividends: number;
+  invested_cost: number;
+  buy_turnover: number;
+  sell_turnover: number;
+  turnover_ratio: number | null;
+  fee_ratio_pct: number | null;
+  open_position_count: number;
+  trades: JournalTrade[];
+}
+
+export function fetchJournalStats(params?: {
+  account_id?: number;
+  range?: JournalRange;
+  trade_limit?: number;
+}): Promise<JournalStatsResponse> {
+  const q: string[] = [];
+  if (params?.account_id !== undefined) q.push(`account_id=${params.account_id}`);
+  if (params?.range) q.push(`range=${params.range}`);
+  if (params?.trade_limit !== undefined) q.push(`trade_limit=${params.trade_limit}`);
+  const qs = q.length > 0 ? `?${q.join("&")}` : "";
+  return getJson<JournalStatsResponse>(`/api/v1/portfolio/journal-stats${qs}`);
+}
+
+// ---- Phase O: stock screener (read-only, no network) ----
+
+export interface ScreenerItem {
+  security_id: number;
+  code: string;
+  exchange: string;
+  name: string;
+  board_type: string;
+  is_st: boolean;
+  industry: string | null;
+  latest_close: number | null;
+  latest_trade_date: string | null;
+  change_pct: number | null;
+  momentum_pct: number | null;
+  ma20: number | null;
+  above_ma20: boolean | null;
+  volume: number | null;
+  score: number | null;
+  quality_status: string | null;
+}
+
+export interface ScreenerResponse {
+  items: ScreenerItem[];
+  total: number;
+  limit: number;
+  offset: number;
+  as_of: string | null;
+  filters: Record<string, unknown>;
+  note: string;
+}
+
+export interface ScreenerParams {
+  board?: string;
+  include_st?: boolean;
+  only_st?: boolean;
+  change_min?: number;
+  change_max?: number;
+  momentum_days?: number;
+  momentum_min?: number;
+  momentum_max?: number;
+  above_ma20?: boolean;
+  industry?: string;
+  sort?: "change_pct" | "momentum_pct" | "close" | "score";
+  order?: "asc" | "desc";
+  limit?: number;
+  offset?: number;
+}
+
+export function fetchScreener(params?: ScreenerParams): Promise<ScreenerResponse> {
+  const q: string[] = [];
+  const push = (k: string, v: string | number | boolean | undefined) => {
+    if (v !== undefined) q.push(`${k}=${encodeURIComponent(String(v))}`);
+  };
+  push("board", params?.board);
+  push("include_st", params?.include_st);
+  push("only_st", params?.only_st);
+  push("change_min", params?.change_min);
+  push("change_max", params?.change_max);
+  push("momentum_days", params?.momentum_days);
+  push("momentum_min", params?.momentum_min);
+  push("momentum_max", params?.momentum_max);
+  push("above_ma20", params?.above_ma20);
+  push("industry", params?.industry);
+  push("sort", params?.sort);
+  push("order", params?.order);
+  push("limit", params?.limit);
+  push("offset", params?.offset);
+  const qs = q.length > 0 ? `?${q.join("&")}` : "";
+  return getJson<ScreenerResponse>(`/api/v1/market/screener${qs}`);
+}
+
 
 
 
@@ -644,7 +786,13 @@ export function fetchMcpTools(): Promise<MCPToolsResponse> {
 
 // ---- Phase E: observation rules and in-app alerts ----
 
-export type AlertRuleType = "PRICE_ABOVE" | "PRICE_BELOW" | "PCT_CHANGE_ABOVE" | "QUALITY_ALERT";
+export type AlertRuleType =
+  | "PRICE_ABOVE"
+  | "PRICE_BELOW"
+  | "PCT_CHANGE_ABOVE"
+  | "QUALITY_ALERT"
+  | "MA_CROSS"
+  | "VOLUME_SPIKE";
 
 export interface AlertRule {
   id: number;

@@ -93,6 +93,7 @@ def run_alert_evaluation(
                         disclosed_at=b.disclosed_at,
                         captured_at=b.captured_at,
                         close=b.close,
+                        volume=b.volume,
                         source=b.source,
                         source_version=b.source_version,
                         revision=b.revision,
