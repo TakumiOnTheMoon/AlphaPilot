@@ -10,16 +10,20 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/StateViews";
 import {
   ApiError,
   createBacktestRun,
+  createStrategyPreset,
+  deleteStrategyPreset,
   fetchBacktestRuns,
   fetchBacktestStrategies,
   fetchDataHealth,
   fetchSecurities,
+  fetchStrategyPresets,
   runBacktestGridSearch,
   type BacktestRun,
   type BacktestStrategy,
   type GridSearchResponse,
   type SecuritySummary,
   type StrategyDefinition,
+  type StrategyPreset,
 } from "@/lib/api";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import {
@@ -60,6 +64,13 @@ export default function BacktestPage() {
   const [gridResult, setGridResult] = useState<GridSearchResponse | null>(null);
   const [gridBusy, setGridBusy] = useState(false);
   const [gridNotice, setGridNotice] = useState<string | null>(null);
+  // Phase P: saved presets + URL prefill (screener -> backtest).
+  const [presets, setPresets] = useState<StrategyPreset[]>([]);
+  const [presetId, setPresetId] = useState("");
+  const [presetName, setPresetName] = useState("");
+  const [presetNotice, setPresetNotice] = useState<string | null>(null);
+  const [presetBusy, setPresetBusy] = useState(false);
+  const [initialSymbols, setInitialSymbols] = useState<number[]>([]);
 
   const load = useCallback(async () => {
     setState("loading");
@@ -76,6 +87,11 @@ export default function BacktestPage() {
       setRuns(history);
       setMode(health?.active_provider_mode ?? "mock");
       setForm((prev) => ({ ...prev, security_id: prev.security_id || (secs.items[0] ? String(secs.items[0].security_id) : "") }));
+      setPresets(
+        await fetchStrategyPresets()
+          .then((list) => (Array.isArray(list) ? list : []))
+          .catch(() => [] as StrategyPreset[]),
+      );
       setState("ok");
     } catch (err) {
       setError(errText(err));
@@ -86,6 +102,125 @@ export default function BacktestPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Phase P: prefill from the screener links (`?mode=portfolio&symbols=1,2` or `?symbol=3`).
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const modeParam = params.get("mode");
+    if (modeParam === "portfolio") setTab("portfolio");
+    const symbolsParam = params.get("symbols");
+    if (symbolsParam) {
+      const ids = symbolsParam
+        .split(",")
+        .map((s) => Number(s.trim()))
+        .filter((n) => Number.isInteger(n) && n > 0)
+        .slice(0, 10);
+      if (ids.length > 0) setInitialSymbols(ids);
+    }
+    const symbolParam = params.get("symbol");
+    if (symbolParam && /^\d+$/.test(symbolParam)) {
+      setTab("single");
+      setForm((prev) => ({ ...prev, security_id: symbolParam }));
+    }
+  }, []);
+
+  function currentPresetPayload(): {
+    mode: "single" | "portfolio";
+    strategy_type: BacktestStrategy;
+    params_json: Record<string, number>;
+    symbols_json: number[];
+  } {
+    const params: Record<string, number> =
+      form.strategy === "MA_CROSS"
+        ? { fast_window: Number(form.fast_window), slow_window: Number(form.slow_window) }
+        : { lookback_window: Number(form.lookback_window), threshold_pct: Number(form.threshold_pct) };
+    return {
+      mode: tab === "single" ? "single" : "portfolio",
+      strategy_type: form.strategy,
+      params_json: params,
+      symbols_json:
+        tab === "single"
+          ? form.security_id
+            ? [Number(form.security_id)]
+            : []
+          : initialSymbols,
+    };
+  }
+
+  async function onSavePreset() {
+    const payload = currentPresetPayload();
+    if (!presetName.trim()) {
+      setPresetNotice("请填写预设名称");
+      return;
+    }
+    if (payload.mode === "portfolio" && (payload.symbols_json.length < 2 || payload.symbols_json.length > 10)) {
+      setPresetNotice("组合预设需要先在筛选中勾选 2~10 只标的（通过「一键带入多标的组合回测」进入）");
+      return;
+    }
+    setPresetBusy(true);
+    setPresetNotice(null);
+    try {
+      const created = await createStrategyPreset({ name: presetName.trim(), ...payload });
+      setPresetName("");
+      setPresetNotice(`预设已保存：#${created.id} ${created.name}`);
+      setPresets(await fetchStrategyPresets());
+    } catch (err) {
+      setPresetNotice(errText(err));
+    } finally {
+      setPresetBusy(false);
+    }
+  }
+
+  function onLoadPreset() {
+    const preset = presets.find((p) => String(p.id) === presetId);
+    if (!preset) {
+      setPresetNotice("请选择预设");
+      return;
+    }
+    setPresetNotice(null);
+    setTab(preset.mode === "portfolio" ? "portfolio" : "single");
+    setForm((prev) => ({
+      ...prev,
+      strategy: preset.strategy_type,
+      fast_window: preset.params_json.fast_window !== undefined ? String(preset.params_json.fast_window) : prev.fast_window,
+      slow_window: preset.params_json.slow_window !== undefined ? String(preset.params_json.slow_window) : prev.slow_window,
+      lookback_window:
+        preset.params_json.lookback_window !== undefined
+          ? String(preset.params_json.lookback_window)
+          : prev.lookback_window,
+      threshold_pct:
+        preset.params_json.threshold_pct !== undefined
+          ? String(preset.params_json.threshold_pct)
+          : prev.threshold_pct,
+      security_id:
+        preset.mode === "single" && preset.symbols_json.length > 0
+          ? String(preset.symbols_json[0])
+          : prev.security_id,
+    }));
+    if (preset.mode === "portfolio" && preset.symbols_json.length > 0) {
+      setInitialSymbols(preset.symbols_json);
+    }
+    setPresetNotice(`已加载预设：${preset.name}（可调整参数后重新执行）`);
+  }
+
+  async function onDeletePreset() {
+    if (!presetId) {
+      setPresetNotice("请选择要删除的预设");
+      return;
+    }
+    setPresetBusy(true);
+    setPresetNotice(null);
+    try {
+      await deleteStrategyPreset(Number(presetId));
+      setPresetId("");
+      setPresets(await fetchStrategyPresets());
+      setPresetNotice("预设已删除");
+    } catch (err) {
+      setPresetNotice(errText(err));
+    } finally {
+      setPresetBusy(false);
+    }
+  }
 
   function setField<K extends keyof BacktestFormValues>(key: K, value: BacktestFormValues[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -211,8 +346,75 @@ export default function BacktestPage() {
         </div>
       )}
 
+      {state === "ok" && (
+        <section
+          data-testid="preset-panel"
+          className="mb-4 rounded-lg border border-slate-200 p-3 text-xs dark:border-slate-700"
+        >
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <span className="font-medium">策略预设</span>
+            <span className="text-slate-500">（保存/加载常用回测参数，一键复跑；仅结构化参数，不写账本）</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              data-testid="preset-select"
+              value={presetId}
+              onChange={(e) => setPresetId(e.target.value)}
+              className="rounded border border-slate-300 px-2 py-1 dark:border-slate-600 dark:bg-slate-800"
+            >
+              <option value="">选择已存预设…</option>
+              {presets.map((p) => (
+                <option key={p.id} value={p.id}>
+                  #{p.id} {p.name} ({p.mode === "portfolio" ? "组合" : "单标的"}·{p.strategy_type})
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              data-testid="preset-load"
+              onClick={() => onLoadPreset()}
+              disabled={presetBusy || !presetId}
+              className="rounded border border-slate-300 px-3 py-1 hover:bg-slate-100 disabled:opacity-40 dark:border-slate-600 dark:hover:bg-slate-800"
+            >
+              加载预设
+            </button>
+            <button
+              type="button"
+              data-testid="preset-delete"
+              onClick={() => void onDeletePreset()}
+              disabled={presetBusy || !presetId}
+              className="rounded border border-red-400 px-3 py-1 text-red-700 hover:bg-red-50 disabled:opacity-40 dark:text-red-300"
+            >
+              删除预设
+            </button>
+            <span className="mx-1 text-slate-300">|</span>
+            <input
+              data-testid="preset-name"
+              value={presetName}
+              onChange={(e) => setPresetName(e.target.value)}
+              placeholder="预设名称，如 MA20 默认"
+              className="w-44 rounded border border-slate-300 px-2 py-1 dark:border-slate-600 dark:bg-slate-800"
+            />
+            <button
+              type="button"
+              data-testid="preset-save"
+              onClick={() => void onSavePreset()}
+              disabled={presetBusy}
+              className="rounded bg-slate-900 px-3 py-1 text-white hover:opacity-90 disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900"
+            >
+              保存当前参数为预设
+            </button>
+            {presetNotice && (
+              <span data-testid="preset-notice" className="text-amber-600 dark:text-amber-400">
+                {presetNotice}
+              </span>
+            )}
+          </div>
+        </section>
+      )}
+
       {state === "ok" && tab === "portfolio" && (
-        <PortfolioBacktestPanel securities={securities} />
+        <PortfolioBacktestPanel securities={securities} initialSelected={initialSymbols} />
       )}
 
       {state === "ok" && tab === "single" && (

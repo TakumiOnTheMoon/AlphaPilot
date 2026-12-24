@@ -403,6 +403,25 @@ class User(Base, TimestampMixin):
     __table_args__ = (UniqueConstraint("username", name="uq_users_username"),)
 
 
+class StrategyPreset(Base, TimestampMixin):
+    """Phase P: saved backtest strategy preset (single or portfolio mode).
+
+    Stores only structured params/symbols (never executable code); writing a preset
+    never touches the ledger or triggers a real trade.
+    """
+
+    __tablename__ = "strategy_presets"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    mode: Mapped[str] = mapped_column(String(16), nullable=False, default="single")
+    strategy_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    params_json: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    symbols_json: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+
+    __table_args__ = (UniqueConstraint("name", "mode", name="uq_strategy_presets_name_mode"),)
+
+
 class UserPasskey(Base, TimestampMixin):
     """Phase O: WebAuthn passkey binding for a user (one row per credential)."""
 

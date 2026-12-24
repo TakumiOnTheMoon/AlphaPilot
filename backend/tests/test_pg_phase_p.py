@@ -88,3 +88,99 @@ def test_portfolio_risk_report_api():
 
     missing = client.get("/api/v1/portfolio/risk-report", params={"account_id": 999999})
     assert missing.status_code == 404
+
+
+def test_migration_0012_roundtrip():
+    """0012_strategy_presets must add/drop strategy_presets cleanly (0011 <-> 0012)."""
+    from alembic.config import Config
+    from sqlalchemy import inspect
+
+    from alembic import command
+    from app.db.session import get_engine
+
+    cfg = Config("alembic.ini")
+    command.downgrade(cfg, "0011_auth_mfa_passkeys")
+    insp = inspect(get_engine())
+    assert "strategy_presets" not in insp.get_table_names()
+
+    command.upgrade(cfg, "head")
+    insp = inspect(get_engine())
+    assert "strategy_presets" in insp.get_table_names()
+    cols = {c["name"] for c in insp.get_columns("strategy_presets")}
+    assert {
+        "id",
+        "name",
+        "mode",
+        "strategy_type",
+        "params_json",
+        "symbols_json",
+        "created_at",
+    } <= cols
+    uqs = {uq["name"] for uq in insp.get_unique_constraints("strategy_presets")}
+    assert "uq_strategy_presets_name_mode" in uqs
+
+
+def test_strategy_presets_api_flow():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    client = TestClient(app)
+    _acc_id, sec_id = _seed_and_buy(client)
+    name = f"preset-{uuid4().hex[:8]}"
+    created = client.post(
+        "/api/v1/backtest/presets",
+        json={
+            "name": name,
+            "mode": "single",
+            "strategy_type": "MA_CROSS",
+            "params_json": {"fast_window": 5, "slow_window": 20},
+            "symbols_json": [sec_id],
+        },
+    )
+    assert created.status_code == 201, created.text
+    preset = created.json()
+    assert preset["name"] == name
+    assert preset["mode"] == "single"
+    assert preset["params_json"] == {"fast_window": 5, "slow_window": 20}
+    assert preset["symbols_json"] == [sec_id]
+
+    # duplicate (name + mode) rejected
+    dup = client.post(
+        "/api/v1/backtest/presets",
+        json={"name": name, "mode": "single", "strategy_type": "MA_CROSS"},
+    )
+    assert dup.status_code == 409
+
+    # list contains it
+    listed = client.get("/api/v1/backtest/presets", params={"mode": "single"}).json()
+    assert any(p["id"] == preset["id"] for p in listed)
+
+    # unknown security -> 404
+    bad = client.post(
+        "/api/v1/backtest/presets",
+        json={
+            "name": f"bad-{uuid4().hex[:6]}",
+            "mode": "single",
+            "strategy_type": "MA_CROSS",
+            "symbols_json": [999999],
+        },
+    )
+    assert bad.status_code == 404
+
+    # invalid params -> 422
+    invalid = client.post(
+        "/api/v1/backtest/presets",
+        json={
+            "name": f"invalid-{uuid4().hex[:6]}",
+            "mode": "single",
+            "strategy_type": "MA_CROSS",
+            "params_json": {"fast_window": 30, "slow_window": 5},
+        },
+    )
+    assert invalid.status_code == 422
+
+    deleted = client.delete(f"/api/v1/backtest/presets/{preset['id']}")
+    assert deleted.status_code == 200
+    assert deleted.json()["deleted"] is True
+    assert client.delete(f"/api/v1/backtest/presets/{preset['id']}").status_code == 404

@@ -24,10 +24,12 @@ from app.api.backtest_schemas import (
     PortfolioBacktestResponse,
     PortfolioSymbolOut,
     StrategyOut,
+    StrategyPresetCreate,
+    StrategyPresetOut,
 )
-from app.api.deps import get_db
+from app.api.deps import CurrentUser, get_db, require_auth
 from app.core.config import get_settings
-from app.db.models import BacktestRun, MarketBar, SecurityMaster
+from app.db.models import BacktestRun, MarketBar, SecurityMaster, StrategyPreset
 from app.domain.backtest import (
     MAX_PORTFOLIO_SECURITIES,
     MIN_PORTFOLIO_SECURITIES,
@@ -469,3 +471,94 @@ def portfolio_backtest(
         risk_free_rate=result.risk_free_rate,
         notice=SIMULATION_NOTICE,
     )
+
+
+# ---- Phase P: saved strategy presets (read/write behind require_auth) ----
+
+
+def _preset_out(preset: StrategyPreset) -> StrategyPresetOut:
+    return StrategyPresetOut(
+        id=preset.id,
+        name=preset.name,
+        mode=preset.mode,
+        strategy_type=preset.strategy_type,
+        params_json=preset.params_json or {},
+        symbols_json=preset.symbols_json or [],
+        created_at=preset.created_at,
+    )
+
+
+@router.get("/backtest/presets", response_model=list[StrategyPresetOut])
+def list_strategy_presets(
+    mode: str | None = Query(default=None, pattern="^(single|portfolio)$"),
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> list[StrategyPresetOut]:
+    """List saved strategy presets (newest first, optionally filtered by mode)."""
+    stmt = select(StrategyPreset)
+    if mode is not None:
+        stmt = stmt.where(StrategyPreset.mode == mode)
+    rows = db.execute(stmt.order_by(StrategyPreset.id.desc())).scalars().all()
+    return [_preset_out(p) for p in rows]
+
+
+@router.post("/backtest/presets", response_model=StrategyPresetOut, status_code=201)
+def create_strategy_preset(
+    payload: StrategyPresetCreate,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> StrategyPresetOut:
+    """Save a strategy preset (structured params only; never executes or trades)."""
+    try:
+        params = validate_backtest_params(payload.strategy_type.value, payload.params_json)
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
+    existing = (
+        db.execute(
+            select(StrategyPreset).where(
+                StrategyPreset.name == payload.name, StrategyPreset.mode == payload.mode
+            )
+        )
+        .scalars()
+        .first()
+    )
+    if existing is not None:
+        raise _error(409, "duplicate_preset", f"预设名称已存在: {payload.name}")
+    symbols = [int(s) for s in payload.symbols_json]
+    if symbols:
+        found = set(
+            db.execute(
+                select(SecurityMaster.security_id).where(SecurityMaster.security_id.in_(symbols))
+            )
+            .scalars()
+            .all()
+        )
+        missing = [s for s in symbols if s not in found]
+        if missing:
+            raise _error(404, "not_found", f"security not found: {missing[0]}")
+    preset = StrategyPreset(
+        name=payload.name,
+        mode=payload.mode,
+        strategy_type=payload.strategy_type.value,
+        params_json=params,
+        symbols_json=symbols,
+    )
+    db.add(preset)
+    db.commit()
+    db.refresh(preset)
+    return _preset_out(preset)
+
+
+@router.delete("/backtest/presets/{preset_id}")
+def delete_strategy_preset(
+    preset_id: int,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> dict:
+    """Delete a saved preset (presets are configuration, not ledger facts)."""
+    preset = db.get(StrategyPreset, preset_id)
+    if preset is None:
+        raise _error(404, "not_found", f"preset {preset_id} not found")
+    db.delete(preset)
+    db.commit()
+    return {"deleted": True, "id": preset_id}

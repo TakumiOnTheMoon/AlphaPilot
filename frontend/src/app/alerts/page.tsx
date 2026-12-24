@@ -93,6 +93,15 @@ export default function AlertsPage() {
     void load();
   }, [load]);
 
+  // Phase P: prefill security_id from `?symbol=` (screener / detail "新建告警" link).
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const symbol = params.get("symbol");
+    if (symbol && /^\d+$/.test(symbol)) {
+      setForm((prev) => ({ ...prev, security_id: symbol }));
+    }
+  }, []);
+
   const locked = Boolean(auth?.auth_required && !auth.authenticated);
 
   function setField<K extends keyof AlertRuleFormValues>(key: K, value: AlertRuleFormValues[K]) {

@@ -109,6 +109,37 @@ function stubFetch() {
       }
       if (url.includes("/api/v1/backtest/runs") && init?.method === "POST") return createSpy();
       if (url.includes("/api/v1/backtest/runs")) return jsonResponse([run]);
+      if (url.includes("/api/v1/backtest/presets") && init?.method === "POST") {
+        const payload = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
+        return jsonResponse(
+          {
+            id: 9,
+            name: String(payload.name ?? "新预设"),
+            mode: String(payload.mode ?? "single"),
+            strategy_type: String(payload.strategy_type ?? "MA_CROSS"),
+            params_json: (payload.params_json as Record<string, number>) ?? { fast_window: 5, slow_window: 20 },
+            symbols_json: (payload.symbols_json as number[]) ?? [1],
+            created_at: "2026-07-01T00:00:00Z",
+          },
+          201,
+        );
+      }
+      if (url.includes("/api/v1/backtest/presets") && init?.method === "DELETE") {
+        return jsonResponse({ deleted: true, id: 9 });
+      }
+      if (url.includes("/api/v1/backtest/presets")) {
+        return jsonResponse([
+          {
+            id: 9,
+            name: "MA20 默认",
+            mode: "single",
+            strategy_type: "MA_CROSS",
+            params_json: { fast_window: 8, slow_window: 30 },
+            symbols_json: [1],
+            created_at: "2026-07-01T00:00:00Z",
+          },
+        ]);
+      }
       if (url.includes("/api/v1/securities")) {
         return jsonResponse({ items: [{ security_id: 1, code: "600000", name: "浦发银行(MOCK)", exchange: "SH", security_type: "stock", listing_status: "listed", industry: "银行", latest_close: 10, latest_trade_date: "2026-06-30", change_pct: 0, quality_status: "ok", source: "mock" }], total: 1, limit: 200, offset: 0 });
       }
@@ -201,5 +232,48 @@ describe("BacktestPage", () => {
     expect(screen.queryByTestId("backtest-form")).toBeNull();
     fireEvent.click(screen.getByTestId("tab-single"));
     expect(screen.getByTestId("backtest-form")).toBeInTheDocument();
+  });
+
+  it("saves and loads strategy presets", async () => {
+    stubFetch();
+    render(<BacktestPage />);
+    await waitFor(() => expect(screen.getByTestId("preset-panel")).toBeInTheDocument());
+    // presets list loaded into the select
+    expect(screen.getByTestId("preset-select")).toHaveTextContent("MA20 默认");
+    // save current params
+    fireEvent.change(screen.getByTestId("preset-name"), { target: { value: "我的预设" } });
+    fireEvent.click(screen.getByTestId("preset-save"));
+    await waitFor(() => expect(screen.getByTestId("preset-notice")).toHaveTextContent("预设已保存"));
+    // load preset #9 with fast=8 slow=30
+    fireEvent.change(screen.getByTestId("preset-select"), { target: { value: "9" } });
+    fireEvent.click(screen.getByTestId("preset-load"));
+    await waitFor(() => expect(screen.getByTestId("preset-notice")).toHaveTextContent("已加载预设"));
+    expect(screen.getByLabelText("快线窗口")).toHaveValue("8");
+    expect(screen.getByLabelText("慢线窗口")).toHaveValue("30");
+  });
+
+  it("prefills portfolio tab and symbols from the screener URL", async () => {
+    window.history.pushState({}, "", "/backtest?mode=portfolio&symbols=1,2");
+    try {
+      stubFetch();
+      render(<BacktestPage />);
+      await waitFor(() => expect(screen.getByTestId("portfolio-backtest-panel")).toBeInTheDocument());
+      await waitFor(() => expect(screen.getByTestId("pf-selected-count")).toHaveTextContent("已选 2/10"));
+      expect(screen.getByTestId("tab-portfolio")).toHaveAttribute("aria-selected", "true");
+    } finally {
+      window.history.pushState({}, "", "/");
+    }
+  });
+
+  it("prefills the single-symbol form from ?symbol=", async () => {
+    window.history.pushState({}, "", "/backtest?symbol=1");
+    try {
+      stubFetch();
+      render(<BacktestPage />);
+      await waitFor(() => expect(screen.getByTestId("backtest-form")).toBeInTheDocument());
+      expect(screen.getByTestId("tab-single")).toHaveAttribute("aria-selected", "true");
+    } finally {
+      window.history.pushState({}, "", "/");
+    }
   });
 });

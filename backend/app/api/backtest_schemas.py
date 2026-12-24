@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.domain.backtest import DEFAULT_RISK_FREE_RATE, GridSortBy, StrategyName
 
@@ -154,3 +154,35 @@ class PortfolioBacktestResponse(BaseModel):
     fee_model: dict[str, Any] = Field(default_factory=dict)
     risk_free_rate: float = DEFAULT_RISK_FREE_RATE
     notice: str
+
+
+# ---- Phase P: saved strategy presets (single / portfolio) ----
+
+
+class StrategyPresetCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    mode: str = Field(default="single", pattern="^(single|portfolio)$")
+    strategy_type: StrategyName
+    params_json: dict[str, Any] = Field(default_factory=dict)
+    symbols_json: list[int] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check(self) -> StrategyPresetCreate:
+        if self.mode == "portfolio":
+            if not (2 <= len(self.symbols_json) <= 10):
+                raise ValueError("portfolio preset requires 2~10 security ids")
+            if len(set(self.symbols_json)) != len(self.symbols_json):
+                raise ValueError("symbols_json must not contain duplicates")
+        elif len(self.symbols_json) > 1:
+            raise ValueError("single preset accepts at most one security id")
+        return self
+
+
+class StrategyPresetOut(BaseModel):
+    id: int
+    name: str
+    mode: str
+    strategy_type: str
+    params_json: dict[str, Any] = Field(default_factory=dict)
+    symbols_json: list[int] = Field(default_factory=list)
+    created_at: datetime

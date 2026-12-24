@@ -1198,6 +1198,41 @@ export function runPortfolioBacktest(
   return postJson<PortfolioBacktestResponse>("/api/v1/backtest/portfolio-run", payload);
 }
 
+// ---- Phase P: saved strategy presets (single / portfolio) ----
+
+export type StrategyPresetMode = "single" | "portfolio";
+
+export interface StrategyPreset {
+  id: number;
+  name: string;
+  mode: StrategyPresetMode;
+  strategy_type: BacktestStrategy;
+  params_json: Record<string, number>;
+  symbols_json: number[];
+  created_at: string;
+}
+
+export interface StrategyPresetPayload {
+  name: string;
+  mode: StrategyPresetMode;
+  strategy_type: BacktestStrategy;
+  params_json: Record<string, number>;
+  symbols_json: number[];
+}
+
+export function fetchStrategyPresets(mode?: StrategyPresetMode): Promise<StrategyPreset[]> {
+  const qs = mode ? `?mode=${mode}` : "";
+  return getJson<StrategyPreset[]>(`/api/v1/backtest/presets${qs}`);
+}
+
+export function createStrategyPreset(payload: StrategyPresetPayload): Promise<StrategyPreset> {
+  return postJson<StrategyPreset>("/api/v1/backtest/presets", payload);
+}
+
+export function deleteStrategyPreset(presetId: number): Promise<{ deleted: boolean; id: number }> {
+  return deleteJson<{ deleted: boolean; id: number }>(`/api/v1/backtest/presets/${presetId}`);
+}
+
 // ---- Phase K: data source status and manual sync (AKShare opt-in, personal research) ----
 
 export interface SyncErrorOut {

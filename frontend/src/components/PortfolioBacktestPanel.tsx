@@ -23,10 +23,12 @@ function toEquityPoints(points: { date: string; equity: number }[]): EquityPoint
 /** Multi-security equal-weight portfolio backtest panel (Phase N). */
 export default function PortfolioBacktestPanel({
   securities,
+  initialSelected = [],
 }: {
   securities: SecuritySummary[];
+  initialSelected?: number[];
 }) {
-  const [selected, setSelected] = useState<number[]>([]);
+  const [selected, setSelected] = useState<number[]>(initialSelected);
   const [strategy, setStrategy] = useState<BacktestStrategy>("MA_CROSS");
   const [fastWindow, setFastWindow] = useState("5");
   const [slowWindow, setSlowWindow] = useState("20");

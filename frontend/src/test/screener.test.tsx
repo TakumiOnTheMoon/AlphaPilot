@@ -119,6 +119,31 @@ describe("ScreenerPage", () => {
     expect(calls.some((u) => u.includes("above_ma20=true"))).toBe(true);
   });
 
+  it("multi-selects 2+ symbols and exposes the portfolio backtest link", async () => {
+    stubFetch(guest);
+    render(<ScreenerPage />);
+    await waitFor(() => expect(screen.getByTestId("screener-table")).toBeInTheDocument());
+    expect(screen.getByTestId("scr-selected-count")).toHaveTextContent("已选 0/10");
+    expect(screen.queryByTestId("scr-to-portfolio-backtest")).toBeNull();
+    fireEvent.click(screen.getByTestId("screener-select-1"));
+    expect(screen.getByTestId("scr-selected-count")).toHaveTextContent("已选 1/10");
+    expect(screen.queryByTestId("scr-to-portfolio-backtest")).toBeNull();
+    fireEvent.click(screen.getByTestId("screener-select-2"));
+    expect(screen.getByTestId("scr-selected-count")).toHaveTextContent("已选 2/10");
+    const link = screen.getByTestId("scr-to-portfolio-backtest");
+    expect(link).toHaveAttribute("href", "/backtest?mode=portfolio&symbols=1,2");
+    fireEvent.click(screen.getByTestId("scr-clear-selection"));
+    expect(screen.getByTestId("scr-selected-count")).toHaveTextContent("已选 0/10");
+  });
+
+  it("exposes per-row backtest and alert links with symbol prefill", async () => {
+    stubFetch(guest);
+    render(<ScreenerPage />);
+    await waitFor(() => expect(screen.getByTestId("screener-table")).toBeInTheDocument());
+    expect(screen.getByTestId("screener-backtest-1")).toHaveAttribute("href", "/backtest?symbol=1");
+    expect(screen.getByTestId("screener-alert-1")).toHaveAttribute("href", "/alerts?symbol=1");
+  });
+
   it("adds a screener row to the default watchlist when logged in", async () => {
     const { addSpy } = stubFetch(admin);
     render(<ScreenerPage />);

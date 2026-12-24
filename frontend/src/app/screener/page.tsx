@@ -35,6 +35,21 @@ export default function ScreenerPage() {
   const [auth, setAuth] = useState<AuthMe | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+
+  function toggleSelected(id: number, checked: boolean) {
+    setSelectedIds((prev) => {
+      if (checked) {
+        if (prev.includes(id) || prev.length >= 10) return prev;
+        return [...prev, id];
+      }
+      return prev.filter((v) => v !== id);
+    });
+  }
+
+  function portfolioBacktestHref(ids: number[]): string {
+    return `/backtest?mode=portfolio&symbols=${ids.join(",")}`;
+  }
 
   const [board, setBoard] = useState("ALL");
   const [includeSt, setIncludeSt] = useState(true);
@@ -290,11 +305,44 @@ export default function ScreenerPage() {
           {data.items.length === 0 ? (
             <EmptyState message="没有符合条件的标的" hint="放宽涨跌幅/动量/MA20 条件后重试。" />
           ) : (
-            <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
-              <table data-testid="screener-table" className="w-full text-sm tabular-nums">
-                <thead className="bg-slate-50 text-left text-slate-500 dark:bg-slate-800">
-                  <tr>
-                    <th className="px-3 py-2">代码</th>
+            <>
+              <div
+                data-testid="scr-selection-bar"
+                className="mb-2 flex flex-wrap items-center gap-3 text-xs"
+              >
+                <span data-testid="scr-selected-count" className="text-slate-600 dark:text-slate-300">
+                  已选 {selectedIds.length}/10
+                </span>
+                {selectedIds.length >= 2 && selectedIds.length <= 10 ? (
+                  <Link
+                    href={portfolioBacktestHref(selectedIds)}
+                    data-testid="scr-to-portfolio-backtest"
+                    className="rounded bg-slate-900 px-3 py-1 text-white hover:opacity-90 dark:bg-slate-100 dark:text-slate-900"
+                  >
+                    一键带入多标的组合回测（{selectedIds.length} 只）
+                  </Link>
+                ) : (
+                  <span className="text-slate-500">勾选 2~10 只后可一键带入多标的组合回测</span>
+                )}
+                {selectedIds.length > 0 && (
+                  <button
+                    type="button"
+                    data-testid="scr-clear-selection"
+                    onClick={() => setSelectedIds([])}
+                    className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+                  >
+                    清除选择
+                  </button>
+                )}
+              </div>
+              <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700">
+                <table data-testid="screener-table" className="w-full text-sm tabular-nums">
+                  <thead className="bg-slate-50 text-left text-slate-500 dark:bg-slate-800">
+                    <tr>
+                      <th className="px-2 py-2">
+                        <span className="sr-only">选择</span>
+                      </th>
+                      <th className="px-3 py-2">代码</th>
                     <th className="px-3 py-2">名称</th>
                     <th className="px-3 py-2">板块</th>
                     <th className="px-3 py-2 text-right">最新价</th>
@@ -315,6 +363,18 @@ export default function ScreenerPage() {
                       data-testid={`screener-row-${it.security_id}`}
                       className="border-t border-slate-100 dark:border-slate-800"
                     >
+                      <td className="px-2 py-2">
+                        <input
+                          type="checkbox"
+                          data-testid={`screener-select-${it.security_id}`}
+                          aria-label={`选择 ${it.code}`}
+                          checked={selectedIds.includes(it.security_id)}
+                          onChange={(e) => toggleSelected(it.security_id, e.target.checked)}
+                          disabled={
+                            !selectedIds.includes(it.security_id) && selectedIds.length >= 10
+                          }
+                        />
+                      </td>
                       <td className="px-3 py-2">{it.code}</td>
                       <td className="px-3 py-2">
                         <Link href={`/securities/${it.security_id}`} className="hover:underline">
@@ -352,21 +412,38 @@ export default function ScreenerPage() {
                         <QualityBadge status={it.quality_status} />
                       </td>
                       <td className="px-3 py-2 text-right">
-                        <button
-                          type="button"
-                          data-testid={`screener-add-${it.security_id}`}
-                          onClick={() => void onAddToWatchlist(it)}
-                          disabled={busy}
-                          className="rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-slate-600 dark:hover:bg-slate-800"
-                        >
-                          加入自选
-                        </button>
+                        <span className="inline-flex flex-wrap justify-end gap-1">
+                          <Link
+                            href={`/backtest?symbol=${it.security_id}`}
+                            data-testid={`screener-backtest-${it.security_id}`}
+                            className="rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+                          >
+                            一键回测
+                          </Link>
+                          <Link
+                            href={`/alerts?symbol=${it.security_id}`}
+                            data-testid={`screener-alert-${it.security_id}`}
+                            className="rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+                          >
+                            新建告警
+                          </Link>
+                          <button
+                            type="button"
+                            data-testid={`screener-add-${it.security_id}`}
+                            onClick={() => void onAddToWatchlist(it)}
+                            disabled={busy}
+                            className="rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-slate-600 dark:hover:bg-slate-800"
+                          >
+                            加入自选
+                          </button>
+                        </span>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </>
       )}

@@ -107,4 +107,49 @@ describe("AlertsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "标为已读" }));
     await waitFor(() => expect(readSpy).toHaveBeenCalled());
   });
+
+  it("prefills security_id from ?symbol= (screener -> 新建告警)", async () => {
+    window.history.pushState({}, "", "/alerts?symbol=1");
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string) => {
+          if (url.includes("/api/v1/alerts/rules")) return jsonResponse(rules);
+          if (url.includes("/api/v1/alerts/events")) return jsonResponse(events);
+          if (url.includes("/api/v1/securities")) {
+            return jsonResponse({
+              items: [
+                {
+                  security_id: 1,
+                  code: "600000",
+                  exchange: "SH",
+                  name: "测试银行(MOCK)",
+                  security_type: "stock",
+                  listing_status: "listed",
+                  industry: "银行",
+                  latest_close: 12,
+                  latest_trade_date: "2026-06-30",
+                  change_pct: 0,
+                  quality_status: "ok",
+                  source: "mock",
+                },
+              ],
+              total: 1,
+              limit: 200,
+              offset: 0,
+            });
+          }
+          return jsonResponse({});
+        }),
+      );
+      render(<AlertsPage />);
+      await waitFor(() => expect(screen.getByTestId("alert-rule-form")).toBeInTheDocument());
+      const form = screen.getByTestId("alert-rule-form") as HTMLFormElement;
+      const selects = form.querySelectorAll("select");
+      // selects[0] = rule_type, selects[1] = security
+      await waitFor(() => expect((selects[1] as HTMLSelectElement).value).toBe("1"));
+    } finally {
+      window.history.pushState({}, "", "/");
+    }
+  });
 });
