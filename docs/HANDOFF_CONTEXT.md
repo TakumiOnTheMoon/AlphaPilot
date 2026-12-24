@@ -1,16 +1,16 @@
 # AlphaPilot 开发交接上下文（Handoff Context）
 
 > **给下一个开发 Agent 的快速接手文档。** 规范优先级仍是：`AGENTS.md > README.md > docs/`；本文件只是导航与现况快照，**不替代**上述规范。
-> 最后更新：2026-12-24；对应 Git 提交：`3e563dc`（分支 `main`）；阶段：**Phase L 已完成（真实行情运营化：受控历史回填、同步失败告警与风险调整回测）**，待确认后发布 `deploy-v0.4.0`。
+> 最后更新：2026-12-24；对应 Git 提交：`main`（Phase M 提交）；阶段：**Phase M 已完成（券商 CSV 成交流水导入与组合收益归因）**，待确认后发布 `deploy-v0.5.0`（含迁移 `0009`）。
 
 ---
 
 ## 0. 一句话现状
 
-AlphaPilot（面向个人 A 股投资者的研究/行情分析/风险提示/交易记录平台，**不接券商交易接口**）已完成 **Phase A–L** 全部阶段：
-数据基础（Provider 契约 / Mock / 迁移 / 调度 / 质量）→ MVP 研究工作台 → 策略 / 回测 / AI 证据链与 MCP / 提醒 / 账本 → 容器化部署（GitHub Actions 标签触发上线）→ AKShare 合规启用与每日行情同步 → **Phase L（受控历史回填、同步失败站内告警、风险调整回测与参数敏感性热力图）**。
+AlphaPilot（面向个人 A 股投资者的研究/行情分析/风险提示/交易记录平台，**不接券商交易接口**）已完成 **Phase A–M** 全部阶段：
+数据基础（Provider 契约 / Mock / 迁移 / 调度 / 质量）→ MVP 研究工作台 → 策略 / 回测 / AI 证据链与 MCP / 提醒 / 账本 → 容器化部署（GitHub Actions 标签触发上线）→ AKShare 合规启用与每日行情同步 → 受控历史回填与风险调整回测（Phase L）→ **Phase M（券商 CSV 成交流水导入：预览/幂等去重/确认入库 + 组合收益归因与板块权重）**。
 
-- 最新阶段报告：`docs/reports/PHASE_L_COMPLETION_REPORT.md`（Phase A–L 报告见 `docs/reports/`）
+- 最新阶段报告：`docs/reports/PHASE_M_COMPLETION_REPORT.md`（Phase A–M 报告见 `docs/reports/`）
 - 架构决策：`docs/adr/README.md`（ADR-0001～0009 均 **Approved**，但"批准 ADR ≠ 批准实现全部能力"）
 - 路线图：`docs/roadmap.md`；待用户决策：`docs/research/OPEN_QUESTIONS.md`
 
@@ -44,25 +44,26 @@ npm ci                                                     # 用 package-lock.js
 ### 后端 `backend/`（FastAPI + SQLAlchemy 2 + Alembic + APScheduler + Pydantic v2 + psycopg）
 
 分层：`app/core`（配置/日志/错误）、`app/db`（Base/session/models/enums）、
-`app/domain`（`quality.py` 数据质量与时序校验、`alerts.py` 规则引擎、`backtest.py` 回测与网格引擎、`evidence.py` 证据链、`ledger.py` 账本、`market_rules.py` 板块规则）、
+`app/domain`（`quality.py` 数据质量与时序校验、`alerts.py` 规则引擎、`backtest.py` 回测与网格引擎、`evidence.py` 证据链、`ledger.py` 账本、`market_rules.py` 板块规则、`csv_import.py` CSV 解析/指纹、`portfolio.py` 收益归因）、
 `app/providers`（`contracts.py` MarketDataProvider 协议 / `governance.py` 治理 / `mock.py` Mock / `akshare.py` AKShare 适配器 / `ai.py` / `notification.py` / `factory.py`）、
 `app/worker`（`scheduler.py` 单调度器 / `runner.py` 幂等任务运行器 / `ingestion.py` 采集 / `akshare_ingestion.py` / `market_sync.py` 行情同步与回填 / `alert_job.py` / `seed_mock.py` 幂等种子）、
-`app/api`（`routes.py` /health /ready、`research.py` 只读业务 API、`alerts.py`、`ledger.py`、`ai.py`、`backtest.py`、`system_sync.py` 数据源/同步/回填/审计、`schemas.py` / `*_schemas.py`）。
+`app/api`（`routes.py` /health /ready、`research.py` 只读业务 API、`alerts.py`、`ledger.py`、`portfolio.py` CSV 导入/归因、`ai.py`、`backtest.py`、`system_sync.py` 数据源/同步/回填/审计、`schemas.py` / `*_schemas.py`）。
 
-- **模型**：`security_master`、`trading_calendar`、`raw_market_data`、`market_bars`、`job_runs`、`watchlists`、`watchlist_items`、`alert_rules`/`alert_events`、`ledger_transactions`、`ai_*` 证据表、`backtest_runs`、**`market_sync_runs`（0008）**。
-- **迁移**：`alembic/versions/0001_initial_schema.py` … `0008_market_sync_runs.py`（**最新 0008**）。
+- **模型**：`security_master`、`trading_calendar`、`raw_market_data`、`market_bars`、`job_runs`、`watchlists`、`watchlist_items`、`alert_rules`/`alert_events`、`ledger_transactions`（含 `source`/`external_ref`）、`ai_*` 证据表、`backtest_runs`、`market_sync_runs`（0008）。
+- **迁移**：`alembic/versions/0001_initial_schema.py` … `0009_ledger_csv_import.py`（**最新 0009**）。
 - **Mock 数据**：15 只跨行业股票 + 3 个指数 × 130 交易日确定性日线；含 `ohlc_invalid`/`zero_volume` 异常样本 + 1 条 `mock-alt` 多源冲突样本。
 
 ### 前端 `frontend/`（Next.js 14.2.35 App Router + React 18 + TS 5 + Tailwind 3 + Vitest）
 
 - 页面：`src/app/page.tsx`（市场总览）、`securities/page.tsx`（搜索+筛选）、`watchlist/page.tsx`（自选）、
   `securities/[securityId]/page.tsx`（详情 + **原生 SVG K 线** + 数据溯源面板）、`system/page.tsx`（数据健康 + **受控回填/同步审计**）、
-  `alerts/page.tsx`（提醒）、`portfolio/page.tsx`（账本）、**`backtest/page.tsx`（回测 + 网格 + 夏普/卡玛 + 热力图）**。
+  `alerts/page.tsx`（提醒）、`portfolio/page.tsx`（账本 + **CSV 导入面板 + 板块权重图 + 收益归因**）、**`backtest/page.tsx`（回测 + 网格 + 夏普/卡玛 + 热力图）**。
 - 组件：`components/Nav.tsx`（含 **Mock Data** 徽章）、`components/PriceChart.tsx`（SVG 自绘，无图表库依赖）、
   `components/EquityCurveChart.tsx`、`components/EvidenceBriefCard.tsx`、`components/DataSourceBanner.tsx`、
-  `components/SystemSyncPanel.tsx`（回填表单 + 审计表）、**`components/GridHeatmap.tsx`（原生 SVG 热力图，零新增依赖）**、`components/StateViews.tsx`。
+  `components/SystemSyncPanel.tsx`（回填表单 + 审计表）、**`components/GridHeatmap.tsx`（原生 SVG 热力图，零新增依赖）**、
+  `components/CsvImportPanel.tsx`（CSV 预览→确认导入）、`components/BoardWeightChart.tsx`（原生 SVG 板块权重图）、`components/AttributionCard.tsx`（收益归因卡片）、`components/StateViews.tsx`。
 - 工具：`lib/api.ts`（后端 `NEXT_PUBLIC_API_BASE`，默认 `http://localhost:8000`）、`lib/format.ts`、`lib/backfill-form.ts`、`lib/backtest-form.ts`、`lib/alert-form.ts`、`lib/ledger-form.ts`、`lib/data-source.ts`。
-- 测试：`src/test/` 共 18 个文件（Vitest + Testing Library）。
+- 测试：`src/test/` 共 18 个文件（Vitest + Testing Library；含新增 `csv-import.test.tsx`）。
 
 ---
 
@@ -99,11 +100,11 @@ npm run test                    # vitest
 npm run build
 ```
 
-**最近一次本地验证结果（Phase L）**：
-- Ruff lint/format 通过（79 files formatted）、Mypy 通过（52 source files）
-- Alembic：临时 PG16 schema `upgrade head → downgrade -1 → upgrade head` 通过（0008 无新迁移，复用 0008 与 `alert_events`）
-- 后端 `pytest -q`：**115 passed / 0 skipped**（含 PG 集成）
-- 前端 typecheck 通过、Vitest **55 passed（17 文件）**、build 成功（10 路由）
+**最近一次本地验证结果（Phase M）**：
+- Ruff lint/format 通过（85 files formatted）、Mypy 通过
+- Alembic：`0009_ledger_csv_import (head)` 单一 head，`upgrade head --sql` 0008→0009 DDL 正确（`source`/`external_ref`/索引）；PG 集成用例需 CI 的 PostgreSQL 跑升降级往返
+- 后端 `pytest -m 'not integration'`（本机无 PG）：**89 passed**（含 8 个新 CSV/归因单测；39 项 PG 集成/DB 依赖用例在 CI 运行）
+- 前端 typecheck 通过、Vitest **58 passed（18 文件）**、build 成功（9 路由）
 - CI 配置在 `.github/workflows/ci.yml`（postgres:16-alpine service，自动 `alembic upgrade head` + `pytest -q`，任何 skipped 即失败）
 
 ---
@@ -127,7 +128,7 @@ npm run build
 - **部署方式**：`.github/workflows/deploy.yml`（**`Deploy (AlphaPilot)`**）—— **tag 触发**（`deploy-v*`，推荐）或手动 `workflow_dispatch`；在服务器上用原生 Docker Compose 构建（无 GHCR），SSH 使用 pinned host key + 专用 deploy key；隔离在 `/opt/alphapilot/AlphaPilot` 与 Compose 项目 `alphapilot`，不改动服务器现有 Nginx/Caddy/其他容器/防火墙。
 - **所需 Secrets**：`SERVER_HOST`、`SERVER_KNOWN_HOSTS`、`SSH_PRIVATE_KEY`；可选 vars：`SERVER_USER`、`SERVER_SSH_PORT`、`ALPHAPILOT_REMOTE_DIR`、`BACKEND_BIND_PORT`、`FRONTEND_BIND_PORT`、`NEXT_PUBLIC_API_BASE_URL`。
 - **部署步骤**：checkout → 预检（compose YAML / smoke_test 语法）→ 打包 tarball → SSH 上传解包 → 确保 `.env.production`（不覆盖）→ `docker compose up -d --build` → `alembic upgrade head` → `seed_mock`（幂等）→ smoke test 与容器健康 → 部署隔离校验（PG 不发布端口）。
-- **已发布 tag**：`deploy-v0.1.0`、`deploy-v0.1.1`、`deploy-v0.2.0`、`deploy-v0.3.0`、`deploy-v0.3.1`（线上当前运行 `deploy-v0.3.x`）；**Phase L 待发布 `deploy-v0.4.0`**（无新迁移，平滑升级）。
+- **已发布 tag**：`deploy-v0.1.0`、`deploy-v0.1.1`、`deploy-v0.2.0`、`deploy-v0.3.0`、`deploy-v0.3.1`、`deploy-v0.4.0`（Phase L 已上线）；**Phase M 待发布 `deploy-v0.5.0`**（含迁移 `0009_ledger_csv_import`，部署会自动 `alembic upgrade head`）。
 - 首次部署/升级/备份/回滚/Nginx 反代片段见 `docs/deployment-guide.md`。
 
 ---
@@ -165,6 +166,10 @@ npm run build
 | `backend/app/api/system_sync.py` | 数据源 / 同步 / 回填 / 同步审计 API |
 | `backend/app/worker/market_sync.py` | 行情同步与受控历史回填任务 |
 | `backend/app/domain/backtest.py` | 回测与参数网格引擎（含夏普/卡玛） |
+| `backend/app/domain/csv_import.py` | CSV 解析/表头别名/幂等指纹（Phase M） |
+| `backend/app/domain/portfolio.py` | 收益归因与板块权重（Phase M） |
+| `backend/app/api/portfolio.py` | CSV 导入 preview/commit + attribution API |
+| `backend/alembic/versions/0009_ledger_csv_import.py` | 迁移 0009（`source`/`external_ref`） |
 | `backend/app/providers/` | Provider 契约/治理/Mock/AKShare |
 | `backend/app/worker/seed_mock.py` | 幂等 Mock 种子 |
 | `frontend/src/app/` | 前端页面 |
@@ -178,15 +183,16 @@ npm run build
   - `GET /data-health`
   - 提醒 / 账本 / AI / 回测 系列端点（`alerts.py` / `ledger.py` / `ai.py` / `backtest.py`）
   - 系统同步：`GET /system/data-source`、`POST /system/sync-now`、**`POST /system/backfill`**、**`GET /system/sync-runs?limit=&offset=`**
+- 组合导入与归因（Phase M）：**`POST /portfolio/import/preview`**、**`POST /portfolio/import/commit`**、**`GET /portfolio/attribution`**
 - **测试**：`backend/tests/` 共 27 个文件（单元 DB-free + `test_pg_*.py` PostgreSQL 集成，需 PG）。
 
 ---
 
 ## 9. 下一个开发 Agent 的建议顺序
 
-1. **发布 `deploy-v0.4.0`**：确认后 `git push origin main` → 等 CI 绿 → `git tag deploy-v0.4.0 && git push origin deploy-v0.4.0` → 确认 `Deploy (AlphaPilot)` 全部步骤通过 → 线上核对 `/api/v1/system/sync-runs`、`/system`、`/backtest`。
-2. **可选**：接入 BaoStock 作为免费双源兜底（需先按 `docs/data-sources.md` 核实授权/频率/覆盖，保持多源冲突不覆盖规则）。
-3. **可选**：券商 CSV 流水导入（人工导出导入账本，仍不接券商接口、不自动交易）。
+1. **发布 `deploy-v0.5.0`**：确认后 `git push origin main` → 等 CI 绿 → `git tag deploy-v0.5.0 && git push origin deploy-v0.5.0` → 确认 `Deploy (AlphaPilot)` 全部步骤通过（会自动 `alembic upgrade head` 应用 `0009`）→ 线上核对 `/portfolio` 的 CSV 导入（预览→确认）与收益归因展示。
+2. **可选**：扩展 CSV 支持分红/送转/配股等非成交流水行类型。
+3. **可选**：归因按行业维度（`security_master.industry`）聚合与基准对比。
 4. 待用户决策：多用户/认证、专业图表库、更多策略与回测能力 —— 见 `docs/research/OPEN_QUESTIONS.md`。**未经用户确认不要擅自开工，不要破坏性操作/发布（R7）。**
 
 ---
