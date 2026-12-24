@@ -2449,5 +2449,61 @@ export function runParamHeatmap(payload: ParamHeatmapRequest): Promise<ParamHeat
   return postJson<ParamHeatmapResponse>("/api/v1/backtest/param-heatmap", payload);
 }
 
+// ---- Phase U Stage 5: authenticated CSV export downloads ----
+
+export async function downloadCsv(path: string, filename: string): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      credentials: "include",
+      cache: "no-store",
+    });
+  } catch (err) {
+    throw new ApiError(err instanceof Error ? err.message : "network error", "network_error", 0);
+  }
+  if (!response.ok) {
+    let code = "http_error";
+    let message = `HTTP ${response.status}`;
+    try {
+      const data = (await response.json()) as ApiErrorShape;
+      const errObj = data.error ?? data.detail?.error;
+      if (errObj) {
+        code = errObj.code;
+        message = errObj.message;
+      }
+    } catch {
+      // ignore parse error
+    }
+    throw new ApiError(message, code, response.status);
+  }
+  const blob = await response.blob();
+  if (typeof URL.createObjectURL !== "function" || typeof document === "undefined") return;
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.rel = "noopener";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
+export function exportLedgerCsv(accountId?: number): Promise<void> {
+  const qs = accountId !== undefined ? `?account_id=${encodeURIComponent(String(accountId))}` : "";
+  return downloadCsv(`/api/v1/export/ledger.csv${qs}`, "ledger.csv");
+}
+
+export function exportWatchlistCsv(): Promise<void> {
+  return downloadCsv("/api/v1/export/watchlist.csv", "watchlist.csv");
+}
+
+export function exportBacktestCsv(runId: number): Promise<void> {
+  return downloadCsv(
+    `/api/v1/export/backtest/${encodeURIComponent(String(runId))}.csv`,
+    `backtest_${runId}.csv`,
+  );
+}
+
 
 

@@ -9,6 +9,7 @@ import { quoteKey, useRealtimeQuotes } from "@/hooks/useRealtimeQuotes";
 import {
   ApiError,
   addWatchlistItem,
+  exportWatchlistCsv,
   fetchAuthMe,
   fetchMarketCorrelation,
   fetchSecurities,
@@ -38,6 +39,7 @@ export default function WatchlistPage() {
   const [editTags, setEditTags] = useState("");
   const [editNote, setEditNote] = useState("");
   const [editBusy, setEditBusy] = useState(false);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
 
   function itemTags(item: WatchlistItemOut): string[] {
     return item.tags ?? item.tags_json ?? [];
@@ -140,7 +142,30 @@ export default function WatchlistPage() {
 
   return (
     <main className="mx-auto max-w-[1400px] p-4 sm:p-6 lg:p-7">
-      <h1 className="mb-4 text-xl font-semibold">自选股</h1>
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <h1 className="text-xl font-semibold">自选股</h1>
+        {!locked && (
+          <button
+            type="button"
+            data-testid="export-watchlist-csv"
+            onClick={() =>
+              void exportWatchlistCsv()
+                .then(() => setExportNotice("自选股 CSV 已导出。"))
+                .catch((err) =>
+                  setExportNotice(err instanceof ApiError ? `${err.code}: ${err.message}` : "导出失败"),
+                )
+            }
+            className="ml-auto rounded border border-slate-300 px-3 py-1 text-xs hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
+          >
+            导出自选 CSV
+          </button>
+        )}
+      </div>
+      {exportNotice && (
+        <p data-testid="export-watchlist-notice" className="mb-2 text-xs text-slate-500">
+          {exportNotice}
+        </p>
+      )}
 
       {locked ? (
         <AuthRequiredNotice what="自选股管理" />

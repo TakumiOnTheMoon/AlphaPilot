@@ -18,6 +18,7 @@ import {
   ApiError,
   createLedgerTransaction,
   createPortfolioAccount,
+  exportLedgerCsv,
   fetchAuthMe,
   fetchJournalStats,
   fetchLedgerTransactions,
@@ -104,6 +105,7 @@ export default function PortfolioPage() {
   const [formNotice, setFormNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [auth, setAuth] = useState<AuthMe | null>(null);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
 
   const isAll = accountScope === "ALL";
   // Ledger-backed panels only make sense for one concrete account (or its default).
@@ -317,7 +319,26 @@ export default function PortfolioPage() {
         <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-200">
           Mock Data 估值
         </span>
+        {!locked && (
+          <button
+            type="button"
+            data-testid="export-ledger-csv"
+            onClick={() =>
+              void exportLedgerCsv(ledgerAccountId)
+                .then(() => setExportNotice("账本流水 CSV 已导出（服务端公式注入转义）。"))
+                .catch((err) => setExportNotice(errText(err)))
+            }
+            className="ml-auto rounded border border-slate-300 px-3 py-1 text-xs hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
+          >
+            导出账本 CSV
+          </button>
+        )}
       </div>
+      {exportNotice && (
+        <p data-testid="export-ledger-notice" className="mb-2 text-xs text-slate-500">
+          {exportNotice}
+        </p>
+      )}
       <p className="mb-4 text-xs text-slate-500">
         交易流水为唯一事实来源，持仓由流水按加权平均成本法实时派生；无券商接口，不提供自动交易或删除流水。
       </p>

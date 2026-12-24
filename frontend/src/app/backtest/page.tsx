@@ -18,6 +18,7 @@ import {
   createBacktestRun,
   createStrategyPreset,
   deleteStrategyPreset,
+  exportBacktestCsv,
   fetchBacktestComparison,
   fetchBacktestRuns,
   fetchBacktestStrategies,
@@ -704,6 +705,18 @@ export default function BacktestPage() {
                 <h2 className="text-lg font-medium">
                   回测结果 #{current.id} · {current.strategy_name} · {current.code} {current.name}
                 </h2>
+                <button
+                  type="button"
+                  data-testid="export-backtest-csv"
+                  onClick={() =>
+                    void exportBacktestCsv(current.id)
+                      .then(() => setNotice("回测 CSV 已导出（净值 + 交易明细）。"))
+                      .catch((err) => setNotice(errText(err)))
+                  }
+                  className="rounded border border-slate-300 px-3 py-1 text-xs hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
+                >
+                  导出回测 CSV
+                </button>
                 <button
                   type="button"
                   data-testid="note-draft-btn"

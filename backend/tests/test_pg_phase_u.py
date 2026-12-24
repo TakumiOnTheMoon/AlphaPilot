@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from datetime import UTC, datetime
 
 import pytest
 
@@ -167,3 +168,88 @@ def test_auth_sessions_revoke_and_audit_flow(monkeypatch):
         for row in rows:
             text = f"{row.ip_address} {row.user_agent} {row.event_type}"
             assert password not in text
+
+
+def test_realtime_quote_alert_event_and_cooldown():
+    from sqlalchemy import select
+
+    from app.db.models import AlertEvent, AlertRule, SecurityMaster
+    from app.db.session import session_scope
+    from app.services.notifications import reset_alert_notification_cooldown
+    from app.services.realtime_quotes import (
+        LatestQuote,
+        evaluate_realtime_quote_alerts,
+        reset_realtime_alert_cooldown,
+    )
+    from app.worker.seed_mock import seed_mock_data
+
+    seed_mock_data()
+    reset_realtime_alert_cooldown()
+    reset_alert_notification_cooldown()
+    with session_scope() as db:
+        sec = (
+            db.execute(select(SecurityMaster).where(SecurityMaster.code == "600000"))
+            .scalars()
+            .first()
+        )
+        assert sec is not None
+        rule = AlertRule(
+            name=f"实时上破-{datetime.now(UTC).timestamp()}",
+            security_id=sec.security_id,
+            rule_type="PRICE_ABOVE",
+            params={"threshold": 1.0},
+            enabled=True,
+            cooldown_minutes=30,
+        )
+        db.add(rule)
+        db.flush()
+        rule_id = rule.id
+    quote = LatestQuote(
+        symbol="600000.SH",
+        code="600000",
+        exchange="SH",
+        name="浦发银行",
+        price=12.5,
+        change_pct=3.2,
+        volume=100,
+        timestamp="2026-12-24T10:00:00+08:00",
+        source="tencent",
+    )
+    moment = datetime(2026, 12, 24, 2, 0, tzinfo=UTC)
+    assert evaluate_realtime_quote_alerts([quote], now=moment) >= 1
+    assert evaluate_realtime_quote_alerts([quote], now=moment) == 0
+    with session_scope() as db:
+        events = db.execute(select(AlertEvent).where(AlertEvent.rule_id == rule_id)).scalars().all()
+        assert len(events) == 1
+        assert "实时价格上破" in events[0].message
+        assert events[0].evidence_refs[0]["table"] == "market_quotes_realtime"
+        rule_obj = db.get(AlertRule, rule_id)
+        if rule_obj is not None:
+            db.delete(rule_obj)
+            db.commit()
+
+
+def test_auto_sync_telegram_summary_uses_injected_transport(monkeypatch):
+    from app.core.config import get_settings
+    from app.services import notifications
+    from app.services.auto_sync import run_daily_sync_pipeline
+    from app.worker.seed_mock import seed_mock_data
+
+    seed_mock_data()
+    monkeypatch.setenv("NOTIFY_TELEGRAM_ENABLED", "true")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "token-123")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "chat-456")
+    get_settings.cache_clear()
+    sent: list[str] = []
+
+    def fake_send(text: str, *, transport=None) -> notifications.NotificationDelivery:  # noqa: ANN001
+        sent.append(text)
+        return notifications.NotificationDelivery(sent=True)
+
+    monkeypatch.setattr(notifications, "send_telegram_text", fake_send)
+    outcome = run_daily_sync_pipeline("manual")
+    assert outcome.status == "success"
+    assert sent and "盘后同步" in sent[0]
+    monkeypatch.delenv("NOTIFY_TELEGRAM_ENABLED", raising=False)
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    monkeypatch.delenv("TELEGRAM_CHAT_ID", raising=False)
