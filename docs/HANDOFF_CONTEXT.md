@@ -1,16 +1,16 @@
 # AlphaPilot 开发交接上下文（Handoff Context）
 
 > **给下一个开发 Agent 的快速接手文档。** 规范优先级仍是：`AGENTS.md > README.md > docs/`；本文件只是导航与现况快照，**不替代**上述规范。
-> 最后更新：2026-12-24；对应 Git 提交：`main`（Phase P 本地提交）；阶段：**Phase P 已完成（选股→回测→自选联动 + 策略预设 + 组合风险体检/月度热力图 + 账本对账 + 研究笔记联动）**；`deploy-v0.5.0`（Phase M）已上线，`origin/main` 已推送至 Phase O（`18ed53a`）；**Phase P 仅在本地 commit（未 push、未打 `deploy-v0.7.0`）**，含迁移 `0012_strategy_presets`。
+> 最后更新：2026-12-24；对应 Git 提交：`main`（Phase Q 本地 Stage Q-2/Q-3/Q-4 提交，基于 `dc21bd0`）；阶段：**Phase Q 已完成（多账户账本 + 个股 chart-data/KlineChart + 每日简报）**；`origin/main` 已推送至 `dc21bd0`（Stage Q-1）；**Stage Q-2/Q-3/Q-4 仅在本地 commit（未 push、未打 `deploy-v0.8.0`）**，含迁移 `0013_portfolio_accounts`（在 origin/main）与 `0014_daily_digests`（本地）。
 
 ---
 
 ## 0. 一句话现状
 
 AlphaPilot（面向个人 A 股投资者的研究/行情分析/风险提示/交易记录平台，**不接券商交易接口**）已完成 **Phase A–O** 全部阶段：
-数据基础（Provider 契约 / Mock / 迁移 / 调度 / 质量）→ MVP 研究工作台 → 策略 / 回测 / AI 证据链与 MCP / 提醒 / 账本 → 容器化部署（GitHub Actions 标签触发上线）→ AKShare 合规启用与每日行情同步 → 受控历史回填与风险调整回测（Phase L）→ 券商 CSV 导入与收益归因（Phase M）→ Phase N（CSV 分红/送转 + 行业/基准归因、BaoStock opt-in 双源兜底、ST ±5% 与多标的等权组合回测、可选登录认证 `AUTH_REQUIRED`）→ **Phase O（可选 TOTP 两步验证、可选 Passkey / WebAuthn 登录与安全设置页、账本 FIFO 交易日志统计 + 区间切换 + CSV 导出、`MA_CROSS`/`VOLUME_SPIKE` 告警规则、只读选股器 `/screener`）** → **Phase P（选股器多选一键带入组合回测与单行一键回测/新建告警/相关笔记深链、策略预设 `strategy_presets` 保存/加载/删除、组合风险体检 CR1/CR3/CR5/HHI/回撤 + 月度收益热力图、账本会计恒等式对账 + CSV/JSON 导出、研究笔记按 symbol 筛选与回测结果沉淀为笔记草稿）**。
+数据基础（Provider 契约 / Mock / 迁移 / 调度 / 质量）→ MVP 研究工作台 → 策略 / 回测 / AI 证据链与 MCP / 提醒 / 账本 → 容器化部署（GitHub Actions 标签触发上线）→ AKShare 合规启用与每日行情同步 → 受控历史回填与风险调整回测（Phase L）→ 券商 CSV 导入与收益归因（Phase M）→ Phase N（CSV 分红/送转 + 行业/基准归因、BaoStock opt-in 双源兜底、ST ±5% 与多标的等权组合回测、可选登录认证 `AUTH_REQUIRED`）→ **Phase O（可选 TOTP 两步验证、可选 Passkey / WebAuthn 登录与安全设置页、账本 FIFO 交易日志统计 + 区间切换 + CSV 导出、`MA_CROSS`/`VOLUME_SPIKE` 告警规则、只读选股器 `/screener`）** → **Phase P（选股器多选一键带入组合回测与单行一键回测/新建告警/相关笔记深链、策略预设 `strategy_presets` 保存/加载/删除、组合风险体检 CR1/CR3/CR5/HHI/回撤 + 月度收益热力图、账本会计恒等式对账 + CSV/JSON 导出、研究笔记按 symbol 筛选与回测结果沉淀为笔记草稿）** → **Phase Q（多账户账本注册表 `portfolio_accounts` 与账户切换/ALL 汇总、个股 `chart-data`（OHLCV + MA5/10/20/60 + 个人 B/S 标记）与原生 SVG `KlineChart.tsx`、确定性每日简报 `daily_digests`（`/digest` 页面 + `/api/v1/digest/*`））**。
 
-- 最新阶段报告：`docs/reports/PHASE_P_COMPLETION_REPORT.md`（Phase A–P 报告见 `docs/reports/`）
+- 最新阶段报告：`docs/reports/PHASE_Q_COMPLETION_REPORT.md`（Phase A–Q 报告见 `docs/reports/`）
 - 架构决策：`docs/adr/README.md`（ADR-0001～0009 均 **Approved**，但"批准 ADR ≠ 批准实现全部能力"）
 - 路线图：`docs/roadmap.md`；待用户决策：`docs/research/OPEN_QUESTIONS.md`
 
@@ -44,13 +44,13 @@ npm ci                                                     # 用 package-lock.js
 ### 后端 `backend/`（FastAPI + SQLAlchemy 2 + Alembic + APScheduler + Pydantic v2 + psycopg）
 
 分层：`app/core`（配置/日志/错误）、`app/db`（Base/session/models/enums）、
-`app/domain`（`quality.py` 数据质量与时序校验、`alerts.py` 规则引擎、`backtest.py` 回测与网格引擎、`evidence.py` 证据链、`ledger.py` 账本、`market_rules.py` 板块规则、`csv_import.py` CSV 解析/指纹、`portfolio.py` 收益归因、`auth.py` 登录、`totp.py` TOTP、`journal.py` FIFO 交易日志统计、`screener.py` 选股器纯函数、`portfolio_risk.py` 风险体检、`reconciliation.py` 账本对账恒等式）、
+`app/domain`（`quality.py` 数据质量与时序校验、`alerts.py` 规则引擎、`backtest.py` 回测与网格引擎、`evidence.py` 证据链、`ledger.py` 账本、`market_rules.py` 板块规则、`csv_import.py` CSV 解析/指纹、`portfolio.py` 收益归因、`auth.py` 登录、`totp.py` TOTP、`journal.py` FIFO 交易日志统计、`screener.py` 选股器纯函数、`portfolio_risk.py` 风险体检、`reconciliation.py` 账本对账恒等式、**`portfolio_accounts.py` 多账户摘要/ALL 聚合、`chart.py` K 线均线/区间/买卖点对齐、`daily_digest.py` 每日简报确定性组装**）、
 `app/providers`（`contracts.py` MarketDataProvider 协议 / `governance.py` 治理 / `mock.py` Mock / `akshare.py` AKShare 适配器 / `baostock_provider.py` 免费备源 / `ai.py` / `notification.py` / `factory.py`）、
 `app/worker`（`scheduler.py` 单调度器 / `runner.py` 幂等任务运行器 / `ingestion.py` 采集 / `akshare_ingestion.py` / `market_sync.py` 行情同步与回填 / `alert_job.py` / `seed_mock.py` 幂等种子 / `create_admin.py` 管理员 CLI）、
-`app/api`（`routes.py` /health /ready、`research.py` 只读业务 API、`alerts.py`、`ledger.py`、`portfolio.py` CSV 导入/归因、`journal.py` 交易日志统计、`screener.py` 选股器、`portfolio_risk.py` 风险体检、`reconciliation.py` 账本对账、`ai.py`、`backtest.py`（含 Phase P 预设）、`system_sync.py` 数据源/同步/回填/审计、`auth.py` 登录、`auth_mfa.py` TOTP 2FA、`auth_passkey.py` Passkey/WebAuthn、`schemas.py` / `*_schemas.py`）。
+`app/api`（`routes.py` /health /ready、`research.py` 只读业务 API、`alerts.py`、`ledger.py`、`portfolio.py` CSV 导入/归因、`portfolio_accounts.py` 多账户/汇总、`journal.py` 交易日志统计、`screener.py` 选股器、`portfolio_risk.py` 风险体检、`reconciliation.py` 账本对账、`chart.py` 个股图表数据、`digest.py` 每日简报、`ai.py`、`backtest.py`（含 Phase P 预设）、`system_sync.py` 数据源/同步/回填/审计、`auth.py` 登录、`auth_mfa.py` TOTP 2FA、`auth_passkey.py` Passkey/WebAuthn、`schemas.py` / `*_schemas.py`）。
 
-- **模型**：`security_master`、`trading_calendar`、`raw_market_data`、`market_bars`、`job_runs`、`watchlists`、`watchlist_items`、`alert_rules`/`alert_events`、`ledger_transactions`（含 `source`/`external_ref`）、`ai_*` 证据表、`backtest_runs`、`market_sync_runs`（0008）、`users`（0010，含 TOTP 列）、`user_passkeys`（0011）、`strategy_presets`（0012）。
-- **迁移**：`alembic/versions/0001_initial_schema.py` … `0012_strategy_presets.py`（**最新 0012**）。
+- **模型**：`security_master`、`trading_calendar`、`raw_market_data`、`market_bars`、`job_runs`、`watchlists`、`watchlist_items`、`alert_rules`/`alert_events`、`ledger_transactions`（含 `source`/`external_ref`）、`ai_*` 证据表、`backtest_runs`、`market_sync_runs`（0008）、`users`（0010，含 TOTP 列）、`user_passkeys`（0011）、`strategy_presets`（0012）、**`portfolio_accounts`（0013，Phase Q 多账户注册表）**、**`daily_digests`（0014，Phase Q 每日简报）**。
+- **迁移**：`alembic/versions/0001_initial_schema.py` … `0014_daily_digests.py`（**最新 0014**）。
 - **Mock 数据**：15 只跨行业股票 + 3 个指数 × 130 交易日确定性日线；含 `ohlc_invalid`/`zero_volume` 异常样本 + 1 条 `mock-alt` 多源冲突样本。
 
 ### 前端 `frontend/`（Next.js 14.2.35 App Router + React 18 + TS 5 + Tailwind 3 + Vitest）
@@ -59,15 +59,15 @@ npm ci                                                     # 用 package-lock.js
   `securities/[securityId]/page.tsx`（详情 + **原生 SVG K 线** + 数据溯源面板）、`system/page.tsx`（数据健康 + **受控回填/同步审计**）、
   `alerts/page.tsx`（提醒；含 **MA_CROSS / VOLUME_SPIKE**）、`portfolio/page.tsx`（账本 + **CSV 导入面板 + 板块/行业权重图 + 收益归因 + FIFO 交易日志统计 + CSV 导出**）、
   `backtest/page.tsx`（回测 + 网格 + 夏普/卡玛 + 热力图 + 组合回测）、`login/page.tsx`（登录 + **2FA 第二步 + Passkey 登录**）、
-  `settings/security/page.tsx`（**TOTP 2FA 与 Passkey 管理**）、**`screener/page.tsx`（只读选股器）**。
-- 组件：`components/Nav.tsx`（含 **Mock Data** 徽章 + 「选股器」「安全设置」入口）、`components/PriceChart.tsx`（SVG 自绘，无图表库依赖）、
+  `settings/security/page.tsx`（**TOTP 2FA 与 Passkey 管理**）、**`screener/page.tsx`（只读选股器）**、**`digest/page.tsx`（每日简报生成/列表/详情，受登录保护）**。
+- 组件：`components/Nav.tsx`（含 **Mock Data** 徽章 + 「选股器」「每日简报」「安全设置」入口）、`components/PriceChart.tsx`（旧版 SVG 折线/蜡烛，无图表库依赖）、**`components/KlineChart.tsx`（原生 SVG 蜡烛/折线 + MA5/10/20/60 + B/S 标记 + 十字准星 + 成交量 + 1M/3M/6M/1Y）**、`components/AccountSwitcher.tsx`（多账户切换 + 新建账户弹窗）、
   `components/EquityCurveChart.tsx`、`components/EvidenceBriefCard.tsx`、`components/DataSourceBanner.tsx`、
   `components/SystemSyncPanel.tsx`（回填表单 + 审计表）、`components/GridHeatmap.tsx`（原生 SVG 热力图，零新增依赖）、
   `components/CsvImportPanel.tsx`（CSV 预览→确认导入）、`components/BoardWeightChart.tsx`、`components/IndustryWeightChart.tsx`、
   `components/AttributionCard.tsx`、`components/BenchmarkCompareCard.tsx`、`components/PortfolioBacktestPanel.tsx`、
   `components/JournalStatsCard.tsx`（**交易日志统计 + 区间切换 + CSV 导出**）、`components/AuthRequiredNotice.tsx`、`components/StateViews.tsx`。
 - 工具：`lib/api.ts`（后端 `NEXT_PUBLIC_API_BASE`，默认 `http://localhost:8000`）、`lib/format.ts`、`lib/backfill-form.ts`、`lib/backtest-form.ts`、`lib/alert-form.ts`、`lib/ledger-form.ts`、`lib/data-source.ts`、`lib/webauthn-browser.ts`（Passkey 浏览器封装）。
-- 测试：`src/test/` 共 21 个文件 / 76 用例（Vitest + Testing Library；含 `auth.test.tsx`、`journal/portfolio.test.tsx`、`screener.test.tsx`）。
+- 测试：`src/test/` 共 **25 个文件 / 103 用例**（Vitest + Testing Library；含 `auth.test.tsx`、`journal/portfolio.test.tsx`、`screener.test.tsx`、**`kline-chart.test.tsx`、`digest-page.test.tsx`**）。
 
 ---
 
@@ -104,12 +104,12 @@ npm run test                    # vitest
 npm run build
 ```
 
-**最近一次本地验证结果（Phase P）**：
-- Ruff lint/format 通过（113 files formatted）、Mypy 通过（71 source files）
-- Alembic：单一 head `0012_strategy_presets`；`upgrade 0011:0012 --sql` DDL 正确（`CREATE TABLE strategy_presets` + `uq_strategy_presets_name_mode` + `ix_strategy_presets_mode`）；PG 集成用例在 CI 的 PostgreSQL 上跑 `0012↔0011` 升降级往返
-- 后端 `pytest -m 'not integration'`（本机无 PG）：**175 passed**（52 deselected = 需 PG 的集成用例，在 CI 运行）
-- 前端 typecheck 通过、Vitest **95 passed（23 文件）**、build 成功（12 路由）
-- CI 配置在 `.github/workflows/ci.yml`（postgres:16-alpine service，自动 `alembic upgrade head` + `pytest -q`，任何 skipped 即失败）
+**最近一次本地验证结果（Phase Q）**：
+- Ruff lint/format 通过（123 files formatted）、Mypy 通过（77 source files）
+- Alembic：单一 head `0014_daily_digests`；`upgrade 0013:0014 --sql` / `downgrade 0014:0013 --sql` DDL 正确；PG 集成用例在全新 PG16 schema 上跑 `0014↔0013` 与 `0013↔0012` 升降级往返
+- 后端 `pytest -q`（全新 PG16 临时 schema）：**246 passed / 0 skipped（44 文件）**
+- 前端 typecheck 通过、Vitest **103 passed（25 文件）**、build 成功（13 路由，含 `/digest`）
+- CI 配置在 `.github/workflows/ci.yml`（postgres:16-alpine service，自动 `alembic upgrade head` + `pytest -q`，任何 skipped 即失败；已加 `set -o pipefail` 防止管道掩盖后端失败）
 
 ---
 
@@ -132,7 +132,7 @@ npm run build
 - **部署方式**：`.github/workflows/deploy.yml`（**`Deploy (AlphaPilot)`**）—— **tag 触发**（`deploy-v*`，推荐）或手动 `workflow_dispatch`；在服务器上用原生 Docker Compose 构建（无 GHCR），SSH 使用 pinned host key + 专用 deploy key；隔离在 `/opt/alphapilot/AlphaPilot` 与 Compose 项目 `alphapilot`，不改动服务器现有 Nginx/Caddy/其他容器/防火墙。
 - **所需 Secrets**：`SERVER_HOST`、`SERVER_KNOWN_HOSTS`、`SSH_PRIVATE_KEY`；可选 vars：`SERVER_USER`、`SERVER_SSH_PORT`、`ALPHAPILOT_REMOTE_DIR`、`BACKEND_BIND_PORT`、`FRONTEND_BIND_PORT`、`NEXT_PUBLIC_API_BASE_URL`。
 - **部署步骤**：checkout → 预检（compose YAML / smoke_test 语法）→ 打包 tarball → SSH 上传解包 → 确保 `.env.production`（不覆盖）→ `docker compose up -d --build` → `alembic upgrade head` → `seed_mock`（幂等）→ smoke test 与容器健康 → 部署隔离校验（PG 不发布端口）。
-- **已发布 tag**：`deploy-v0.1.0`、`deploy-v0.1.1`、`deploy-v0.2.0`、`deploy-v0.3.0`、`deploy-v0.3.1`、`deploy-v0.4.0`、`deploy-v0.5.0`（Phase M 已上线：CI `51508964173` / Deploy `51509245181` 全绿）；`origin/main` 已推送至 Phase O（`18ed53a`，**未打 `deploy-v0.6.0` / `deploy-v0.7.0`**）；**Phase P 仅为本地提交**（含迁移 `0012_strategy_presets`，待用户确认后发布，部署会自动 `alembic upgrade head`）。
+- **已发布 tag**：`deploy-v0.1.0`、`deploy-v0.1.1`、`deploy-v0.2.0`、`deploy-v0.3.0`、`deploy-v0.3.1`、`deploy-v0.4.0`、`deploy-v0.5.0`、`deploy-v0.6.0`、`deploy-v0.7.0`；`origin/main` 当前为 `dc21bd0`（Phase Q Stage Q-1 多账户账本）；**Stage Q-2/Q-3/Q-4 仅在本地 commit**（含迁移 `0014_daily_digests`，待用户确认后 push + `deploy-v0.8.0`，部署会自动 `alembic upgrade head` 应用 `0013`/`0014`）。
 - 首次部署/升级/备份/回滚/Nginx 反代片段见 `docs/deployment-guide.md`。
 
 ---
@@ -183,6 +183,14 @@ npm run build
 | `backend/app/domain/portfolio_risk.py` / `backend/app/api/portfolio_risk.py` | Phase P 风险体检纯函数 / `GET /portfolio/risk-report` |
 | `backend/app/domain/reconciliation.py` / `backend/app/api/reconciliation.py` | Phase P 账本对账恒等式 / `GET /portfolio/reconciliation-report` |
 | `backend/alembic/versions/0012_strategy_presets.py` | 迁移 0012（`strategy_presets`） |
+| `backend/alembic/versions/0013_portfolio_accounts.py` | 迁移 0013（`portfolio_accounts`，Phase Q 多账户） |
+| `backend/alembic/versions/0014_daily_digests.py` | 迁移 0014（`daily_digests`，Phase Q 每日简报） |
+| `backend/app/domain/portfolio_accounts.py` / `backend/app/api/portfolio_accounts.py` | 多账户摘要/ALL 聚合 / 账户与汇总 API |
+| `backend/app/domain/chart.py` / `backend/app/api/chart.py` | K 线均线/区间/买卖点 / `GET /securities/{id}/chart-data` |
+| `backend/app/domain/daily_digest.py` / `backend/app/api/digest.py` | 每日简报纯函数 / `/digest/list|{trade_date}|generate` |
+| `frontend/src/components/KlineChart.tsx` | 原生 SVG K 线组件（蜡烛/折线、均线、B/S、十字准星、成交量、周期） |
+| `frontend/src/components/AccountSwitcher.tsx` | 多账户切换与新建账户弹窗 |
+| `frontend/src/app/digest/page.tsx` | 每日简报页面 |
 | `backend/app/providers/` | Provider 契约/治理/Mock/AKShare |
 | `backend/app/worker/seed_mock.py` | 幂等 Mock 种子 |
 | `frontend/src/app/` | 前端页面 |
@@ -201,19 +209,23 @@ npm run build
 - 登录认证（Phase N，`AUTH_REQUIRED` 默认 false）：`POST /auth/login`、`POST /auth/logout`、`GET /auth/me`；CLI `python -m app.worker.create_admin`
 - Phase O：`GET /auth/2fa/status`、`POST /auth/2fa/setup`、`POST /auth/2fa/enable`、`POST /auth/2fa/disable`、`POST /auth/2fa/verify-login`；`POST /auth/passkey/register/options`、`POST /auth/passkey/register/verify`、`POST /auth/passkey/login/options`、`POST /auth/passkey/login/verify`、`GET /auth/passkey/list`、`DELETE /auth/passkey/{id}`；`GET /portfolio/journal-stats`；`GET /market/screener`；告警规则新增 `MA_CROSS` / `VOLUME_SPIKE`
 - Phase P：`GET /portfolio/risk-report`（月度收益热力图矩阵 + CR1/CR3/CR5/HHI + 回撤/修复天数 + 规则化风险提示）；`GET /backtest/presets`、`POST /backtest/presets`、`DELETE /backtest/presets/{id}`（受 `require_auth`）；`GET /portfolio/reconciliation-report`（恒等式对账 + `as_of`）；`GET /ai/notes?symbol=` 新增按代码/名称筛选
-- **测试**：`backend/tests/` 共 40 个文件（单元 DB-free + `test_pg_*.py` PostgreSQL 集成，需 PG）。
+- Phase Q：
+  - `GET /portfolio/accounts`、`POST /portfolio/accounts`、`GET /portfolio/summary?account_id=ALL|<id>`（多账户注册表 + 汇总，`require_auth`；列表对不一致流水返回 `ledger_valid=false` 容错）；
+  - `GET /securities/{security_id}/chart-data?range=1m|3m|6m|1y&adjust_type=none&account_id=<ledger_id>`（OHLCV + MA5/10/20/60 + 个人 B/S 标记；未登录且 `AUTH_REQUIRED=true` 时隐藏个人标记）；
+  - `GET /digest/list?limit=&offset=`、`GET /digest/{trade_date}`、`POST /digest/generate`（每日简报，`require_auth`，确定性汇总、无新闻/财务数据，同交易日原地重生成，无行情 422 `no_market_data`）
+- **测试**：`backend/tests/` 共 44 个文件 / 246 个用例（单元 DB-free + `test_pg_*.py` PostgreSQL 集成；本地全量 246 passed / 0 skipped）。
 
 ---
 
 ## 9. 下一个开发 Agent 的建议顺序
 
-1. **发布（可选，需用户确认）**：`origin/main` 已到 Phase O（`18ed53a`），**Phase P 仍在本地**。确认后 `git push origin main` → 等 CI 绿（含 PG 集成、`0012↔0011` 升降级）→ `git tag deploy-v0.7.0 && git push origin deploy-v0.7.0` → 确认 `Deploy (AlphaPilot)` 全部步骤通过（自动 `alembic upgrade head` 应用 `0010`/`0011`/`0012`）→ 线上核对 `/screener`（多选带入组合回测/一键回测/新建告警/相关笔记）、`/backtest`（策略预设、笔记草稿）、`/portfolio`（风险体检热力图、账本对账导出）、`/alerts`、`/login`、`/settings/security`。
-2. **线上开启登录 / 2FA / Passkey**（均可选）：
-   - 登录：`.env.production` 配 `AUTH_SECRET_KEY`（≥32 位随机）+ `AUTH_REQUIRED=true` → 重启 backend → `docker compose -p alphapilot --env-file .env.production -f docker-compose.prod.yml exec backend python -m app.worker.create_admin`。
+1. **发布（需用户确认）**：`origin/main` 当前到 `dc21bd0`（Stage Q-1），本地已提交 Stage Q-2/Q-3/Q-4（迁移 `0014`）。确认后 `git push origin main` → 等 CI 绿（含 PG 集成、`0013↔0012`、`0014↔0013` 升降级；CI 已加 `set -o pipefail`，后端 pytest 失败不再被 `tee` 掩盖）→ `git tag deploy-v0.8.0 && git push origin deploy-v0.8.0` → 确认 `Deploy (AlphaPilot)` 全部步骤通过（自动 `alembic upgrade head` 应用 `0013`/`0014`）→ 线上核对 `/portfolio`（账户切换/新建/ALL 汇总）、个股详情 `KlineChart`（MA/B/S/成交量/十字准星/周期）、`/digest`（生成/列表/详情）。
+2. **线上开启登录 / 2FA / Passkey**（均可选，沿用 Phase N/O 步骤）：
+   - 登录：`.env.production` 配 `AUTH_SECRET_KEY`（≥32 位随机）+ `AUTH_REQUIRED=true` → 重启 backend → `docker compose -p alphapilot --env-file .env.production -f docker-compose.prod.yml exec backend python -m app.worker.create_admin`。开启后 `/digest` 需登录；`chart-data` 对未登录用户隐藏个人 B/S 标记（K 线仍公开）。
    - Passkey（HTTPS 域名）：`.env.production` 增 `WEBAUTHN_RP_ID=alpha.takumionthemoon.top`、`WEBAUTHN_RP_NAME=AlphaPilot`、`WEBAUTHN_ORIGIN=https://alpha.takumionthemoon.top` → 重启 backend。
    - 2FA：无需环境变量，登录后在 `/settings/security` 绑定验证器。
 3. **可选**：启用 BaoStock 兜底（`INSTALL_BAOSTOCK=true` 重建 backend + `MARKET_DATA_FALLBACK_PROVIDER=baostock`）。
-4. 待用户决策：多用户数据隔离、专业图表库、更多策略（再平衡/对冲）与回测能力 —— 见 `docs/research/OPEN_QUESTIONS.md`。**未经用户确认不要擅自开工，不要破坏性操作/发布（R7）。**
+4. 待用户决策：专业图表库、多用户数据隔离、更多策略（再平衡/对冲）与回测能力 —— 见 `docs/research/OPEN_QUESTIONS.md`。**未经用户确认不要擅自开工，不要破坏性操作/发布（R7）。**
 
 ---
 
