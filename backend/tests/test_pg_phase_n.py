@@ -208,3 +208,66 @@ def test_portfolio_backtest_api_equal_weight():
         json={"security_ids": ids[:1], "strategy": "MA_CROSS"},
     )
     assert r_bad.status_code == 422
+
+
+def test_auth_gating_and_login_logout_flow(monkeypatch):
+    from uuid import uuid4
+
+    from fastapi.testclient import TestClient
+
+    from app.core.config import get_settings
+    from app.main import app
+    from app.worker.create_admin import create_admin
+    from app.worker.seed_mock import seed_mock_data
+
+    seed_mock_data()
+    username = f"admin-{uuid4().hex[:8]}"
+    password = "test-password-123"
+    user_id, created = create_admin(username=username, password=password)
+    assert created is True
+    user_id2, created2 = create_admin(username=username, password=password)
+    assert created2 is False
+    assert user_id2 == user_id
+
+    monkeypatch.setenv("AUTH_REQUIRED", "true")
+    monkeypatch.setenv("AUTH_SECRET_KEY", "pg-test-secret-key-1234567890")
+    get_settings.cache_clear()
+    try:
+        client = TestClient(app)
+        # Protected endpoint is 401 before login; public read endpoints stay open.
+        r_before = client.get("/api/v1/accounts")
+        assert r_before.status_code == 401, r_before.text
+        assert r_before.json()["detail"]["error"]["code"] == "unauthorized"
+        assert client.get("/api/v1/market/overview").status_code == 200
+
+        # Wrong password rejected.
+        r_bad = client.post(
+            "/api/v1/auth/login", json={"username": username, "password": "wrong-password"}
+        )
+        assert r_bad.status_code == 401
+        assert r_bad.json()["detail"]["error"]["code"] == "invalid_credentials"
+
+        # Login succeeds and issues an HttpOnly SameSite=Lax cookie.
+        r_login = client.post(
+            "/api/v1/auth/login", json={"username": username, "password": password}
+        )
+        assert r_login.status_code == 200, r_login.text
+        assert r_login.json()["authenticated"] is True
+        set_cookie = r_login.headers.get("set-cookie", "").lower()
+        assert "httponly" in set_cookie
+        assert "samesite=lax" in set_cookie
+
+        # Protected endpoint now allowed; /auth/me reports the session.
+        assert client.get("/api/v1/accounts").status_code == 200
+        me = client.get("/api/v1/auth/me").json()
+        assert me["authenticated"] is True
+        assert me["username"] == username
+
+        # Logout clears the cookie -> protected endpoint is 401 again.
+        r_out = client.post("/api/v1/auth/logout")
+        assert r_out.status_code == 200
+        assert client.get("/api/v1/accounts").status_code == 401
+    finally:
+        monkeypatch.delenv("AUTH_REQUIRED", raising=False)
+        monkeypatch.delenv("AUTH_SECRET_KEY", raising=False)
+        get_settings.cache_clear()

@@ -3,12 +3,15 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { EmptyState, ErrorState, LoadingState, QualityBadge } from "@/components/StateViews";
+import AuthRequiredNotice from "@/components/AuthRequiredNotice";
 import {
   ApiError,
   addWatchlistItem,
+  fetchAuthMe,
   fetchSecurities,
   fetchWatchlists,
   removeWatchlistItem,
+  type AuthMe,
   type SecuritySummary,
   type WatchlistItemOut,
 } from "@/lib/api";
@@ -23,6 +26,7 @@ export default function WatchlistPage() {
   const [securities, setSecurities] = useState<SecuritySummary[]>([]);
   const [selected, setSelected] = useState<string>("");
   const [busy, setBusy] = useState(false);
+  const [auth, setAuth] = useState<AuthMe | null>(null);
 
   const load = useCallback(async () => {
     setState("loading");
@@ -43,7 +47,12 @@ export default function WatchlistPage() {
     fetchSecurities({ limit: 100 })
       .then((res) => setSecurities(res.items))
       .catch(() => undefined);
+    fetchAuthMe()
+      .then((me) => setAuth(me))
+      .catch(() => undefined);
   }, [load]);
+
+  const locked = Boolean(auth?.auth_required && !auth.authenticated);
 
   async function onAdd() {
     if (!selected) return;
@@ -74,29 +83,33 @@ export default function WatchlistPage() {
     <main className="mx-auto max-w-6xl p-4 sm:p-6">
       <h1 className="mb-4 text-xl font-semibold">自选股</h1>
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <select
-          value={selected}
-          onChange={(e) => setSelected(e.target.value)}
-          aria-label="选择要添加的标的"
-          className="rounded border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
-        >
-          <option value="">选择标的…</option>
-          {securities.map((s) => (
-            <option key={s.security_id} value={s.security_id}>
-              {s.code} {s.name}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          onClick={() => void onAdd()}
-          disabled={!selected || busy}
-          className="rounded bg-slate-900 px-3 py-1.5 text-sm text-white disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900"
-        >
-          添加自选
-        </button>
-      </div>
+      {locked ? (
+        <AuthRequiredNotice what="自选股管理" />
+      ) : (
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <select
+            value={selected}
+            onChange={(e) => setSelected(e.target.value)}
+            aria-label="选择要添加的标的"
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+          >
+            <option value="">选择标的…</option>
+            {securities.map((s) => (
+              <option key={s.security_id} value={s.security_id}>
+                {s.code} {s.name}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => void onAdd()}
+            disabled={!selected || busy}
+            className="rounded bg-slate-900 px-3 py-1.5 text-sm text-white disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900"
+          >
+            添加自选
+          </button>
+        </div>
+      )}
 
       {state === "loading" && <LoadingState />}
       {state === "error" && <ErrorState message={error ?? "unknown"} onRetry={() => void load()} />}
@@ -140,14 +153,16 @@ export default function WatchlistPage() {
                     <QualityBadge status={it.quality_status} />
                   </td>
                   <td className="px-3 py-2 text-right">
-                    <button
-                      type="button"
-                      onClick={() => void onRemove(it.id)}
-                      disabled={busy}
-                      className="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-slate-600 dark:hover:bg-slate-800"
-                    >
-                      移除
-                    </button>
+                    {!locked && (
+                      <button
+                        type="button"
+                        onClick={() => void onRemove(it.id)}
+                        disabled={busy}
+                        className="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-slate-600 dark:hover:bg-slate-800"
+                      >
+                        移除
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

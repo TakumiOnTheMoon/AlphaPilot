@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { EmptyState, ErrorState, LoadingState, QualityBadge } from "@/components/StateViews";
+import AuthRequiredNotice from "@/components/AuthRequiredNotice";
 import {
   ApiError,
   createAlertRule,
@@ -10,12 +11,14 @@ import {
   evaluateAlerts,
   fetchAlertEvents,
   fetchAlertRules,
+  fetchAuthMe,
   fetchSecurities,
   markAlertEventRead,
   patchAlertRule,
   type AlertEvent,
   type AlertRule,
   type AlertRuleType,
+  type AuthMe,
   type EvaluateResponse,
   type SecuritySummary,
 } from "@/lib/api";
@@ -58,21 +61,24 @@ export default function AlertsPage() {
   const [evalResult, setEvalResult] = useState<EvaluateResponse | null>(null);
   const [onlyUnread, setOnlyUnread] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [auth, setAuth] = useState<AuthMe | null>(null);
 
   const load = useCallback(async () => {
     setState("loading");
     setError(null);
     try {
-      const [r, e, u, s] = await Promise.all([
+      const [r, e, u, s, me] = await Promise.all([
         fetchAlertRules(),
         fetchAlertEvents({ is_read: onlyUnread ? false : undefined, limit: 100 }),
         fetchAlertEvents({ is_read: false, limit: 1 }),
         fetchSecurities({ limit: 200 }).catch(() => ({ items: [] as SecuritySummary[] })),
+        fetchAuthMe().catch(() => null),
       ]);
       setRules(r);
       setEvents(e.items);
       setUnreadTotal(u.total);
       setSecurities(s.items);
+      setAuth(me);
       setState("ok");
     } catch (err) {
       setError(errText(err));
@@ -83,6 +89,8 @@ export default function AlertsPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const locked = Boolean(auth?.auth_required && !auth.authenticated);
 
   function setField<K extends keyof AlertRuleFormValues>(key: K, value: AlertRuleFormValues[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -174,6 +182,7 @@ export default function AlertsPage() {
       <p className="mb-4 text-xs text-slate-500">
         规则仅基于已披露 Mock 行情做只读观察（按 disclosed_at 防未来函数），站内通知 + 日志适配，不含 SMTP/Telegram/Webhook 外部推送。
       </p>
+      {locked && <AuthRequiredNotice what="提醒规则、扫描与站内已读操作" />}
 
       {state === "loading" && <LoadingState />}
       {state === "error" && <ErrorState message={error ?? "unknown"} onRetry={() => void load()} />}
@@ -183,14 +192,16 @@ export default function AlertsPage() {
           <section className="mb-6">
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <h2 className="text-lg font-medium">观察规则</h2>
-              <button
-                type="button"
-                onClick={() => void onEvaluate()}
-                disabled={busy}
-                className="ml-auto rounded bg-slate-900 px-3 py-1.5 text-xs text-white disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900"
-              >
-                一键执行扫描
-              </button>
+              {!locked && (
+                <button
+                  type="button"
+                  onClick={() => void onEvaluate()}
+                  disabled={busy}
+                  className="ml-auto rounded bg-slate-900 px-3 py-1.5 text-xs text-white disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900"
+                >
+                  一键执行扫描
+                </button>
+              )}
             </div>
             {evalResult && (
               <div data-testid="evaluate-result" className="mb-3 rounded border border-slate-200 p-2 text-xs dark:border-slate-700">
@@ -200,6 +211,7 @@ export default function AlertsPage() {
             )}
             {notice && <p className="mb-2 text-xs text-amber-600 dark:text-amber-400">{notice}</p>}
 
+            {!locked && (
             <form
               data-testid="alert-rule-form"
               onSubmit={(e) => {
@@ -275,6 +287,7 @@ export default function AlertsPage() {
                 新增规则
               </button>
             </form>
+            )}
 
 
             {rules.length === 0 ? (
@@ -315,22 +328,26 @@ export default function AlertsPage() {
                           </span>
                         </td>
                         <td className="px-3 py-2 text-right">
-                          <button
-                            type="button"
-                            onClick={() => void onToggleRule(r)}
-                            disabled={busy}
-                            className="mr-2 rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-slate-600 dark:hover:bg-slate-800"
-                          >
-                            {r.enabled ? "停用" : "启用"}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void onDeleteRule(r)}
-                            disabled={busy}
-                            className="rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-slate-600 dark:hover:bg-slate-800"
-                          >
-                            删除规则
-                          </button>
+                          {!locked && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => void onToggleRule(r)}
+                                disabled={busy}
+                                className="mr-2 rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-slate-600 dark:hover:bg-slate-800"
+                              >
+                                {r.enabled ? "停用" : "启用"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void onDeleteRule(r)}
+                                disabled={busy}
+                                className="rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-slate-600 dark:hover:bg-slate-800"
+                              >
+                                删除规则
+                              </button>
+                            </>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -382,7 +399,7 @@ export default function AlertsPage() {
                           标的 #{ev.security_id}
                         </Link>
                       )}
-                      {!ev.is_read && (
+                      {!ev.is_read && !locked && (
                         <button
                           type="button"
                           onClick={() => void onMarkRead(ev)}

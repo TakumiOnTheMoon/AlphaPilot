@@ -376,3 +376,22 @@ class MarketSyncRun(Base, TimestampMixin):
     bars_written: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     errors: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     job_run_id: Mapped[int | None] = mapped_column(ForeignKey("job_runs.id"), nullable=True)
+
+
+class User(Base, TimestampMixin):
+    """Phase N: local login user (password stored only as a PBKDF2 hash).
+
+    Default deployment runs single-user without auth (AUTH_REQUIRED=false); enabling
+    AUTH_REQUIRED=true gates personal write endpoints behind a session cookie.
+    The `username` uniqueness constraint reserves multi-user isolation for later.
+    """
+
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    username: Mapped[str] = mapped_column(String(64), nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(256), nullable=False)
+    role: Mapped[str] = mapped_column(String(32), nullable=False, default="admin")
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+    __table_args__ = (UniqueConstraint("username", name="uq_users_username"),)

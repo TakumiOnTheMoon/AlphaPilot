@@ -16,7 +16,7 @@ from app.api.ai_schemas import (
     MCPToolsResponse,
     ResearchNoteOut,
 )
-from app.api.deps import get_db
+from app.api.deps import CurrentUser, get_db, require_auth
 from app.db.models import AiResearchNote, SecurityMaster
 from app.domain.evidence import BriefStatement, EvidenceRef
 from app.mcp.registry import FORBIDDEN_CAPABILITIES, READ_ONLY_TOOLS, SAFETY_BOUNDARY
@@ -26,7 +26,11 @@ router = APIRouter(tags=["ai", "mcp"])
 
 
 @router.post("/ai/brief", response_model=BriefResponse)
-def create_brief(payload: BriefRequest, db: Session = Depends(get_db)) -> BriefResponse:
+def create_brief(
+    payload: BriefRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> BriefResponse:
     """Generate a deterministic, evidence-bound brief; optionally persist as audit note."""
     as_of = payload.as_of
     if as_of is not None and as_of.tzinfo is None:

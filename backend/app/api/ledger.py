@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db
+from app.api.deps import CurrentUser, get_db, require_auth
 from app.api.ledger_schemas import (
     AccountCreate,
     AccountOut,
@@ -145,13 +145,20 @@ def _validate_payload(payload: TransactionCreate) -> None:
 
 
 @router.get("/accounts", response_model=list[AccountOut])
-def list_accounts(db: Session = Depends(get_db)) -> list[AccountOut]:
+def list_accounts(
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> list[AccountOut]:
     accounts = db.execute(select(Account).order_by(Account.id)).scalars().all()
     return [_account_out(a) for a in accounts]
 
 
 @router.post("/accounts", response_model=AccountOut, status_code=201)
-def create_account(payload: AccountCreate, db: Session = Depends(get_db)) -> AccountOut:
+def create_account(
+    payload: AccountCreate,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> AccountOut:
     existing = db.execute(select(Account).where(Account.name == payload.name)).scalars().first()
     if existing is not None:
         raise _error(409, "duplicate_account", f"账户名称已存在: {payload.name}")
@@ -183,6 +190,7 @@ def list_transactions(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
 ) -> TransactionListResponse:
     stmt = select(LedgerTransaction)
     if account_id is not None:
@@ -211,7 +219,11 @@ def list_transactions(
 
 
 @router.post("/ledger/transactions", status_code=201)
-def create_transaction(payload: TransactionCreate, db: Session = Depends(get_db)) -> JSONResponse:
+def create_transaction(
+    payload: TransactionCreate,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> JSONResponse:
     _validate_payload(payload)
     acc = db.get(Account, payload.account_id)
     if acc is None:
@@ -256,7 +268,11 @@ def create_transaction(payload: TransactionCreate, db: Session = Depends(get_db)
 
 
 @router.post("/ledger/transactions/{tx_id}/reverse", status_code=201)
-def reverse_transaction(tx_id: int, db: Session = Depends(get_db)) -> JSONResponse:
+def reverse_transaction(
+    tx_id: int,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> JSONResponse:
     """Audit reversal: append a REVERSAL fact; never physically delete the original."""
     original = db.get(LedgerTransaction, tx_id)
     if original is None:
@@ -342,6 +358,7 @@ def _money(value: float) -> float:
 def derived_positions(
     account_id: int | None = Query(default=None),
     db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
 ) -> PortfolioPositionsResponse:
     if account_id is not None and db.get(Account, account_id) is None:
         raise _error(404, "not_found", f"account {account_id} not found")

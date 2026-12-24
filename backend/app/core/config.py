@@ -61,6 +61,13 @@ class Settings(BaseSettings):
     market_data_fallback_provider: str = Field(default="none", pattern="^(none|baostock)$")
     baostock_request_interval_sec: float = 1.0
 
+    # Phase N: login auth + permission isolation (default off to keep CI/local baseline).
+    auth_required: bool = False
+    auth_secret_key: str = ""
+    auth_cookie_name: str = "alphapilot_session"
+    auth_cookie_secure: bool = False
+    auth_token_expire_hours: float = Field(default=12.0, gt=0, le=720)
+
     @property
     def is_postgres(self) -> bool:
         return self.database_url.startswith("postgresql")

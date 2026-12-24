@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { EmptyState, ErrorState, LoadingState, QualityBadge } from "@/components/StateViews";
 import AttributionCard from "@/components/AttributionCard";
+import AuthRequiredNotice from "@/components/AuthRequiredNotice";
 import BenchmarkCompareCard from "@/components/BenchmarkCompareCard";
 import BoardWeightChart from "@/components/BoardWeightChart";
 import CsvImportPanel from "@/components/CsvImportPanel";
@@ -13,12 +14,14 @@ import {
   createAccount,
   createLedgerTransaction,
   fetchAccounts,
+  fetchAuthMe,
   fetchLedgerTransactions,
   fetchPortfolioAttribution,
   fetchPortfolioPositions,
   fetchSecurities,
   reverseLedgerTransaction,
   type Account,
+  type AuthMe,
   type LedgerTransaction,
   type PortfolioAttributionResponse,
   type PortfolioPositionsResponse,
@@ -80,11 +83,19 @@ export default function PortfolioPage() {
   const [formNotice, setFormNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [newAccountName, setNewAccountName] = useState("");
+  const [auth, setAuth] = useState<AuthMe | null>(null);
 
   const load = useCallback(async (currentType: TransactionType | "") => {
     setState("loading");
     setError(null);
     try {
+      const me = await fetchAuthMe().catch(() => null);
+      setAuth(me);
+      if (me?.auth_required && !me.authenticated) {
+        setPortfolio(null);
+        setState("ok");
+        return;
+      }
       const [accs, secs] = await Promise.all([
         fetchAccounts(),
         fetchSecurities({ limit: 200 }).catch(() => ({ items: [] as SecuritySummary[] })),
@@ -119,6 +130,8 @@ export default function PortfolioPage() {
     void load(txTypeFilter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const locked = Boolean(auth?.auth_required && !auth.authenticated);
 
   function setField<K extends keyof TransactionFormValues>(key: K, value: TransactionFormValues[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -194,51 +207,57 @@ export default function PortfolioPage() {
         交易流水为唯一事实来源，持仓由流水按加权平均成本法实时派生；无券商接口，不提供自动交易或删除流水。
       </p>
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <label className="text-sm text-slate-600 dark:text-slate-300" htmlFor="account-select">
-          账户
-        </label>
-        <select
-          id="account-select"
-          value={accountId}
-          onChange={(e) => {
-            const next = Number(e.target.value);
-            setAccountId(next);
-            setForm((prev) => ({ ...prev, account_id: next }));
-            void load(txTypeFilter);
-          }}
-          className="rounded border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
-        >
-          {accounts.length === 0 && <option value={0}>暂无账户</option>}
-          {accounts.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name} ({a.currency})
-            </option>
-          ))}
-        </select>
-        <input
-          aria-label="新账户名称"
-          value={newAccountName}
-          onChange={(e) => setNewAccountName(e.target.value)}
-          placeholder="新建账户名称"
-          className="rounded border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
-        />
-        <button
-          type="button"
-          onClick={() => void onCreateAccount()}
-          disabled={busy || !newAccountName.trim()}
-          className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-40 dark:border-slate-600 dark:hover:bg-slate-800"
-        >
-          新建账户
-        </button>
-      </div>
+      {locked && <AuthRequiredNotice what="个人账本、CSV 导入与收益归因" />}
 
-      <CsvImportPanel accountId={accountId || undefined} onImported={() => void load(txTypeFilter)} />
+      {!locked && (
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <label className="text-sm text-slate-600 dark:text-slate-300" htmlFor="account-select">
+            账户
+          </label>
+          <select
+            id="account-select"
+            value={accountId}
+            onChange={(e) => {
+              const next = Number(e.target.value);
+              setAccountId(next);
+              setForm((prev) => ({ ...prev, account_id: next }));
+              void load(txTypeFilter);
+            }}
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+          >
+            {accounts.length === 0 && <option value={0}>暂无账户</option>}
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name} ({a.currency})
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label="新账户名称"
+            value={newAccountName}
+            onChange={(e) => setNewAccountName(e.target.value)}
+            placeholder="新建账户名称"
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+          />
+          <button
+            type="button"
+            onClick={() => void onCreateAccount()}
+            disabled={busy || !newAccountName.trim()}
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 disabled:opacity-40 dark:border-slate-600 dark:hover:bg-slate-800"
+          >
+            新建账户
+          </button>
+        </div>
+      )}
+
+      {!locked && (
+        <CsvImportPanel accountId={accountId || undefined} onImported={() => void load(txTypeFilter)} />
+      )}
 
       {state === "loading" && <LoadingState />}
       {state === "error" && <ErrorState message={error ?? "unknown"} onRetry={() => void load(txTypeFilter)} />}
 
-      {state === "ok" && portfolio && (
+      {state === "ok" && !locked && portfolio && (
         <>
           <section data-testid="portfolio-summary" className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
             <SummaryCard label="总市值 (Mock)" value={formatMoney(portfolio.summary.total_market_value)} />

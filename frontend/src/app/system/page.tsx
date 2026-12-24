@@ -1,10 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import AuthRequiredNotice from "@/components/AuthRequiredNotice";
 import { DataSourceBanner } from "@/components/DataSourceBanner";
 import { SystemSyncPanel } from "@/components/SystemSyncPanel";
 import { ErrorState, LoadingState } from "@/components/StateViews";
-import { ApiError, fetchDataHealth, fetchMcpTools, type DataHealthResponse, type MCPToolsResponse } from "@/lib/api";
+import {
+  ApiError,
+  fetchAuthMe,
+  fetchDataHealth,
+  fetchMcpTools,
+  type AuthMe,
+  type DataHealthResponse,
+  type MCPToolsResponse,
+} from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 
 type LoadState = "loading" | "ok" | "error";
@@ -13,6 +22,7 @@ export default function SystemHealthPage() {
   const [state, setState] = useState<LoadState>("loading");
   const [data, setData] = useState<DataHealthResponse | null>(null);
   const [mcp, setMcp] = useState<MCPToolsResponse | null>(null);
+  const [auth, setAuth] = useState<AuthMe | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [bannerRefresh, setBannerRefresh] = useState(0);
 
@@ -20,9 +30,14 @@ export default function SystemHealthPage() {
     if (showLoading) setState("loading");
     setError(null);
     try {
-      const [health, tools] = await Promise.all([fetchDataHealth(), fetchMcpTools()]);
+      const [health, tools, me] = await Promise.all([
+        fetchDataHealth(),
+        fetchMcpTools(),
+        fetchAuthMe().catch(() => null),
+      ]);
       setData(health);
       setMcp(tools);
+      setAuth(me);
       setState("ok");
     } catch (err) {
       setError(err instanceof ApiError ? `${err.code}: ${err.message}` : "unknown error");
@@ -34,16 +49,22 @@ export default function SystemHealthPage() {
     void load(true);
   }, [load]);
 
+  const locked = Boolean(auth?.auth_required && !auth.authenticated);
+
   return (
     <main className="mx-auto max-w-6xl p-4 sm:p-6">
       <h1 className="mb-4 text-xl font-semibold">数据健康</h1>
       <DataSourceBanner refreshKey={bannerRefresh} onSynced={() => void load(false)} />
-      <SystemSyncPanel
-        onChanged={() => {
-          setBannerRefresh((n) => n + 1);
-          void load(false);
-        }}
-      />
+      {locked ? (
+        <AuthRequiredNotice what="系统同步、回填与同步审计" />
+      ) : (
+        <SystemSyncPanel
+          onChanged={() => {
+            setBannerRefresh((n) => n + 1);
+            void load(false);
+          }}
+        />
+      )}
 
       {state === "loading" && <LoadingState />}
       {state === "error" && <ErrorState message={error ?? "unknown"} onRetry={() => void load(true)} />}

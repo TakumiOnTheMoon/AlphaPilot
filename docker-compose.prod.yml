@@ -52,6 +52,12 @@ services:
       # Phase N: optional free fallback provider (BaoStock; default none = disabled)
       MARKET_DATA_FALLBACK_PROVIDER: ${MARKET_DATA_FALLBACK_PROVIDER:-none}
       BAOSTOCK_REQUEST_INTERVAL_SEC: ${BAOSTOCK_REQUEST_INTERVAL_SEC:-1.0}
+      # Phase N: optional login auth (default off; enable via AUTH_REQUIRED=true + AUTH_SECRET_KEY)
+      AUTH_REQUIRED: ${AUTH_REQUIRED:-false}
+      AUTH_SECRET_KEY: ${AUTH_SECRET_KEY:-}
+      AUTH_COOKIE_NAME: ${AUTH_COOKIE_NAME:-alphapilot_session}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+      AUTH_TOKEN_EXPIRE_HOURS: ${AUTH_TOKEN_EXPIRE_HOURS:-12}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-alphapilot}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-alphapilot}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"

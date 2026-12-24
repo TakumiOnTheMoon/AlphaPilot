@@ -164,7 +164,7 @@ export class ApiError extends Error {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${API_BASE}${path}`, { cache: "no-store", ...init });
+    response = await fetch(`${API_BASE}${path}`, { cache: "no-store", credentials: "include", ...init });
   } catch (err) {
     throw new ApiError(err instanceof Error ? err.message : "network error", "network_error", 0);
   }
@@ -1066,4 +1066,28 @@ export function fetchSyncRuns(
   const qs = params.toString();
   return getJson<SyncRunListResponse>(`/api/v1/system/sync-runs${qs ? `?${qs}` : ""}`);
 }
+
+// ---- Phase N: login auth (AUTH_REQUIRED default off on the backend) ----
+
+export interface AuthMe {
+  auth_required: boolean;
+  authenticated: boolean;
+  username: string | null;
+  role: string | null;
+  user_id: number | null;
+  expires_at: string | null;
+}
+
+export function fetchAuthMe(): Promise<AuthMe> {
+  return getJson<AuthMe>("/api/v1/auth/me");
+}
+
+export function loginAuth(username: string, password: string): Promise<AuthMe> {
+  return postJson<AuthMe>("/api/v1/auth/login", { username, password });
+}
+
+export function logoutAuth(): Promise<AuthMe> {
+  return postJson<AuthMe>("/api/v1/auth/logout", {});
+}
+
 

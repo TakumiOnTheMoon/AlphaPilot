@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { fetchAlertEvents, fetchDataSource } from "@/lib/api";
+import { fetchAlertEvents, fetchAuthMe, fetchDataSource, logoutAuth, type AuthMe } from "@/lib/api";
 import { dataSourceBadgeMeta } from "@/lib/data-source";
 import { formatDateTime } from "@/lib/format";
 
@@ -25,6 +25,27 @@ export function Nav() {
     "bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200",
   );
   const [providerTitle, setProviderTitle] = useState("演示数据，非真实行情；不访问外部数据源");
+  const [auth, setAuth] = useState<AuthMe | null>(null);
+  useEffect(() => {
+    let active = true;
+    fetchAuthMe()
+      .then((me) => {
+        if (active) setAuth(me);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [pathname]);
+
+  async function onLogout() {
+    try {
+      const res = await logoutAuth();
+      setAuth(res);
+    } catch {
+      // ignore logout errors (cookie may already be gone)
+    }
+  }
   useEffect(() => {
     let active = true;
     fetchAlertEvents({ is_read: false, limit: 1 })
@@ -94,6 +115,33 @@ export function Nav() {
         >
           {providerLabel}
         </span>
+        {auth?.auth_required && (
+          <span data-testid="auth-area" className="flex items-center gap-2 text-xs">
+            {auth.authenticated ? (
+              <>
+                <span data-testid="auth-username" className="text-slate-600 dark:text-slate-300">
+                  {auth.username}
+                </span>
+                <button
+                  type="button"
+                  data-testid="auth-logout"
+                  onClick={() => void onLogout()}
+                  className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-100 dark:border-slate-600 dark:hover:bg-slate-800"
+                >
+                  退出
+                </button>
+              </>
+            ) : (
+              <Link
+                data-testid="auth-login-link"
+                href={`/login?next=${encodeURIComponent(pathname || "/")}`}
+                className="rounded bg-slate-900 px-2 py-1 text-white dark:bg-slate-100 dark:text-slate-900"
+              >
+                登录
+              </Link>
+            )}
+          </span>
+        )}
       </div>
     </header>
   );

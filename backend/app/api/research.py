@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db
+from app.api.deps import CurrentUser, get_db, require_auth
 from app.api.schemas import (
     BarPoint,
     BarsResponse,
@@ -341,7 +341,9 @@ def list_watchlists(db: Session = Depends(get_db)) -> list[WatchlistOut]:
 
 @router.post("/watchlists/items", response_model=WatchlistItemOut, status_code=201)
 def add_watchlist_item(
-    payload: WatchlistItemCreate, db: Session = Depends(get_db)
+    payload: WatchlistItemCreate,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
 ) -> WatchlistItemOut:
     sec = _expect(payload.security_id, db)
     wl = _default_watchlist(db)
@@ -370,7 +372,11 @@ def add_watchlist_item(
 
 
 @router.delete("/watchlists/items/{item_id}", status_code=200)
-def delete_watchlist_item(item_id: int, db: Session = Depends(get_db)) -> dict:
+def delete_watchlist_item(
+    item_id: int,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> dict:
     item = db.get(WatchlistItem, item_id)
     if item is None:
         raise HTTPException(

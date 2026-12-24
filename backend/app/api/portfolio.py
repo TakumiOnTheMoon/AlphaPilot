@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db
+from app.api.deps import CurrentUser, get_db, require_auth
 from app.api.ledger import _default_account, _latest_bar, _money, _to_event
 from app.api.portfolio_schemas import (
     AttributionItemOut,
@@ -130,6 +130,7 @@ def _preview_row(row: CsvTradeRow, duplicate: bool) -> CsvPreviewRowOut:
 def preview_csv_import(
     payload: CsvImportPreviewRequest,
     db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
 ) -> CsvImportPreviewResponse:
     """Read-only CSV parse: classify rows as valid / duplicate / error (no DB writes)."""
     _validate_csv_size(payload.csv_text)
@@ -178,6 +179,7 @@ def _security_by_code(db: Session, code: str) -> SecurityMaster | None:
 def commit_csv_import(
     payload: CsvImportCommitRequest,
     db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
 ) -> CsvImportCommitResponse:
     """Write non-duplicate CSV rows into the append-only ledger in one transaction."""
     _validate_csv_size(payload.csv_text)
@@ -291,6 +293,7 @@ def portfolio_attribution(
     top_n: int = Query(default=5, ge=1, le=20),
     benchmark_security_id: int | None = Query(default=None, ge=1),
     db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
 ) -> PortfolioAttributionResponse:
     """Derive positions from the ledger and compute weights + attribution + benchmark."""
     if account_id is not None and db.get(Account, account_id) is None:

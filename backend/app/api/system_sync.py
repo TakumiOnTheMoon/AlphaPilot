@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db
+from app.api.deps import CurrentUser, get_db, require_auth
 from app.api.system_sync_schemas import (
     BackfillRequest,
     DataSourceResponse,
@@ -92,7 +92,10 @@ def get_data_source(db: Session = Depends(get_db)) -> DataSourceResponse:
 
 
 @router.post("/system/sync-now", response_model=SyncNowResponse)
-def sync_now(db: Session = Depends(get_db)) -> SyncNowResponse:
+def sync_now(
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> SyncNowResponse:
     settings = get_settings()
     provider = get_market_data_provider()
     if settings.is_mock_provider:
@@ -137,7 +140,11 @@ def sync_now(db: Session = Depends(get_db)) -> SyncNowResponse:
 
 
 @router.post("/system/backfill", response_model=SyncNowResponse)
-def backfill(payload: BackfillRequest, db: Session = Depends(get_db)) -> SyncNowResponse:
+def backfill(
+    payload: BackfillRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> SyncNowResponse:
     """Controlled historical backfill (AKShare only; bounded span; audited)."""
     settings = get_settings()
     provider = get_market_data_provider()
@@ -184,6 +191,7 @@ def list_sync_runs(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
 ) -> SyncRunListResponse:
     """Paginated sync/backfill audit history (newest first)."""
     total = db.execute(select(func.count()).select_from(MarketSyncRun)).scalar() or 0

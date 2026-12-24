@@ -18,7 +18,7 @@ from app.api.alerts_schemas import (
     EvaluateResponse,
     validate_rule_params,
 )
-from app.api.deps import get_db
+from app.api.deps import CurrentUser, get_db, require_auth
 from app.db.enums import AlertRuleType
 from app.db.models import AlertEvent, AlertRule, SecurityMaster
 from app.domain.evidence import EvidenceRef
@@ -70,7 +70,11 @@ def list_rules(db: Session = Depends(get_db)) -> list[AlertRuleOut]:
 
 
 @router.post("/alerts/rules", response_model=AlertRuleOut, status_code=201)
-def create_rule(payload: AlertRuleCreate, db: Session = Depends(get_db)) -> AlertRuleOut:
+def create_rule(
+    payload: AlertRuleCreate,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> AlertRuleOut:
     if db.execute(select(AlertRule).where(AlertRule.name == payload.name)).scalars().first():
         raise _error(409, "duplicate_rule", f"规则名称已存在: {payload.name}")
     if payload.security_id is not None and db.get(SecurityMaster, payload.security_id) is None:
@@ -91,7 +95,10 @@ def create_rule(payload: AlertRuleCreate, db: Session = Depends(get_db)) -> Aler
 
 @router.patch("/alerts/rules/{rule_id}", response_model=AlertRuleOut)
 def update_rule(
-    rule_id: int, payload: AlertRuleUpdate, db: Session = Depends(get_db)
+    rule_id: int,
+    payload: AlertRuleUpdate,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
 ) -> AlertRuleOut:
     rule = db.get(AlertRule, rule_id)
     if rule is None:
@@ -115,7 +122,11 @@ def update_rule(
 
 
 @router.delete("/alerts/rules/{rule_id}")
-def delete_rule(rule_id: int, db: Session = Depends(get_db)) -> dict:
+def delete_rule(
+    rule_id: int,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> dict:
     """Delete rule configuration only; historical alert_events keep rule_name snapshot."""
     rule = db.get(AlertRule, rule_id)
     if rule is None:
@@ -126,7 +137,11 @@ def delete_rule(rule_id: int, db: Session = Depends(get_db)) -> dict:
 
 
 @router.post("/alerts/evaluate", response_model=EvaluateResponse)
-def evaluate_alerts(payload: EvaluateRequest, db: Session = Depends(get_db)) -> EvaluateResponse:
+def evaluate_alerts(
+    payload: EvaluateRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> EvaluateResponse:
     """Run one observation scan via `run_job`; returns scan/trigger/skip counters."""
     summary = run_alert_evaluation(idempotency_key=payload.idempotency_key)
     return EvaluateResponse(
@@ -168,7 +183,11 @@ def list_events(
 
 
 @router.post("/alerts/events/{event_id}/read", response_model=AlertEventOut)
-def mark_event_read(event_id: int, db: Session = Depends(get_db)) -> AlertEventOut:
+def mark_event_read(
+    event_id: int,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> AlertEventOut:
     event = db.get(AlertEvent, event_id)
     if event is None:
         raise _error(404, "not_found", f"alert event {event_id} not found")
