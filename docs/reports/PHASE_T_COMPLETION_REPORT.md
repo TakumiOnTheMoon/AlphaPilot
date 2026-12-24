@@ -89,7 +89,8 @@
 - `2c3bede` feat(phase-t): auto post-close sync pipeline (0017) with advisory lock and status APIs
 - `34f397c` feat(phase-t): dual-mode realtime quotes (Tencent/Sina + ingest/SSE) and quote pusher
 - `d6bd4d2` feat(phase-t): realtime quote hook, tick flashes, nav status dot and system auto-sync card
-- 本次文档提交：Phase T 报告 + `.env.example`/`README.md`/`HANDOFF_CONTEXT.md`/文档索引/AGENTS
+- `34a1782` docs(phase-t): auto-sync and dual-mode realtime quotes docs, report and indexes
+- `559293a` fix(phase-t): hold advisory lock on dedicated connection and add PG integration tests
 
 ---
 
