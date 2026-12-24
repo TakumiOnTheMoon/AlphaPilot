@@ -125,8 +125,9 @@ def test_grid_search_api_ranking_filtering_and_no_ledger_pollution():
     assert body["evaluated"] == 4  # fast=20 >= slow=10/20 filtered out
     assert body["skipped_invalid"] == 2
     assert body["total_combinations"] == 6
-    assert body["sort_by"] == "in_sample_total_return_pct"
+    assert body["sort_by"] == "in_sample_total_return"
     assert body["persisted_run_ids"] == []
+    assert body["risk_free_rate"] == 0.02
     ranks = [row["rank"] for row in body["rows"]]
     assert ranks == [1, 2, 3, 4]
     is_returns = [row["in_sample_metrics"]["total_return_pct"] for row in body["rows"]]
@@ -137,6 +138,31 @@ def test_grid_search_api_ranking_filtering_and_no_ledger_pollution():
         )
         assert row["in_sample_metrics"]["bar_count"] > 0
         assert row["oos_metrics"]["bar_count"] > 0
+        assert "sharpe_ratio" in row["in_sample_metrics"]
+        assert "calmar_ratio" in row["in_sample_metrics"]
+
+    # Phase L: risk-adjusted sort keys are whitelisted and still IS-only.
+    for sort_by in ("in_sample_sharpe", "in_sample_calmar"):
+        res_sorted = client.post(
+            "/api/v1/backtest/grid-search",
+            json={
+                **base,
+                "param_grid": {"fast_window": [3, 5], "slow_window": [20]},
+                "sort_by": sort_by,
+            },
+        )
+        assert res_sorted.status_code == 200, res_sorted.text
+        assert res_sorted.json()["sort_by"] == sort_by
+        assert res_sorted.json()["risk_free_rate"] == 0.02
+    bad_sort = client.post(
+        "/api/v1/backtest/grid-search",
+        json={
+            **base,
+            "param_grid": {"fast_window": [5], "slow_window": [20]},
+            "sort_by": "oos_return",
+        },
+    )
+    assert bad_sort.status_code == 422
 
     with session_scope() as session:
         assert (

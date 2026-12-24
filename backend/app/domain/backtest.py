@@ -12,6 +12,9 @@ Pure-function simulation on historical bars only:
 
 from __future__ import annotations
 
+import math
+import statistics
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time
 from enum import StrEnum
@@ -23,6 +26,7 @@ from app.domain.quality import is_point_in_time_available
 TRADING_DAYS_PER_YEAR = 252
 LOT_SIZE = 100
 SIGNAL_DISCLOSURE_TIME = time(9, 0)  # 17:00 Asia/Shanghai == 09:00 UTC
+DEFAULT_RISK_FREE_RATE = 0.02
 
 SIMULATION_NOTICE = (
     "历史模拟结果（Simulation / Mock Data），仅用于研究与辅助分析；"
@@ -48,6 +52,14 @@ DEFAULT_FEE_MODEL: dict[str, Any] = {
 class StrategyName(StrEnum):
     MA_CROSS = "MA_CROSS"
     MOMENTUM = "MOMENTUM"
+
+
+class GridSortBy(StrEnum):
+    """Whitelisted IN-SAMPLE ranking keys for parameter grids (never OOS)."""
+
+    IN_SAMPLE_TOTAL_RETURN = "in_sample_total_return"
+    IN_SAMPLE_SHARPE = "in_sample_sharpe"
+    IN_SAMPLE_CALMAR = "in_sample_calmar"
 
 
 STRATEGY_SCHEMAS: dict[str, dict[str, Any]] = {
@@ -117,6 +129,9 @@ class BacktestMetrics:
     total_return_pct: float = 0.0
     annualized_return_pct: float = 0.0
     max_drawdown_pct: float = 0.0
+    sharpe_ratio: float = 0.0
+    calmar_ratio: float = 0.0
+    risk_free_rate: float = DEFAULT_RISK_FREE_RATE
     trade_count: int = 0
     win_rate_pct: float = 0.0
     final_cash: float = 0.0
@@ -156,6 +171,7 @@ class BacktestResult:
     in_sample_metrics: BacktestMetrics | None = None
     oos_metrics: BacktestMetrics | None = None
     blocked_signals: list[SimulatedBlock] = field(default_factory=list)
+    risk_free_rate: float = DEFAULT_RISK_FREE_RATE
 
 
 def validate_backtest_params(strategy: str, params: dict[str, Any]) -> dict[str, Any]:
@@ -264,6 +280,35 @@ def generate_signal(strategy: str, params: dict[str, Any], visible_closes: list[
     raise ValueError(f"不支持的策略: {strategy}")
 
 
+def compute_sharpe_ratio(
+    equity_values: Sequence[float],
+    *,
+    risk_free_rate: float = DEFAULT_RISK_FREE_RATE,
+) -> float:
+    """Annualized Sharpe ratio from daily simple returns (sample stdev, 252 days)."""
+    if risk_free_rate < 0:
+        raise ValueError("risk_free_rate 不能为负")
+    returns: list[float] = []
+    for prev, cur in zip(equity_values, equity_values[1:], strict=False):
+        if prev > 0:
+            returns.append((cur - prev) / prev)
+    if len(returns) < 2:
+        return 0.0
+    stdev = statistics.stdev(returns)
+    if stdev <= 0:
+        return 0.0
+    daily_rf = risk_free_rate / TRADING_DAYS_PER_YEAR
+    mean_excess = sum(r - daily_rf for r in returns) / len(returns)
+    return round((mean_excess / stdev) * math.sqrt(TRADING_DAYS_PER_YEAR), 2)
+
+
+def compute_calmar_ratio(annualized_return_pct: float, max_drawdown_pct: float) -> float:
+    """Calmar ratio = annualized return / |max drawdown| (0 when no drawdown)."""
+    if max_drawdown_pct <= 0:
+        return 0.0
+    return round(annualized_return_pct / abs(max_drawdown_pct), 2)
+
+
 def _compute_metrics(
     equity_curve: list[dict[str, Any]],
     trades: list[SimulatedTrade],
@@ -271,6 +316,7 @@ def _compute_metrics(
     *,
     skipped: int = 0,
     blocked: list[SimulatedBlock] | None = None,
+    risk_free_rate: float = DEFAULT_RISK_FREE_RATE,
 ) -> BacktestMetrics:
     peak = 0.0
     max_dd = 0.0
@@ -287,6 +333,9 @@ def _compute_metrics(
         if n_days > 0 and final_cash > 0
         else 0.0
     )
+    equity_values = [float(p["equity"]) for p in equity_curve]
+    sharpe = compute_sharpe_ratio(equity_values, risk_free_rate=risk_free_rate)
+    calmar = compute_calmar_ratio(annualized, max_dd)
     sells = [t for t in trades if t.side == "SELL"]
     wins = sum(1 for t in sells if (t.realized_pnl or 0) > 0)
     by_reason: dict[str, int] = {}
@@ -296,6 +345,9 @@ def _compute_metrics(
         total_return_pct=round(total_return, 2),
         annualized_return_pct=round(annualized, 2),
         max_drawdown_pct=round(max_dd, 2),
+        sharpe_ratio=sharpe,
+        calmar_ratio=calmar,
+        risk_free_rate=risk_free_rate,
         trade_count=len(trades),
         win_rate_pct=round(wins / len(sells) * 100, 2) if sells else 0.0,
         final_cash=round(final_cash, 2),
@@ -331,7 +383,11 @@ def _trusted_bars(
 
 
 def _compute_benchmark(
-    security_id: int, bars: list[BacktestBar], initial_cash: float, fee_model: dict[str, Any]
+    security_id: int,
+    bars: list[BacktestBar],
+    initial_cash: float,
+    fee_model: dict[str, Any],
+    risk_free_rate: float = DEFAULT_RISK_FREE_RATE,
 ) -> BenchmarkComparison:
     trusted = [b for b in _trusted_bars(bars, start=None, end=None) if b.open > 0 and b.volume > 0]
     if not trusted:
@@ -349,7 +405,7 @@ def _compute_benchmark(
     curve = [{"date": first.trade_date.isoformat(), "equity": round(cash + qty * first.close, 2)}]
     for b in trusted[1:]:
         curve.append({"date": b.trade_date.isoformat(), "equity": round(cash + qty * b.close, 2)})
-    m = _compute_metrics(curve, [], initial_cash)
+    m = _compute_metrics(curve, [], initial_cash, risk_free_rate=risk_free_rate)
     return BenchmarkComparison(
         security_id=security_id,
         total_return_pct=m.total_return_pct,
@@ -454,6 +510,7 @@ def run_backtest(
     initial_cash: float = 100000.0,
     fee_rate: float = 0.0003,
     slippage_bps: float = 5.0,
+    risk_free_rate: float = DEFAULT_RISK_FREE_RATE,
     start: date | None = None,
     end: date | None = None,
     data_source: str = "mock",
@@ -475,6 +532,8 @@ def run_backtest(
     fees = validate_fee_model(fee_model, fee_rate=fee_rate, slippage_bps=slippage_bps)
     if initial_cash <= 0 or fee_rate < 0 or slippage_bps < 0:
         raise ValueError("initial_cash 必须 > 0，fee_rate/slippage_bps 不能为负")
+    if not (0.0 <= risk_free_rate <= 1.0):
+        raise ValueError("risk_free_rate 必须在 [0, 1] 之间")
     if split_date is not None and in_sample_ratio is not None:
         raise ValueError("split_date 与 in_sample_ratio 不能同时指定")
     if in_sample_ratio is not None and not (0 < in_sample_ratio < 1):
@@ -563,12 +622,23 @@ def run_backtest(
         prev_close = bar.close
 
     metrics = _compute_metrics(
-        equity_curve, trades, initial_cash, skipped=pre_filtered + skipped, blocked=blocked
+        equity_curve,
+        trades,
+        initial_cash,
+        skipped=pre_filtered + skipped,
+        blocked=blocked,
+        risk_free_rate=risk_free_rate,
     )
 
     benchmark = None
     if benchmark_bars is not None and benchmark_security_id is not None:
-        benchmark = _compute_benchmark(benchmark_security_id, benchmark_bars, initial_cash, fees)
+        benchmark = _compute_benchmark(
+            benchmark_security_id,
+            benchmark_bars,
+            initial_cash,
+            fees,
+            risk_free_rate=risk_free_rate,
+        )
         benchmark.excess_return_pct = round(
             metrics.total_return_pct - benchmark.total_return_pct, 2
         )
@@ -589,8 +659,12 @@ def run_backtest(
         is_trades = [t for t in trades if split_date and t.fill_date < split_date]
         oos_trades = [t for t in trades if split_date and t.fill_date >= split_date]
         oos_start_cash = is_curve[-1]["equity"] if is_curve else float(initial_cash)
-        in_sample_metrics = _compute_metrics(is_curve, is_trades, initial_cash)
-        oos_metrics = _compute_metrics(oos_curve, oos_trades, oos_start_cash)
+        in_sample_metrics = _compute_metrics(
+            is_curve, is_trades, initial_cash, risk_free_rate=risk_free_rate
+        )
+        oos_metrics = _compute_metrics(
+            oos_curve, oos_trades, oos_start_cash, risk_free_rate=risk_free_rate
+        )
 
     return BacktestResult(
         strategy=strategy,
@@ -608,11 +682,12 @@ def run_backtest(
         in_sample_metrics=in_sample_metrics,
         oos_metrics=oos_metrics,
         blocked_signals=blocked,
+        risk_free_rate=risk_free_rate,
     )
 
 
 MAX_GRID_COMBINATIONS = 25
-GRID_SORT_BY = "in_sample_total_return_pct"
+GRID_SORT_BY = GridSortBy.IN_SAMPLE_TOTAL_RETURN.value
 
 DEFAULT_PARAM_GRIDS: dict[str, dict[str, list[Any]]] = {
     StrategyName.MA_CROSS.value: {
@@ -650,6 +725,7 @@ class GridSearchResult:
     market_rules: dict[str, Any]
     fee_model: dict[str, Any]
     rows: list[GridCandidate]
+    risk_free_rate: float = DEFAULT_RISK_FREE_RATE
     notice: str = SIMULATION_NOTICE
 
 
@@ -661,6 +737,7 @@ def run_parameter_grid(
     initial_cash: float = 100000.0,
     fee_rate: float = 0.0003,
     slippage_bps: float = 5.0,
+    risk_free_rate: float = DEFAULT_RISK_FREE_RATE,
     start: date | None = None,
     end: date | None = None,
     data_source: str = "mock",
@@ -673,18 +750,26 @@ def run_parameter_grid(
     security_type: str | None = None,
     max_combinations: int = MAX_GRID_COMBINATIONS,
     collect_results: bool = False,
+    sort_by: str = GRID_SORT_BY,
 ) -> GridSearchResult:
-    """Deterministic parameter grid scan ranked ONLY by in-sample metrics (Phase J).
+    """Deterministic parameter grid scan ranked ONLY by in-sample metrics (Phase J/L).
 
-    Anti-overfitting: candidates are ranked by `in_sample_metrics.total_return_pct`
-    (tie-break: IS annualized return) — never by out-of-sample metrics. Each row also
-    reports `oos_degradation = IS total_return_pct - OOS total_return_pct`. A split
+    Anti-overfitting: candidates are ranked strictly by an IN-SAMPLE whitelist key
+    (`in_sample_total_return` / `in_sample_sharpe` / `in_sample_calmar`) — never by
+    out-of-sample metrics. Each row also reports
+    `oos_degradation = IS total_return_pct - OOS total_return_pct`. A split
     (`split_date` or `in_sample_ratio`) is mandatory.
     """
     from itertools import product
 
     if strategy not in STRATEGY_SCHEMAS:
         raise ValueError(f"不支持的策略: {strategy}")
+    if sort_by not in {v.value for v in GridSortBy}:
+        raise ValueError(
+            f"不支持的 sort_by: {sort_by}（仅允许 {', '.join(v.value for v in GridSortBy)}）"
+        )
+    if not (0.0 <= risk_free_rate <= 1.0):
+        raise ValueError("risk_free_rate 必须在 [0, 1] 之间")
     if split_date is None and in_sample_ratio is None:
         raise ValueError("参数网格扫描必须传入 split_date 或 in_sample_ratio")
     if split_date is not None and in_sample_ratio is not None:
@@ -733,6 +818,7 @@ def run_parameter_grid(
             initial_cash=initial_cash,
             fee_rate=fee_rate,
             slippage_bps=slippage_bps,
+            risk_free_rate=risk_free_rate,
             start=start,
             end=end,
             data_source=data_source,
@@ -764,13 +850,28 @@ def run_parameter_grid(
         raise ValueError("没有有效的参数组合（全部被过滤）")
 
     # Anti-overfitting: rank strictly by IN-SAMPLE metrics (never OOS).
-    rows.sort(
-        key=lambda r: (
-            -r.in_sample_metrics.total_return_pct,
-            -r.in_sample_metrics.annualized_return_pct,
-            tuple(sorted((k, float(v)) for k, v in r.params.items())),
-        )
-    )
+    def _params_key(row: GridCandidate) -> tuple[tuple[str, float], ...]:
+        return tuple(sorted((k, float(v)) for k, v in row.params.items()))
+
+    def _sort_key(row: GridCandidate) -> tuple[Any, ...]:
+        m = row.in_sample_metrics
+        if sort_by == GridSortBy.IN_SAMPLE_SHARPE.value:
+            return (
+                -m.sharpe_ratio,
+                -m.total_return_pct,
+                -m.annualized_return_pct,
+                _params_key(row),
+            )
+        if sort_by == GridSortBy.IN_SAMPLE_CALMAR.value:
+            return (
+                -m.calmar_ratio,
+                -m.total_return_pct,
+                -m.annualized_return_pct,
+                _params_key(row),
+            )
+        return (-m.total_return_pct, -m.annualized_return_pct, -m.sharpe_ratio, _params_key(row))
+
+    rows.sort(key=_sort_key)
     for idx, row in enumerate(rows, start=1):
         row.rank = idx
 
@@ -781,9 +882,10 @@ def run_parameter_grid(
         evaluated=len(rows),
         skipped_invalid=skipped_invalid,
         max_combinations=max_combinations,
-        sort_by=GRID_SORT_BY,
+        sort_by=sort_by,
         split_config=first_result.split_config,
         market_rules=first_result.market_rules,
         fee_model=first_result.fee_model,
         rows=rows,
+        risk_free_rate=risk_free_rate,
     )

@@ -7,7 +7,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from app.domain.backtest import StrategyName
+from app.domain.backtest import DEFAULT_RISK_FREE_RATE, GridSortBy, StrategyName
 
 
 class StrategyOut(BaseModel):
@@ -25,6 +25,8 @@ class BacktestRunCreate(BaseModel):
     initial_cash: float = Field(default=100000.0, gt=0, le=100000000.0)
     fee_rate: float = Field(default=0.0003, ge=0, le=0.05)
     slippage_bps: float = Field(default=5.0, ge=0, le=500)
+    # Phase L: annual risk-free rate for Sharpe (default from settings, 2.0%).
+    risk_free_rate: float | None = Field(default=None, ge=0, le=0.2)
     # Phase H (backward compatible defaults)
     market_rules: dict[str, Any] = Field(default_factory=dict)
     fee_model: dict[str, Any] = Field(default_factory=dict)
@@ -72,10 +74,12 @@ class GridSearchRequest(BaseModel):
     initial_cash: float = Field(default=100000.0, gt=0, le=100000000.0)
     fee_rate: float = Field(default=0.0003, ge=0, le=0.05)
     slippage_bps: float = Field(default=5.0, ge=0, le=500)
+    risk_free_rate: float | None = Field(default=None, ge=0, le=0.2)
     market_rules: dict[str, Any] = Field(default_factory=dict)
     fee_model: dict[str, Any] = Field(default_factory=dict)
     split_date: date | None = None
     in_sample_ratio: float | None = Field(default=None, gt=0, lt=1)
+    sort_by: GridSortBy = GridSortBy.IN_SAMPLE_TOTAL_RETURN
     persist: bool = False
 
 
@@ -94,6 +98,7 @@ class GridSearchResponse(BaseModel):
     skipped_invalid: int
     max_combinations: int
     sort_by: str
+    risk_free_rate: float = DEFAULT_RISK_FREE_RATE
     split_config: dict[str, Any]
     market_rules: dict[str, Any]
     fee_model: dict[str, Any]

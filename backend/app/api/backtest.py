@@ -48,6 +48,10 @@ def _metrics_dict(m: Any) -> dict[str, Any]:
     return d
 
 
+def _resolve_risk_free_rate(value: float | None) -> float:
+    return value if value is not None else get_settings().backtest_risk_free_rate
+
+
 def _load_bars(
     db: Session, security_id: int, start: date | None, end: date | None
 ) -> list[BacktestBar]:
@@ -207,6 +211,7 @@ def create_backtest_run(
             initial_cash=payload.initial_cash,
             fee_rate=payload.fee_rate,
             slippage_bps=payload.slippage_bps,
+            risk_free_rate=_resolve_risk_free_rate(payload.risk_free_rate),
             start=payload.start_date,
             end=payload.end_date,
             data_source=get_settings().market_data_provider,
@@ -253,6 +258,7 @@ def grid_search(payload: GridSearchRequest, db: Session = Depends(get_db)) -> Gr
         raise _error(422, "validation_error", "start_date 不能晚于 end_date")
 
     bars = _load_bars(db, payload.security_id, payload.start_date, payload.end_date)
+    risk_free_rate = _resolve_risk_free_rate(payload.risk_free_rate)
     try:
         result = run_parameter_grid(
             bars,
@@ -261,6 +267,7 @@ def grid_search(payload: GridSearchRequest, db: Session = Depends(get_db)) -> Gr
             initial_cash=payload.initial_cash,
             fee_rate=payload.fee_rate,
             slippage_bps=payload.slippage_bps,
+            risk_free_rate=risk_free_rate,
             start=payload.start_date,
             end=payload.end_date,
             data_source=get_settings().market_data_provider,
@@ -272,6 +279,7 @@ def grid_search(payload: GridSearchRequest, db: Session = Depends(get_db)) -> Gr
             exchange=sec.exchange,
             security_type=sec.security_type,
             collect_results=payload.persist,
+            sort_by=payload.sort_by.value,
         )
     except ValueError as exc:
         raise _error(422, "validation_error", str(exc)) from exc
@@ -302,6 +310,7 @@ def grid_search(payload: GridSearchRequest, db: Session = Depends(get_db)) -> Gr
         skipped_invalid=result.skipped_invalid,
         max_combinations=result.max_combinations,
         sort_by=result.sort_by,
+        risk_free_rate=result.risk_free_rate,
         split_config=result.split_config,
         market_rules=result.market_rules,
         fee_model=result.fee_model,

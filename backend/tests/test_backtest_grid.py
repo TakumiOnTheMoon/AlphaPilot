@@ -78,7 +78,7 @@ def test_grid_filters_invalid_combinations():
     assert res.evaluated == 2  # fast=20 >= slow=10/15 filtered out
     assert res.skipped_invalid == 2
     assert all(r.params["fast_window"] == 5 for r in res.rows)
-    assert res.sort_by == "in_sample_total_return_pct"
+    assert res.sort_by == "in_sample_total_return"
     assert res.max_combinations == 25
 
 
