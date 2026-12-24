@@ -6,6 +6,8 @@ import { DataSourceBanner } from "@/components/DataSourceBanner";
 import { EquityCurveChart } from "@/components/EquityCurveChart";
 import { GridHeatmap } from "@/components/GridHeatmap";
 import PortfolioBacktestPanel from "@/components/PortfolioBacktestPanel";
+import ReturnDistributionChart from "@/components/ReturnDistributionChart";
+import TopDrawdownsTable from "@/components/TopDrawdownsTable";
 import { EmptyState, ErrorState, LoadingState } from "@/components/StateViews";
 import {
   ApiError,
@@ -703,6 +705,48 @@ export default function BacktestPage() {
                   splitDate={typeof current.split_config?.split_date === "string" ? current.split_config.split_date : undefined}
                 />
               </div>
+
+              {current.analytics && (
+                <section data-testid="single-analytics" className="mb-4">
+                  <h3 className="mb-2 text-base font-medium">回测诊断</h3>
+                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                    <div
+                      data-testid="single-return-distribution"
+                      className="rounded border border-slate-200 p-2 dark:border-slate-700"
+                    >
+                      <div className="mb-1 text-xs font-medium">日收益率分布</div>
+                      <ReturnDistributionChart
+                        distribution={current.analytics.return_distribution}
+                      />
+                    </div>
+                    <div
+                      data-testid="single-top-drawdowns"
+                      className="rounded border border-slate-200 p-2 dark:border-slate-700"
+                    >
+                      <div className="mb-1 text-xs font-medium">Top 3 回撤区间</div>
+                      <TopDrawdownsTable drawdowns={current.analytics.top_drawdowns} />
+                    </div>
+                  </div>
+                  {current.analytics.rolling.length > 0 ? (
+                    <p data-testid="single-rolling-summary" className="mt-2 text-xs text-slate-500">
+                      滚动 {current.analytics.rolling_window} 日最新：夏普{" "}
+                      {current.analytics.rolling[
+                        current.analytics.rolling.length - 1
+                      ].sharpe.toFixed(2)}{" "}
+                      · 年化波动{" "}
+                      {current.analytics.rolling[
+                        current.analytics.rolling.length - 1
+                      ].annualized_volatility_pct.toFixed(2)}
+                      %（序列共 {current.analytics.rolling.length} 个点）
+                    </p>
+                  ) : (
+                    <p data-testid="single-rolling-summary" className="mt-2 text-xs text-slate-500">
+                      滚动 {current.analytics.rolling_window} 日指标：数据不足（需至少{" "}
+                      {current.analytics.rolling_window + 1} 个交易日）
+                    </p>
+                  )}
+                </section>
+              )}
 
               {current.blocked_signals && current.blocked_signals.length > 0 && (
                 <div data-testid="blocked-signals" className="mb-4 rounded border border-amber-200 p-3 text-xs dark:border-amber-800">

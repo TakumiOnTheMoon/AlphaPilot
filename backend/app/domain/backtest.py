@@ -57,6 +57,14 @@ class StrategyName(StrEnum):
     MOMENTUM = "MOMENTUM"
 
 
+class RebalanceFreq(StrEnum):
+    """Portfolio rebalance frequency (Phase R-2; ``none`` keeps legacy behavior)."""
+
+    NONE = "none"
+    MONTHLY = "monthly"
+    QUARTERLY = "quarterly"
+
+
 class GridSortBy(StrEnum):
     """Whitelisted IN-SAMPLE ranking keys for parameter grids (never OOS)."""
 
@@ -937,6 +945,7 @@ class PortfolioBacktestResult:
     fee_model: dict[str, Any] = field(default_factory=dict)
     notice: str = SIMULATION_NOTICE
     risk_free_rate: float = DEFAULT_RISK_FREE_RATE
+    rebalance_freq: str = RebalanceFreq.NONE.value
 
 
 def run_portfolio_backtest(
@@ -957,6 +966,7 @@ def run_portfolio_backtest(
     benchmark_security_id: int | None = None,
     meta_by_security: dict[int, dict[str, str | None]] | None = None,
     weights: dict[int, float] | None = None,
+    rebalance_freq: str = RebalanceFreq.NONE.value,
 ) -> PortfolioBacktestResult:
     """Run a multi-security (2~10) portfolio backtest with equal weights by default.
 
@@ -990,6 +1000,32 @@ def run_portfolio_backtest(
     allocations = {
         sid: round(initial_cash * (raw_weights[sid] / total_weight), 2) for sid in security_ids
     }
+    try:
+        rebalance = RebalanceFreq(rebalance_freq)
+    except ValueError as exc:
+        raise ValueError("rebalance_freq 必须为 none / monthly / quarterly") from exc
+    validated_params = validate_backtest_params(strategy, params or {})
+    if rebalance != RebalanceFreq.NONE:
+        return _run_rebalanced_portfolio(
+            bars_by_security=bars_by_security,
+            security_ids=security_ids,
+            strategy=strategy,
+            params=validated_params,
+            raw_weights=raw_weights,
+            total_weight=total_weight,
+            initial_cash=initial_cash,
+            risk_free_rate=risk_free_rate,
+            start=start,
+            end=end,
+            data_source=data_source,
+            market_rules=market_rules,
+            fees=fees,
+            benchmark_bars=benchmark_bars,
+            benchmark_security_id=benchmark_security_id,
+            meta=meta,
+            allocations=allocations,
+            rebalance_freq=rebalance,
+        )
 
     sub_results: list[tuple[int, float, BacktestResult]] = []
     for sid in security_ids:
@@ -998,7 +1034,7 @@ def run_portfolio_backtest(
         res = run_backtest(
             bars_by_security[sid],
             strategy=strategy,
-            params=params,
+            params=validated_params,
             initial_cash=allocations[sid],
             fee_rate=fee_rate,
             slippage_bps=slippage_bps,
@@ -1094,4 +1130,493 @@ def run_portfolio_backtest(
         data_source=data_source,
         fee_model=fees,
         risk_free_rate=risk_free_rate,
+        rebalance_freq=rebalance.value,
+    )
+
+
+def _period_key(day: date, freq: RebalanceFreq) -> tuple[int, int]:
+    if freq == RebalanceFreq.QUARTERLY:
+        return (day.year, (day.month - 1) // 3)
+    return (day.year, day.month)
+
+
+def _rebalance_schedule(dates: Sequence[date], freq: RebalanceFreq) -> dict[date, date]:
+    """Map each period-end signal date to its next trading date (T close -> T+1 open)."""
+    ordered = sorted(set(dates))
+    schedule: dict[date, date] = {}
+    for prev_day, next_day in zip(ordered, ordered[1:], strict=False):
+        if _period_key(prev_day, freq) != _period_key(next_day, freq):
+            schedule[prev_day] = next_day
+    return schedule
+
+
+def _rebalance_sell(
+    *,
+    day: date,
+    signal_date: date,
+    bar: BacktestBar,
+    quantity: int,
+    sid: int,
+    fees: dict[str, Any],
+    slip: float,
+    cash: float,
+    positions: dict[int, int],
+    avg_cost: dict[int, float],
+    last_buy_date: dict[int, date | None],
+    realized_pnl: dict[int, float],
+    trades_by_sid: dict[int, list[SimulatedTrade]],
+    all_trades: list[SimulatedTrade],
+) -> float:
+    fill_price = bar.open * (1 - slip)
+    gross = quantity * fill_price
+    commission = max(gross * fees["commission_rate"], fees["min_commission"])
+    stamp_tax = gross * fees["stamp_tax_rate"]
+    transfer_fee = gross * fees["transfer_fee_rate"]
+    total_fee = commission + stamp_tax + transfer_fee
+    cash += gross - total_fee
+    realized = (gross - total_fee) - avg_cost[sid] * quantity
+    realized_pnl[sid] += realized
+    positions[sid] -= quantity
+    if positions[sid] <= 0:
+        positions[sid] = 0
+        avg_cost[sid] = 0.0
+        last_buy_date[sid] = None
+    trade = SimulatedTrade(
+        side="SELL",
+        signal_date=signal_date,
+        fill_date=day,
+        fill_price=round(fill_price, 4),
+        quantity=quantity,
+        gross=round(gross, 2),
+        fee=round(total_fee, 2),
+        slippage_cost=round(quantity * bar.open * slip, 2),
+        cash_after=round(cash, 2),
+        realized_pnl=round(realized, 2),
+        commission=round(commission, 2),
+        stamp_tax=round(stamp_tax, 2),
+        transfer_fee=round(transfer_fee, 2),
+    )
+    trades_by_sid[sid].append(trade)
+    all_trades.append(trade)
+    return cash
+
+
+def _rebalance_buy(
+    *,
+    day: date,
+    signal_date: date,
+    bar: BacktestBar,
+    desired_quantity: int,
+    sid: int,
+    fees: dict[str, Any],
+    slip: float,
+    cash: float,
+    positions: dict[int, int],
+    avg_cost: dict[int, float],
+    last_buy_date: dict[int, date | None],
+    trades_by_sid: dict[int, list[SimulatedTrade]],
+    all_trades: list[SimulatedTrade],
+) -> float:
+    fill_price = bar.open * (1 + slip)
+    max_affordable = (
+        int(
+            max(0.0, cash)
+            / (fill_price * (1 + fees["commission_rate"] + fees["transfer_fee_rate"]))
+            // LOT_SIZE
+        )
+        * LOT_SIZE
+    )
+    quantity = min(desired_quantity, max_affordable)
+    while quantity > 0:
+        gross = quantity * fill_price
+        commission = max(gross * fees["commission_rate"], fees["min_commission"])
+        transfer_fee = gross * fees["transfer_fee_rate"]
+        if gross + commission + transfer_fee <= cash + 1e-9:
+            break
+        quantity -= LOT_SIZE
+    if quantity <= 0:
+        return cash
+    gross = quantity * fill_price
+    commission = max(gross * fees["commission_rate"], fees["min_commission"])
+    transfer_fee = gross * fees["transfer_fee_rate"]
+    total_fee = commission + transfer_fee
+    cash -= gross + total_fee
+    old_qty = positions[sid]
+    old_cost = avg_cost[sid] * old_qty
+    new_qty = old_qty + quantity
+    positions[sid] = new_qty
+    avg_cost[sid] = (old_cost + gross + total_fee) / new_qty
+    last_buy_date[sid] = day
+    trade = SimulatedTrade(
+        side="BUY",
+        signal_date=signal_date,
+        fill_date=day,
+        fill_price=round(fill_price, 4),
+        quantity=quantity,
+        gross=round(gross, 2),
+        fee=round(total_fee, 2),
+        slippage_cost=round(quantity * bar.open * slip, 2),
+        cash_after=round(cash, 2),
+        realized_pnl=None,
+        commission=round(commission, 2),
+        stamp_tax=0.0,
+        transfer_fee=round(transfer_fee, 2),
+    )
+    trades_by_sid[sid].append(trade)
+    all_trades.append(trade)
+    return cash
+
+
+def _apply_rebalance_orders(
+    *,
+    day: date,
+    signal_date: date,
+    bars_today: dict[int, BacktestBar],
+    target_weights: dict[int, float],
+    security_ids: list[int],
+    cash: float,
+    positions: dict[int, int],
+    avg_cost: dict[int, float],
+    last_buy_date: dict[int, date | None],
+    prev_close: dict[int, float | None],
+    last_close: dict[int, float | None],
+    realized_pnl: dict[int, float],
+    trades_by_sid: dict[int, list[SimulatedTrade]],
+    all_trades: list[SimulatedTrade],
+    blocked: list[SimulatedBlock],
+    fees: dict[str, Any],
+    slip: float,
+    rules_by_sid: dict[int, dict[str, Any]],
+) -> float:
+    """Execute one rebalance day: sells first, then buys, respecting A-share rules/cash."""
+    equity_open = cash
+    for sid in security_ids:
+        bar = bars_today.get(sid)
+        px = bar.open if bar is not None and bar.open > 0 else (last_close.get(sid) or 0.0)
+        equity_open += positions[sid] * px
+
+    tradable: dict[int, BacktestBar] = {}
+    target_qty: dict[int, int] = {}
+    for sid in security_ids:
+        bar = bars_today.get(sid)
+        rules = rules_by_sid[sid]
+        suspended = bar is None or bar.open <= 0 or (rules["skip_suspended"] and bar.volume <= 0)
+        desired_weight = max(0.0, float(target_weights.get(sid, 0.0)))
+        if suspended:
+            holding = positions[sid] > 0
+            if holding or desired_weight > 0:
+                blocked.append(
+                    SimulatedBlock(
+                        reason="SUSPENDED_SKIPPED",
+                        side="SELL" if holding and desired_weight <= 0 else "BUY",
+                        signal_date=signal_date,
+                        fill_date=day,
+                        detail=(
+                            "当日无可用行情，跳过再平衡撮合"
+                            if bar is None
+                            else f"volume={bar.volume} 无成交，跳过再平衡撮合"
+                        ),
+                    )
+                )
+            target_qty[sid] = positions[sid]
+            continue
+        assert bar is not None
+        tradable[sid] = bar
+        if desired_weight <= 0:
+            target_qty[sid] = 0
+        else:
+            fill_price = bar.open * (1 + slip)
+            lots = int((equity_open * desired_weight) / fill_price // LOT_SIZE)
+            target_qty[sid] = max(0, lots) * LOT_SIZE
+
+    for sid in security_ids:
+        bar = tradable.get(sid)
+        if bar is None:
+            continue
+        delta = positions[sid] - target_qty[sid]
+        if delta <= 0:
+            continue
+        reason, detail = _check_block(
+            "SELL", bar, prev_close.get(sid), last_buy_date.get(sid), rules_by_sid[sid]
+        )
+        if reason:
+            blocked.append(
+                SimulatedBlock(
+                    reason=reason,
+                    side="SELL",
+                    signal_date=signal_date,
+                    fill_date=day,
+                    detail=detail,
+                )
+            )
+            continue
+        quantity = (delta // LOT_SIZE) * LOT_SIZE
+        if quantity > 0:
+            cash = _rebalance_sell(
+                day=day,
+                signal_date=signal_date,
+                bar=bar,
+                quantity=quantity,
+                sid=sid,
+                fees=fees,
+                slip=slip,
+                cash=cash,
+                positions=positions,
+                avg_cost=avg_cost,
+                last_buy_date=last_buy_date,
+                realized_pnl=realized_pnl,
+                trades_by_sid=trades_by_sid,
+                all_trades=all_trades,
+            )
+
+    for sid in security_ids:
+        bar = tradable.get(sid)
+        if bar is None:
+            continue
+        delta = target_qty[sid] - positions[sid]
+        if delta <= 0:
+            continue
+        reason, detail = _check_block(
+            "BUY", bar, prev_close.get(sid), last_buy_date.get(sid), rules_by_sid[sid]
+        )
+        if reason:
+            blocked.append(
+                SimulatedBlock(
+                    reason=reason,
+                    side="BUY",
+                    signal_date=signal_date,
+                    fill_date=day,
+                    detail=detail,
+                )
+            )
+            continue
+        desired = (delta // LOT_SIZE) * LOT_SIZE
+        before = len(trades_by_sid[sid])
+        cash = _rebalance_buy(
+            day=day,
+            signal_date=signal_date,
+            bar=bar,
+            desired_quantity=desired,
+            sid=sid,
+            fees=fees,
+            slip=slip,
+            cash=cash,
+            positions=positions,
+            avg_cost=avg_cost,
+            last_buy_date=last_buy_date,
+            trades_by_sid=trades_by_sid,
+            all_trades=all_trades,
+        )
+        if len(trades_by_sid[sid]) == before:
+            blocked.append(
+                SimulatedBlock(
+                    reason="INSUFFICIENT_CASH",
+                    side="BUY",
+                    signal_date=signal_date,
+                    fill_date=day,
+                    detail="现金不足以买入最小一手，跳过再平衡买入",
+                )
+            )
+    return cash
+
+
+def _run_rebalanced_portfolio(
+    *,
+    bars_by_security: dict[int, list[BacktestBar]],
+    security_ids: list[int],
+    strategy: str,
+    params: dict[str, Any],
+    raw_weights: dict[int, float],
+    total_weight: float,
+    initial_cash: float,
+    risk_free_rate: float,
+    start: date | None,
+    end: date | None,
+    data_source: str,
+    market_rules: dict[str, Any] | None,
+    fees: dict[str, Any],
+    benchmark_bars: list[BacktestBar] | None,
+    benchmark_security_id: int | None,
+    meta: dict[int, dict[str, str | None]],
+    allocations: dict[int, float],
+    rebalance_freq: RebalanceFreq,
+) -> PortfolioBacktestResult:
+    """Unified portfolio simulation with period-end equal-weight rebalancing.
+
+    On each period-end close the strategy signal decides active symbols; active symbols
+    receive equal target weights and orders are filled at the next trading day's open
+    under A-share rules (T+1, price limits, suspension skip, full fee model).
+    """
+    trusted_by_sid = {
+        sid: _trusted_bars(bars_by_security[sid], start=start, end=end) for sid in security_ids
+    }
+    pre_filtered = 0
+    for sid in security_ids:
+        in_range = [
+            b
+            for b in bars_by_security[sid]
+            if (start is None or b.trade_date >= start) and (end is None or b.trade_date <= end)
+        ]
+        pre_filtered += max(0, len(in_range) - len(trusted_by_sid[sid]))
+    bars_by_sid_date = {
+        sid: {bar.trade_date: bar for bar in trusted_by_sid[sid]} for sid in security_ids
+    }
+    all_dates = sorted({bar.trade_date for sid in security_ids for bar in trusted_by_sid[sid]})
+    schedule = _rebalance_schedule(all_dates, rebalance_freq)
+    normalized_weights = {sid: raw_weights[sid] / total_weight for sid in security_ids}
+    rules_by_sid = {
+        sid: validate_market_rules(
+            market_rules,
+            code=meta.get(sid, {}).get("code"),
+            exchange=meta.get(sid, {}).get("exchange"),
+            security_type=meta.get(sid, {}).get("security_type"),
+            name=meta.get(sid, {}).get("name"),
+        )
+        for sid in security_ids
+    }
+    slip = fees["slippage_bps"] / 10000.0
+
+    cash = float(initial_cash)
+    positions: dict[int, int] = dict.fromkeys(security_ids, 0)
+    avg_cost: dict[int, float] = dict.fromkeys(security_ids, 0.0)
+    last_buy_date: dict[int, date | None] = dict.fromkeys(security_ids)
+    last_close: dict[int, float | None] = dict.fromkeys(security_ids)
+    visible_closes: dict[int, list[float]] = {sid: [] for sid in security_ids}
+    realized_pnl: dict[int, float] = dict.fromkeys(security_ids, 0.0)
+    trades_by_sid: dict[int, list[SimulatedTrade]] = {sid: [] for sid in security_ids}
+    per_symbol_curves: dict[int, list[dict[str, Any]]] = {sid: [] for sid in security_ids}
+    all_trades: list[SimulatedTrade] = []
+    all_blocked: list[SimulatedBlock] = []
+    combined_curve: list[dict[str, Any]] = []
+    pending_weights: dict[int, float] | None = None
+    pending_signal_date: date | None = None
+
+    for day in all_dates:
+        bars_today = {
+            sid: bars_by_sid_date[sid][day] for sid in security_ids if day in bars_by_sid_date[sid]
+        }
+        if pending_weights is not None and pending_signal_date is not None:
+            cash = _apply_rebalance_orders(
+                day=day,
+                signal_date=pending_signal_date,
+                bars_today=bars_today,
+                target_weights=pending_weights,
+                security_ids=security_ids,
+                cash=cash,
+                positions=positions,
+                avg_cost=avg_cost,
+                last_buy_date=last_buy_date,
+                prev_close=last_close,
+                last_close=last_close,
+                realized_pnl=realized_pnl,
+                trades_by_sid=trades_by_sid,
+                all_trades=all_trades,
+                blocked=all_blocked,
+                fees=fees,
+                slip=slip,
+                rules_by_sid=rules_by_sid,
+            )
+            pending_weights = None
+
+        for sid, bar in bars_today.items():
+            visible_closes[sid].append(bar.close)
+            last_close[sid] = bar.close
+
+        if day in schedule:
+            active = [
+                sid
+                for sid in security_ids
+                if generate_signal(strategy, params, visible_closes[sid]) == 1
+            ]
+            active_total = sum(normalized_weights[sid] for sid in active)
+            if active and active_total > 0:
+                pending_weights = {
+                    sid: (normalized_weights[sid] / active_total if sid in active else 0.0)
+                    for sid in security_ids
+                }
+            else:
+                pending_weights = dict.fromkeys(security_ids, 0.0)
+            pending_signal_date = day
+
+        total_equity = cash
+        for sid in security_ids:
+            qty = positions[sid]
+            px = last_close[sid]
+            if px is not None and qty > 0:
+                total_equity += qty * px
+                unrealized = qty * px - avg_cost[sid] * qty
+            else:
+                unrealized = 0.0
+            per_symbol_curves[sid].append(
+                {
+                    "date": day.isoformat(),
+                    "equity": round(allocations[sid] + realized_pnl[sid] + unrealized, 2),
+                }
+            )
+        combined_curve.append({"date": day.isoformat(), "equity": round(total_equity, 2)})
+
+    symbols: list[PortfolioSymbolResult] = []
+    for sid in security_ids:
+        alloc = allocations[sid]
+        final_qty = positions[sid]
+        px = last_close[sid] or 0.0
+        unrealized = final_qty * px - avg_cost[sid] * final_qty if final_qty > 0 else 0.0
+        total_pnl = realized_pnl[sid] + unrealized
+        trades = trades_by_sid[sid]
+        sells = [t for t in trades if t.side == "SELL"]
+        wins = sum(1 for t in sells if (t.realized_pnl or 0) > 0)
+        sym_metrics = _compute_metrics(
+            per_symbol_curves[sid], trades, alloc, risk_free_rate=risk_free_rate
+        )
+        info = meta.get(sid, {})
+        rules = rules_by_sid[sid]
+        symbols.append(
+            PortfolioSymbolResult(
+                security_id=sid,
+                code=info.get("code"),
+                name=info.get("name"),
+                weight_pct=round(normalized_weights[sid] * 100, 2),
+                allocation=alloc,
+                final_equity=round(alloc + total_pnl, 2),
+                total_return_pct=round(total_pnl / alloc * 100, 2) if alloc > 0 else 0.0,
+                contribution_pct=round(total_pnl / initial_cash * 100, 2),
+                trade_count=len(trades),
+                win_rate_pct=round(wins / len(sells) * 100, 2) if sells else 0.0,
+                max_drawdown_pct=sym_metrics.max_drawdown_pct,
+                board_type=str(rules.get("board_type", "UNKNOWN")),
+                limit_up_pct=float(rules.get("limit_up_pct", 10.0)),
+            )
+        )
+
+    metrics = _compute_metrics(
+        combined_curve,
+        all_trades,
+        initial_cash,
+        skipped=pre_filtered,
+        blocked=all_blocked,
+        risk_free_rate=risk_free_rate,
+    )
+    benchmark: BenchmarkComparison | None = None
+    if benchmark_bars is not None and benchmark_security_id is not None:
+        benchmark = _compute_benchmark(
+            benchmark_security_id,
+            benchmark_bars,
+            initial_cash,
+            fees,
+            risk_free_rate=risk_free_rate,
+        )
+        benchmark.excess_return_pct = round(
+            metrics.total_return_pct - benchmark.total_return_pct, 2
+        )
+    return PortfolioBacktestResult(
+        strategy=strategy,
+        params=params,
+        symbols=symbols,
+        metrics=metrics,
+        equity_curve=combined_curve,
+        benchmark=benchmark,
+        data_source=data_source,
+        fee_model=fees,
+        risk_free_rate=risk_free_rate,
+        rebalance_freq=rebalance_freq.value,
     )

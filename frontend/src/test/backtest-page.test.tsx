@@ -59,6 +59,32 @@ const run = {
     { reason: "LIMIT_UP_BLOCKED", side: "BUY", signal_date: "2026-01-01", fill_date: "2026-01-02", detail: "开盘触及涨停" },
   ],
   data_source: "mock",
+  analytics: {
+    return_distribution: {
+      mean_pct: 0.2,
+      median_pct: 0.1,
+      skewness: -0.1,
+      var_95_pct: -0.8,
+      std_pct: 0.7,
+      sample_size: 2,
+      histogram: [
+        { lower_pct: -1, upper_pct: 0, count: 1 },
+        { lower_pct: 0, upper_pct: 1, count: 1 },
+      ],
+    },
+    rolling: [],
+    rolling_window: 60,
+    top_drawdowns: [
+      {
+        depth_pct: 1.5,
+        start_date: "2026-01-01",
+        trough_date: "2026-01-01",
+        recovery_date: "2026-01-02",
+        recovery_days: 1,
+        recovered: true,
+      },
+    ],
+  },
   notice: "历史模拟，不构成投资建议",
   captured_at: "2026-06-30T10:00:00Z",
 };
@@ -178,6 +204,10 @@ describe("BacktestPage", () => {
     expect(screen.getByTestId("is-oos-comparison")).toHaveTextContent("样本内 (IS)");
     expect(screen.getByTestId("is-oos-comparison")).toHaveTextContent("样本外 (OOS)");
     expect(screen.getByTestId("blocked-signals")).toHaveTextContent("LIMIT_UP_BLOCKED");
+    expect(screen.getByTestId("single-analytics")).toBeInTheDocument();
+    expect(screen.getByTestId("single-return-distribution")).toBeInTheDocument();
+    expect(screen.getByTestId("single-top-drawdowns")).toBeInTheDocument();
+    expect(screen.getByTestId("single-rolling-summary")).toHaveTextContent("数据不足");
     expect(screen.getByText(/30.15 \/ 0.00 \/ 5.00/)).toBeInTheDocument();
     expect(screen.getByText("BUY")).toBeInTheDocument();
     expect(screen.getAllByText(/历史模拟，不构成投资建议/).length).toBeGreaterThanOrEqual(1);

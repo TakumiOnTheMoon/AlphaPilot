@@ -31,6 +31,7 @@ from app.api.deps import CurrentUser, get_db, require_auth
 from app.core.config import get_settings
 from app.db.models import BacktestRun, MarketBar, SecurityMaster, StrategyPreset
 from app.domain.backtest import (
+    DEFAULT_RISK_FREE_RATE,
     MAX_PORTFOLIO_SECURITIES,
     MIN_PORTFOLIO_SECURITIES,
     SIMULATION_NOTICE,
@@ -41,6 +42,7 @@ from app.domain.backtest import (
     run_portfolio_backtest,
     validate_backtest_params,
 )
+from app.domain.backtest_analytics import build_backtest_analytics
 
 router = APIRouter(tags=["backtest"])
 
@@ -58,6 +60,11 @@ def _metrics_dict(m: Any) -> dict[str, Any]:
 
 def _resolve_risk_free_rate(value: float | None) -> float:
     return value if value is not None else get_settings().backtest_risk_free_rate
+
+
+def _analytics_dict(equity_curve: list[dict[str, Any]], *, risk_free_rate: float) -> dict[str, Any]:
+    """Compute Phase R-2 diagnostics on the fly (never persisted to the ledger)."""
+    return asdict(build_backtest_analytics(equity_curve, risk_free_rate=risk_free_rate))
 
 
 def _load_bars(
@@ -148,6 +155,8 @@ def _persist_run(
 
 
 def _run_out(run: BacktestRun, sec: SecurityMaster) -> BacktestRunOut:
+    metrics = run.metrics or {}
+    risk_free_rate = float(metrics.get("risk_free_rate", DEFAULT_RISK_FREE_RATE))
     return BacktestRunOut(
         id=run.id,
         strategy_name=run.strategy_name,
@@ -175,6 +184,7 @@ def _run_out(run: BacktestRun, sec: SecurityMaster) -> BacktestRunOut:
         in_sample_metrics=run.in_sample_metrics or {},
         oos_metrics=run.oos_metrics or {},
         blocked_signals=run.blocked_signals or [],
+        analytics=_analytics_dict(run.equity_curve or [], risk_free_rate=risk_free_rate),
     )
 
 
@@ -453,6 +463,7 @@ def portfolio_backtest(
             benchmark_bars=bench_bars,
             benchmark_security_id=payload.benchmark_security_id,
             meta_by_security=meta,
+            rebalance_freq=payload.rebalance_freq.value,
         )
     except ValueError as exc:
         raise _error(422, "validation_error", str(exc)) from exc
@@ -469,6 +480,8 @@ def portfolio_backtest(
         data_source=result.data_source,
         fee_model=result.fee_model,
         risk_free_rate=result.risk_free_rate,
+        rebalance_freq=result.rebalance_freq,
+        analytics=_analytics_dict(result.equity_curve, risk_free_rate=result.risk_free_rate),
         notice=SIMULATION_NOTICE,
     )
 

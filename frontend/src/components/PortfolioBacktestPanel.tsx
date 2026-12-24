@@ -2,12 +2,16 @@
 
 import { useState } from "react";
 import { EquityCurveChart } from "@/components/EquityCurveChart";
+import ReturnDistributionChart from "@/components/ReturnDistributionChart";
+import TopDrawdownsTable from "@/components/TopDrawdownsTable";
 import {
   ApiError,
+  REBALANCE_FREQ_LABELS,
   runPortfolioBacktest,
   type BacktestStrategy,
   type EquityPoint,
   type PortfolioBacktestResponse,
+  type RebalanceFreq,
   type SecuritySummary,
 } from "@/lib/api";
 import { formatMoney, formatPercent, pnlColorClass } from "@/lib/format";
@@ -38,6 +42,7 @@ export default function PortfolioBacktestPanel({
   const [feeRate, setFeeRate] = useState("0.0003");
   const [slippageBps, setSlippageBps] = useState("5");
   const [benchmarkId, setBenchmarkId] = useState("");
+  const [rebalanceFreq, setRebalanceFreq] = useState<RebalanceFreq>("none");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PortfolioBacktestResponse | null>(null);
@@ -83,6 +88,7 @@ export default function PortfolioBacktestPanel({
         fee_rate: fee,
         slippage_bps: slip,
         benchmark_security_id: benchmarkId ? Number(benchmarkId) : undefined,
+        rebalance_freq: rebalanceFreq,
       });
       setResult(res);
     } catch (err) {
@@ -186,6 +192,21 @@ export default function PortfolioBacktestPanel({
               ))}
             </select>
           </label>
+          <label className="block text-xs text-slate-600 dark:text-slate-300">
+            <span className="mb-1 block">再平衡频率</span>
+            <select
+              data-testid="pf-rebalance-freq"
+              value={rebalanceFreq}
+              onChange={(e) => setRebalanceFreq(e.target.value as RebalanceFreq)}
+              className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-800"
+            >
+              {(Object.keys(REBALANCE_FREQ_LABELS) as RebalanceFreq[]).map((freq) => (
+                <option key={freq} value={freq}>
+                  {REBALANCE_FREQ_LABELS[freq]}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -212,7 +233,8 @@ export default function PortfolioBacktestPanel({
       {result && (
         <section data-testid="pf-result" className="mt-4">
           <h3 className="mb-2 text-base font-medium">
-            组合回测结果 · {result.strategy} · {result.symbols.length} 个标的等权
+            组合回测结果 · {result.strategy} · {result.symbols.length} 个标的等权 · 再平衡：
+            {REBALANCE_FREQ_LABELS[(result.rebalance_freq as RebalanceFreq) ?? "none"] ?? "不调仓"}
           </h3>
           <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             <Metric
@@ -280,6 +302,43 @@ export default function PortfolioBacktestPanel({
               </tbody>
             </table>
           </div>
+          {result.analytics && (
+            <section data-testid="pf-analytics" className="mb-4">
+              <h4 className="mb-2 text-sm font-medium">回测诊断</h4>
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <div
+                  data-testid="pf-return-distribution"
+                  className="rounded border border-slate-200 p-2 dark:border-slate-700"
+                >
+                  <div className="mb-1 text-xs font-medium">日收益率分布</div>
+                  <ReturnDistributionChart distribution={result.analytics.return_distribution} />
+                </div>
+                <div
+                  data-testid="pf-top-drawdowns"
+                  className="rounded border border-slate-200 p-2 dark:border-slate-700"
+                >
+                  <div className="mb-1 text-xs font-medium">Top 3 回撤区间</div>
+                  <TopDrawdownsTable drawdowns={result.analytics.top_drawdowns} />
+                </div>
+              </div>
+              {result.analytics.rolling.length > 0 ? (
+                <p data-testid="pf-rolling-summary" className="mt-2 text-xs text-slate-500">
+                  滚动 {result.analytics.rolling_window} 日最新：夏普{" "}
+                  {result.analytics.rolling[result.analytics.rolling.length - 1].sharpe.toFixed(2)} ·
+                  年化波动{" "}
+                  {result.analytics.rolling[
+                    result.analytics.rolling.length - 1
+                  ].annualized_volatility_pct.toFixed(2)}
+                  %（序列共 {result.analytics.rolling.length} 个点）
+                </p>
+              ) : (
+                <p data-testid="pf-rolling-summary" className="mt-2 text-xs text-slate-500">
+                  滚动 {result.analytics.rolling_window} 日指标：数据不足（需至少{" "}
+                  {result.analytics.rolling_window + 1} 个交易日）
+                </p>
+              )}
+            </section>
+          )}
           <p className="mt-2 text-xs text-slate-500">{result.notice}</p>
         </section>
       )}

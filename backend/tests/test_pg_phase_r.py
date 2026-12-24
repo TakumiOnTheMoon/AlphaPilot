@@ -61,6 +61,78 @@ def test_migration_0015_roundtrip():
     assert "uq_screener_presets_name" in uqs
 
 
+def test_backtest_analytics_and_portfolio_rebalance_api():
+    from fastapi.testclient import TestClient
+
+    from app.db.models import LedgerTransaction
+    from app.db.session import session_scope
+    from app.main import app
+    from app.worker.seed_mock import seed_mock_data
+
+    seed_mock_data()
+    client = TestClient(app)
+    with session_scope() as session:
+        tx_before = session.query(LedgerTransaction).count()
+    securities = client.get("/api/v1/securities", params={"limit": 50}).json()["items"]
+    stocks = [s for s in securities if s["security_type"] == "stock"][:2]
+    assert len(stocks) == 2
+    sec_a, sec_b = stocks[0]["security_id"], stocks[1]["security_id"]
+
+    single = client.post(
+        "/api/v1/backtest/runs",
+        json={
+            "security_id": sec_a,
+            "strategy": "MA_CROSS",
+            "params": {"fast_window": 2, "slow_window": 4},
+            "initial_cash": 100000,
+        },
+    )
+    assert single.status_code == 201, single.text
+    single_body = single.json()
+    analytics = single_body["analytics"]
+    assert set(analytics) >= {"return_distribution", "rolling", "top_drawdowns"}
+    dist = analytics["return_distribution"]
+    assert dist["sample_size"] >= 1
+    assert sum(bucket["count"] for bucket in dist["histogram"]) == dist["sample_size"]
+    assert isinstance(analytics["rolling"], list)
+    assert isinstance(analytics["top_drawdowns"], list)
+    assert len(analytics["top_drawdowns"]) <= 3
+
+    portfolio = client.post(
+        "/api/v1/backtest/portfolio-run",
+        json={
+            "security_ids": [sec_a, sec_b],
+            "strategy": "MA_CROSS",
+            "params": {"fast_window": 2, "slow_window": 4},
+            "initial_cash": 100000,
+            "rebalance_freq": "monthly",
+        },
+    )
+    assert portfolio.status_code == 200, portfolio.text
+    pbody = portfolio.json()
+    assert pbody["rebalance_freq"] == "monthly"
+    assert pbody["analytics"]["return_distribution"]["sample_size"] >= 1
+    assert pbody["equity_curve"]
+    assert len(pbody["symbols"]) == 2
+    assert sum(s["final_equity"] for s in pbody["symbols"]) == pytest.approx(
+        pbody["equity_curve"][-1]["equity"], abs=0.05
+    )
+
+    bad = client.post(
+        "/api/v1/backtest/portfolio-run",
+        json={
+            "security_ids": [sec_a, sec_b],
+            "strategy": "MA_CROSS",
+            "params": {"fast_window": 2, "slow_window": 4},
+            "rebalance_freq": "weekly",
+        },
+    )
+    assert bad.status_code == 422
+
+    with session_scope() as session:
+        assert session.query(LedgerTransaction).count() == tx_before
+
+
 def test_screener_factor_score_and_presets_api():
     from fastapi.testclient import TestClient
 

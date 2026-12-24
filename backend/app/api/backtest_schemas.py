@@ -7,7 +7,12 @@ from typing import Any
 
 from pydantic import BaseModel, Field, model_validator
 
-from app.domain.backtest import DEFAULT_RISK_FREE_RATE, GridSortBy, StrategyName
+from app.domain.backtest import (
+    DEFAULT_RISK_FREE_RATE,
+    GridSortBy,
+    RebalanceFreq,
+    StrategyName,
+)
 
 
 class StrategyOut(BaseModel):
@@ -63,6 +68,8 @@ class BacktestRunOut(BaseModel):
     in_sample_metrics: dict[str, Any] = Field(default_factory=dict)
     oos_metrics: dict[str, Any] = Field(default_factory=dict)
     blocked_signals: list[dict[str, Any]] = Field(default_factory=list)
+    # Phase R-2: returns distribution, rolling 60d metrics, top drawdowns.
+    analytics: dict[str, Any] = Field(default_factory=dict)
 
 
 class GridSearchRequest(BaseModel):
@@ -123,6 +130,7 @@ class PortfolioBacktestRequest(BaseModel):
     market_rules: dict[str, Any] = Field(default_factory=dict)
     fee_model: dict[str, Any] = Field(default_factory=dict)
     benchmark_security_id: int | None = Field(default=None, ge=1)
+    rebalance_freq: RebalanceFreq = RebalanceFreq.NONE
 
 
 class PortfolioSymbolOut(BaseModel):
@@ -153,6 +161,8 @@ class PortfolioBacktestResponse(BaseModel):
     data_source: str
     fee_model: dict[str, Any] = Field(default_factory=dict)
     risk_free_rate: float = DEFAULT_RISK_FREE_RATE
+    rebalance_freq: str = RebalanceFreq.NONE.value
+    analytics: dict[str, Any] = Field(default_factory=dict)
     notice: str
 
 

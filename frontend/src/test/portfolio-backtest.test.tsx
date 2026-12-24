@@ -29,6 +29,35 @@ const portfolioResponse = {
   benchmark_curve: [],
   data_source: "mock",
   fee_model: { min_commission: 5 },
+  rebalance_freq: "monthly",
+  analytics: {
+    return_distribution: {
+      mean_pct: 0.1,
+      median_pct: 0.05,
+      skewness: -0.2,
+      var_95_pct: -1.2,
+      std_pct: 0.9,
+      sample_size: 120,
+      histogram: [
+        { lower_pct: -2, upper_pct: -1, count: 4 },
+        { lower_pct: -1, upper_pct: 0, count: 50 },
+        { lower_pct: 0, upper_pct: 1, count: 50 },
+        { lower_pct: 1, upper_pct: 2, count: 16 },
+      ],
+    },
+    rolling: [{ date: "2026-06-30", sharpe: 0.85, annualized_volatility_pct: 14.2 }],
+    rolling_window: 60,
+    top_drawdowns: [
+      {
+        depth_pct: 8.5,
+        start_date: "2026-02-01",
+        trough_date: "2026-02-10",
+        recovery_date: "2026-03-01",
+        recovery_days: 19,
+        recovered: true,
+      },
+    ],
+  },
   notice: "历史模拟结果",
 };
 
@@ -86,5 +115,25 @@ describe("PortfolioBacktestPanel", () => {
     expect(within(result).getByText("测试银行(MOCK)", { exact: false })).toBeInTheDocument();
     expect(within(result).getByText("测试白酒(MOCK)", { exact: false })).toBeInTheDocument();
     expect(within(result).getAllByText("50.0").length).toBeGreaterThanOrEqual(2);
+    expect(within(result).getByTestId("pf-analytics")).toBeInTheDocument();
+    expect(within(result).getByTestId("return-distribution-chart")).toBeInTheDocument();
+    expect(within(result).getByTestId("top-drawdowns-table")).toBeInTheDocument();
+    expect(within(result).getByTestId("pf-rolling-summary")).toHaveTextContent("夏普 0.85");
+  });
+
+  it("submits rebalance frequency and renders diagnostics", async () => {
+    const bodies: unknown[] = [];
+    stubFetch((b) => bodies.push(b));
+    render(<PortfolioBacktestPanel securities={securities} />);
+    fireEvent.change(screen.getByTestId("pf-rebalance-freq"), { target: { value: "monthly" } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("pf-sec-1"));
+      fireEvent.click(screen.getByTestId("pf-sec-2"));
+      fireEvent.click(screen.getByTestId("pf-submit"));
+    });
+    await waitFor(() => expect(screen.getByTestId("pf-result")).toBeInTheDocument());
+    const payload = bodies[0] as { rebalance_freq: string };
+    expect(payload.rebalance_freq).toBe("monthly");
+    expect(screen.getByTestId("pf-result")).toHaveTextContent("再平衡：月度");
   });
 });

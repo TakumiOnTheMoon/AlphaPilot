@@ -1294,6 +1294,14 @@ export function markAlertEventRead(eventId: number): Promise<AlertEvent> {
 
 export type BacktestStrategy = "MA_CROSS" | "MOMENTUM";
 
+export type RebalanceFreq = "none" | "monthly" | "quarterly";
+
+export const REBALANCE_FREQ_LABELS: Record<RebalanceFreq, string> = {
+  none: "不调仓",
+  monthly: "月度",
+  quarterly: "季度",
+};
+
 export interface StrategyDefinition {
   name: BacktestStrategy;
   description: string;
@@ -1342,6 +1350,44 @@ export interface EquityPoint {
   close: number;
 }
 
+export interface ReturnDistributionBucket {
+  lower_pct: number;
+  upper_pct: number;
+  count: number;
+}
+
+export interface ReturnDistribution {
+  mean_pct: number;
+  median_pct: number;
+  skewness: number;
+  var_95_pct: number;
+  std_pct: number;
+  sample_size: number;
+  histogram: ReturnDistributionBucket[];
+}
+
+export interface RollingMetricPoint {
+  date: string;
+  sharpe: number;
+  annualized_volatility_pct: number;
+}
+
+export interface DrawdownPeriod {
+  depth_pct: number;
+  start_date: string;
+  trough_date: string;
+  recovery_date: string | null;
+  recovery_days: number;
+  recovered: boolean;
+}
+
+export interface BacktestAnalytics {
+  return_distribution: ReturnDistribution;
+  rolling: RollingMetricPoint[];
+  top_drawdowns: DrawdownPeriod[];
+  rolling_window: number;
+}
+
 export interface BacktestRun {
   id: number;
   strategy_name: BacktestStrategy;
@@ -1375,6 +1421,7 @@ export interface BacktestRun {
     fill_date: string;
     detail: string;
   }>;
+  analytics?: BacktestAnalytics;
 }
 
 export interface BacktestRunCreatePayload {
@@ -1479,6 +1526,7 @@ export interface PortfolioBacktestPayload {
   market_rules?: Record<string, unknown>;
   fee_model?: Record<string, number>;
   benchmark_security_id?: number;
+  rebalance_freq?: RebalanceFreq;
 }
 
 export interface PortfolioBacktestSymbol {
@@ -1514,6 +1562,8 @@ export interface PortfolioBacktestResponse {
   data_source: string;
   fee_model: Record<string, number>;
   risk_free_rate?: number;
+  rebalance_freq?: string;
+  analytics?: BacktestAnalytics;
   notice: string;
 }
 

@@ -147,3 +147,89 @@ def test_portfolio_backtest_benchmark_and_st_meta():
     assert result.benchmark.excess_return_pct == pytest.approx(
         round(result.metrics.total_return_pct - result.benchmark.total_return_pct, 2)
     )
+    assert result.rebalance_freq == "none"
+
+
+def test_portfolio_monthly_rebalance_trades_and_accounting():
+    prices_a = [10.0 + 0.2 * i for i in range(70)]
+    prices_b = [20.0 + 0.1 * i for i in range(70)]
+    result = run_portfolio_backtest(
+        {1: make_bars(prices_a), 2: make_bars(prices_b, id_offset=100)},
+        strategy="MA_CROSS",
+        params={"fast_window": 2, "slow_window": 4},
+        initial_cash=100000.0,
+        rebalance_freq="monthly",
+    )
+    assert result.rebalance_freq == "monthly"
+    assert result.metrics.trade_count >= 2
+    assert all(s.trade_count >= 1 for s in result.symbols)
+    # All symbols' final equity sums to the combined final equity (no leakage).
+    assert sum(s.final_equity for s in result.symbols) == pytest.approx(
+        result.equity_curve[-1]["equity"], abs=0.05
+    )
+    assert sum(s.contribution_pct for s in result.symbols) == pytest.approx(
+        result.metrics.total_return_pct, abs=0.05
+    )
+    # Before the first month-end signal -> execution (Feb 1 open), the portfolio is all cash.
+    assert result.equity_curve[0]["date"] == "2026-01-01"
+    pre_feb = [p for p in result.equity_curve if p["date"] < "2026-02-01"]
+    assert pre_feb and all(p["equity"] == pytest.approx(100000.0) for p in pre_feb)
+    first_feb = next(p for p in result.equity_curve if p["date"] == "2026-02-01")
+    # Trades were filled at Feb 1 open; fees make equity slightly below initial cash.
+    assert first_feb["equity"] < 100000.0
+
+
+def test_portfolio_quarterly_rebalance_first_execution_after_quarter_end():
+    prices_a = [10.0 + 0.15 * i for i in range(100)]
+    prices_b = [20.0 + 0.08 * i for i in range(100)]
+    result = run_portfolio_backtest(
+        {1: make_bars(prices_a), 2: make_bars(prices_b, id_offset=100)},
+        strategy="MA_CROSS",
+        params={"fast_window": 2, "slow_window": 4},
+        initial_cash=100000.0,
+        rebalance_freq="quarterly",
+    )
+    assert result.rebalance_freq == "quarterly"
+    assert result.metrics.trade_count >= 2
+    # Before Apr 1 (first execution after Q1 end) the portfolio stays all cash.
+    pre_apr = [p for p in result.equity_curve if p["date"] < "2026-04-01"]
+    assert pre_apr
+    assert all(p["equity"] == pytest.approx(100000.0) for p in pre_apr)
+    post_apr = [p for p in result.equity_curve if p["date"] >= "2026-04-01"]
+    assert any(p["equity"] != pytest.approx(100000.0) for p in post_apr)
+
+
+def test_portfolio_rebalance_suspension_and_invalid_frequency():
+    prices_a = [10.0 + 0.2 * i for i in range(70)]
+    prices_b = [20.0 + 0.1 * i for i in range(70)]
+    bars_a = make_bars(prices_a)
+    bars_b = make_bars(prices_b, id_offset=100)
+    # Feb 1 (index 31) has zero volume -> suspension skips rebalance orders.
+    idx = 31
+    suspended_bar = BacktestBar(
+        id=bars_a[idx].id,
+        trade_date=bars_a[idx].trade_date,
+        open=bars_a[idx].open,
+        high=bars_a[idx].high,
+        low=bars_a[idx].low,
+        close=bars_a[idx].close,
+        volume=0.0,
+        disclosed_at=bars_a[idx].disclosed_at,
+        source="mock",
+    )
+    bars_a[idx] = suspended_bar
+    result = run_portfolio_backtest(
+        {1: bars_a, 2: bars_b},
+        strategy="MA_CROSS",
+        params={"fast_window": 2, "slow_window": 4},
+        initial_cash=100000.0,
+        rebalance_freq="monthly",
+    )
+    assert "SUSPENDED_SKIPPED" in result.metrics.blocked_by_reason
+    with pytest.raises(ValueError, match="rebalance_freq"):
+        run_portfolio_backtest(
+            {1: bars_a, 2: bars_b},
+            strategy="MA_CROSS",
+            params={"fast_window": 2, "slow_window": 4},
+            rebalance_freq="weekly",
+        )
