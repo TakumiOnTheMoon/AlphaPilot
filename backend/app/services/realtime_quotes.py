@@ -24,6 +24,14 @@ from app.services.quote_sources import (
 
 logger = get_logger(__name__)
 
+_REALTIME_ALERT_LOCK = threading.Lock()
+_REALTIME_ALERT_LAST: dict[tuple[int, str], datetime] = {}
+
+
+def reset_realtime_alert_cooldown() -> None:
+    with _REALTIME_ALERT_LOCK:
+        _REALTIME_ALERT_LAST.clear()
+
 
 @dataclass(frozen=True)
 class LatestQuote:
@@ -338,6 +346,165 @@ def verify_ingest_token(provided: str | None, expected: str) -> bool:
     return hmac.compare_digest(provided.encode("utf-8"), expected.encode("utf-8"))
 
 
+def _quote_alert_message(
+    rule_type: str, params: Mapping[str, Any], quote: LatestQuote
+) -> str | None:
+    if rule_type == "PRICE_ABOVE":
+        threshold = float(params.get("threshold", 0.0))
+        if threshold > 0 and quote.price > threshold:
+            return (
+                f"实时价格上破：{quote.symbol} 现价 {quote.price:.2f} "
+                f"> 阈值 {threshold:.2f}（{quote.source}）"
+            )
+    elif rule_type == "PRICE_BELOW":
+        threshold = float(params.get("threshold", 0.0))
+        if threshold > 0 and quote.price < threshold:
+            return (
+                f"实时价格下破：{quote.symbol} 现价 {quote.price:.2f} "
+                f"< 阈值 {threshold:.2f}（{quote.source}）"
+            )
+    elif rule_type == "PCT_CHANGE_ABOVE":
+        threshold_pct = float(params.get("threshold_pct", 0.0))
+        if threshold_pct > 0 and quote.change_pct >= threshold_pct:
+            return (
+                f"实时涨跌幅达到 {quote.change_pct:+.2f}% "
+                f"≥ 阈值 {threshold_pct:.2f}%（{quote.symbol}，{quote.source}）"
+            )
+    return None
+
+
+def evaluate_realtime_quote_alerts(
+    quotes: Sequence[LatestQuote], *, now: datetime | None = None
+) -> int:
+    """Price/pct rules check on quote updates (memory cooldown + in-app alert_events)."""
+    if not quotes:
+        return 0
+    moment = now or datetime.now(UTC)
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+
+    from sqlalchemy import select
+
+    from app.db.enums import AlertRuleType
+    from app.db.models import AlertEvent, AlertRule, SecurityMaster
+    from app.db.session import session_scope
+    from app.services.notifications import notify_alert_triggered
+
+    price_types = (
+        AlertRuleType.PRICE_ABOVE.value,
+        AlertRuleType.PRICE_BELOW.value,
+        AlertRuleType.PCT_CHANGE_ABOVE.value,
+    )
+    created: list[tuple[AlertRule, LatestQuote]] = []
+    with session_scope() as session:
+        rules = (
+            session.execute(
+                select(AlertRule)
+                .where(AlertRule.enabled.is_(True), AlertRule.rule_type.in_(price_types))
+                .order_by(AlertRule.id)
+            )
+            .scalars()
+            .all()
+        )
+        if not rules:
+            return 0
+        security_ids = sorted({int(r.security_id) for r in rules if r.security_id is not None})
+        securities = {
+            int(s.security_id): s
+            for s in session.execute(
+                select(SecurityMaster).where(SecurityMaster.security_id.in_(security_ids))
+            )
+            .scalars()
+            .all()
+        }
+
+        pending: list[tuple[AlertRule, LatestQuote, str, str, dict[str, Any]]] = []
+        for rule in rules:
+            sec = securities.get(int(rule.security_id or 0))
+            if sec is None:
+                continue
+            params = rule.params or {}
+            for quote in quotes:
+                if quote.code != sec.code or quote.exchange != sec.exchange:
+                    continue
+                key = (int(rule.id), quote.symbol)
+                with _REALTIME_ALERT_LOCK:
+                    last = _REALTIME_ALERT_LAST.get(key)
+                    if (
+                        last is not None
+                        and rule.cooldown_minutes > 0
+                        and (moment - last).total_seconds() < int(rule.cooldown_minutes) * 60
+                    ):
+                        continue
+                hit = _quote_alert_message(rule.rule_type, params, quote)
+                if hit is None:
+                    continue
+                bucket = moment.strftime("%Y%m%dT%H%M")
+                idem = f"realtime:{rule.id}:{quote.symbol}:{bucket}"
+                evidence = {
+                    "table": "market_quotes_realtime",
+                    "record_id": 0,
+                    "source": quote.source,
+                    "revision": 0,
+                    "business_time": moment.date().isoformat(),
+                    "disclosed_at": moment.isoformat(),
+                    "captured_at": moment.isoformat(),
+                    "quality_status": "ok",
+                    "field": "change_pct"
+                    if rule.rule_type == AlertRuleType.PCT_CHANGE_ABOVE.value
+                    else "price",
+                }
+                pending.append((rule, quote, hit, idem, evidence))
+        if not pending:
+            return 0
+        keys = [item[3] for item in pending]
+        existing_keys = set(
+            session.execute(
+                select(AlertEvent.idempotency_key).where(AlertEvent.idempotency_key.in_(keys))
+            )
+            .scalars()
+            .all()
+        )
+        for rule, quote, message, idem, evidence in pending:
+            if idem in existing_keys:
+                continue
+            session.add(
+                AlertEvent(
+                    rule_id=rule.id,
+                    rule_name=rule.name,
+                    security_id=rule.security_id,
+                    triggered_at=moment,
+                    business_time=moment.date(),
+                    disclosed_at=moment,
+                    idempotency_key=idem,
+                    message=message + "（实时报价，仅研究辅助）",
+                    evidence_refs=[evidence],
+                    channel="telegram" if get_settings().notify_telegram_enabled else "in_app",
+                    is_read=False,
+                )
+            )
+            rule.last_triggered_at = moment
+            existing_keys.add(idem)
+            with _REALTIME_ALERT_LOCK:
+                _REALTIME_ALERT_LAST[(int(rule.id), quote.symbol)] = moment
+            created.append((rule, quote))
+        if not created:
+            return 0
+    for rule, quote in created:
+        notify_alert_triggered(rule, quote, now=moment)
+    return len(created)
+
+
+def evaluate_realtime_quote_alerts_safely(
+    quotes: Sequence[LatestQuote], *, now: datetime | None = None
+) -> int:
+    try:
+        return evaluate_realtime_quote_alerts(quotes, now=now)
+    except Exception as exc:  # noqa: BLE001 - realtime path must never crash on alert errors
+        logger.warning("realtime quote alert evaluation failed: %s", type(exc).__name__)
+        return 0
+
+
 def poll_realtime_once(
     store: LatestQuoteStore | None = None,
     *,
@@ -363,6 +530,7 @@ def poll_realtime_once(
         return 0
     quotes = [LatestQuote.from_parsed(q) for q in parsed.values()]
     target_store.update_many(quotes)
+    evaluate_realtime_quote_alerts_safely(quotes)
     return len(quotes)
 
 

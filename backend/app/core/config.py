@@ -55,6 +55,12 @@ class Settings(BaseSettings):
     akshare_sync_timeout_seconds: float = 120.0
     akshare_backfill_timeout_seconds: float = 300.0
 
+    # Phase U: optional Telegram push notifications (off by default, zero network in CI).
+    notify_telegram_enabled: bool = False
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
+    alert_notify_cooldown_minutes: int = Field(default=30, ge=0, le=1440)
+
     # Phase T: unattended post-close sync pipeline (APScheduler + advisory lock + audit).
     auto_sync_enabled: bool = False
     auto_sync_timezone: str = "Asia/Shanghai"

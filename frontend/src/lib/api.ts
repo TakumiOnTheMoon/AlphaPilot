@@ -2239,5 +2239,30 @@ export function fetchLatestQuotes(symbols?: string[]): Promise<QuotesLatestRespo
   return getJson<QuotesLatestResponse>(`/api/v1/market/quotes/latest${qs}`);
 }
 
+// ---- Phase U Stage 2: Telegram notification channel ----
+
+export interface NotificationStatusResponse {
+  enabled: boolean;
+  state: "disabled" | "ready" | "incomplete" | string;
+  telegram_configured: boolean;
+  token_configured: boolean;
+  chat_id_configured: boolean;
+  alert_cooldown_minutes: number;
+  channel: string;
+}
+
+export interface NotificationTestResponse {
+  sent: boolean;
+  message: string;
+}
+
+export function fetchNotificationStatus(): Promise<NotificationStatusResponse> {
+  return getJson<NotificationStatusResponse>("/api/v1/system/notification-status");
+}
+
+export function sendNotificationTest(): Promise<NotificationTestResponse> {
+  return postJson<NotificationTestResponse>("/api/v1/system/notification-test", {});
+}
+
 
 

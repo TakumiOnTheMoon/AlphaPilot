@@ -48,6 +48,8 @@ PROTECTED_EXPECTED = [
     ("GET", "/api/v1/system/sync-status"),
     ("GET", "/api/v1/system/sync-runs"),
     ("POST", "/api/v1/system/auto-sync/run"),
+    ("GET", "/api/v1/system/notification-status"),
+    ("POST", "/api/v1/system/notification-test"),
     ("GET", "/api/v1/mcp/tools"),
     ("POST", "/api/v1/mcp/rpc"),
     ("POST", "/api/v1/ai/brief"),

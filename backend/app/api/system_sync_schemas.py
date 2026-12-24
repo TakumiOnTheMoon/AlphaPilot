@@ -97,3 +97,21 @@ class AutoSyncTriggerResponse(BaseModel):
     message: str
     status: str
     run: AutoSyncRunOut | None = None
+
+
+# ---- Phase U Stage 2: Telegram notifications ----
+
+
+class NotificationStatusResponse(BaseModel):
+    enabled: bool
+    state: str
+    telegram_configured: bool
+    token_configured: bool
+    chat_id_configured: bool
+    alert_cooldown_minutes: int
+    channel: str = "telegram"
+
+
+class NotificationTestResponse(BaseModel):
+    sent: bool
+    message: str

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import AuthRequiredNotice from "@/components/AuthRequiredNotice";
 import AutoSyncStatusCard from "@/components/AutoSyncStatusCard";
+import NotificationStatusCard from "@/components/NotificationStatusCard";
 import { DataSourceBanner } from "@/components/DataSourceBanner";
 import { SystemSyncPanel } from "@/components/SystemSyncPanel";
 import { ErrorState, LoadingState } from "@/components/StateViews";
@@ -61,6 +62,9 @@ export default function SystemHealthPage() {
       ) : (
         <>
           <AutoSyncStatusCard />
+          <div className="mt-3">
+            <NotificationStatusCard />
+          </div>
           <SystemSyncPanel
             onChanged={() => {
               setBannerRefresh((n) => n + 1);

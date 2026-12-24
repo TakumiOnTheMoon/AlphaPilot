@@ -18,6 +18,7 @@ from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.db.models import SyncJobRun
 from app.db.session import get_engine, session_scope
+from app.services.notifications import notify_sync_result
 from app.worker.alert_job import run_alert_evaluation
 from app.worker.market_sync import run_akshare_market_sync
 
@@ -191,7 +192,7 @@ def run_daily_sync_pipeline(
                     run.status = "failed"
                     run.error_message = error
                 session.flush()
-                return AutoSyncOutcome(
+                outcome = AutoSyncOutcome(
                     status=run.status,
                     trigger_type=trigger_type,
                     attempts=attempts,
@@ -202,6 +203,10 @@ def run_daily_sync_pipeline(
                     details=run.details_json,
                     run_id=run.id,
                 )
+                if settings.notify_telegram_enabled:
+                    # Notification failures are swallowed internally; never blocks pipeline.
+                    notify_sync_result(run)
+                return outcome
         finally:
             lock_conn.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": ADVISORY_LOCK_KEY})
             lock_conn.commit()

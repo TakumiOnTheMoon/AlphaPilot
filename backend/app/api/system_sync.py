@@ -22,6 +22,8 @@ from app.api.system_sync_schemas import (
     AutoSyncTriggerResponse,
     BackfillRequest,
     DataSourceResponse,
+    NotificationStatusResponse,
+    NotificationTestResponse,
     SyncErrorOut,
     SyncNowResponse,
     SyncRunListResponse,
@@ -31,6 +33,7 @@ from app.core.config import get_settings
 from app.db.models import MarketSyncRun, SyncJobRun
 from app.providers.akshare import AKShareProvider
 from app.providers.factory import get_market_data_provider
+from app.services import notifications
 from app.services.auto_sync import (
     get_auto_sync_next_run_at,
     run_daily_sync_pipeline,
@@ -282,6 +285,40 @@ def backfill(
     else:
         message = f"回填完成，写入 {outcome.bars_written} 条日线"
     return SyncNowResponse(message=message, sync=_sync_run_out(run))
+
+
+@router.get("/system/notification-status", response_model=NotificationStatusResponse)
+def get_notification_status(
+    _auth: CurrentUser = Depends(require_auth),
+) -> NotificationStatusResponse:
+    """Secret-free Telegram channel status (token/chat id never returned)."""
+    return NotificationStatusResponse(**notifications.notification_status())
+
+
+@router.post("/system/notification-test", response_model=NotificationTestResponse)
+def test_notification(
+    _auth: CurrentUser = Depends(require_auth),
+) -> NotificationTestResponse:
+    """Send one test Telegram message (requires enabled + complete config)."""
+    status = notifications.notification_status()
+    if not status["enabled"]:
+        raise _error(
+            400, "notification_disabled", "Telegram 通知未启用（NOTIFY_TELEGRAM_ENABLED=false）"
+        )
+    if not status["telegram_configured"]:
+        raise _error(
+            503,
+            "notification_not_configured",
+            "Telegram 通知配置不完整（需 TELEGRAM_BOT_TOKEN 与 TELEGRAM_CHAT_ID）",
+        )
+    delivery = notifications.send_test_notification()
+    if not delivery.sent:
+        raise _error(
+            502,
+            "notification_failed",
+            delivery.error or delivery.reason or "Telegram 测试通知发送失败",
+        )
+    return NotificationTestResponse(sent=True, message="测试通知已发送")
 
 
 @router.get("/system/sync-runs", response_model=SyncRunListResponse)

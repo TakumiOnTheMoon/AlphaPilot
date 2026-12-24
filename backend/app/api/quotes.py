@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, model_validator
 from app.api.deps import CurrentUser, require_auth
 from app.core.config import get_settings
 from app.services.realtime_quotes import (
+    evaluate_realtime_quote_alerts_safely,
     get_quote_store,
     quote_event_stream,
     verify_ingest_token,
@@ -95,6 +96,7 @@ def ingest_quotes(
         )
     except ValueError as exc:
         raise _error(422, "validation_error", str(exc)) from exc
+    evaluate_realtime_quote_alerts_safely(saved)
     return QuotesIngestResponse(
         accepted=len(saved),
         symbols=[q.symbol for q in saved],
