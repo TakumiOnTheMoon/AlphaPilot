@@ -17,7 +17,7 @@ from app.api.digest import generate_daily_digest
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.db.models import SyncJobRun
-from app.db.session import session_scope
+from app.db.session import get_engine, session_scope
 from app.worker.alert_job import run_alert_evaluation
 from app.worker.market_sync import run_akshare_market_sync
 
@@ -126,7 +126,11 @@ def run_daily_sync_pipeline(
     base_delay_seconds: float = 0.2,
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> AutoSyncOutcome:
-    """Execute one idempotent daily sync pipeline, guarded by PostgreSQL advisory lock."""
+    """Execute one idempotent daily sync pipeline, guarded by an advisory lock.
+
+    The lock is held on a dedicated connection that never runs ORM commits, so
+    `pg_advisory_unlock` always executes on the same PostgreSQL session.
+    """
     if trigger_type not in {"scheduled", "manual"}:
         raise ValueError("trigger_type 必须为 scheduled 或 manual")
     settings = get_settings()
@@ -134,69 +138,73 @@ def run_daily_sync_pipeline(
     started = datetime.now(UTC)
     runner = step_fn or (lambda s, st, tr: _default_steps(s, started=st, trigger_type=tr))
 
-    with session_scope() as session:
-        acquired = session.execute(
+    with get_engine().connect() as lock_conn:
+        acquired = lock_conn.execute(
             text("SELECT pg_try_advisory_lock(:key)"), {"key": ADVISORY_LOCK_KEY}
         ).scalar()
+        lock_conn.commit()
         if not acquired:
-            skipped = SyncJobRun(
-                job_name=AUTO_SYNC_JOB_NAME,
-                trigger_type=trigger_type,
-                status="skipped",
-                started_at=started,
-                finished_at=datetime.now(UTC),
-                details_json={"reason": "advisory_lock_held"},
-            )
-            session.add(skipped)
-            session.flush()
-            return AutoSyncOutcome(
-                status="skipped",
-                trigger_type=trigger_type,
-                details={"reason": "advisory_lock_held"},
-                run_id=skipped.id,
-            )
+            with session_scope() as skip_session:
+                skipped = SyncJobRun(
+                    job_name=AUTO_SYNC_JOB_NAME,
+                    trigger_type=trigger_type,
+                    status="skipped",
+                    started_at=started,
+                    finished_at=datetime.now(UTC),
+                    details_json={"reason": "advisory_lock_held"},
+                )
+                skip_session.add(skipped)
+                skip_session.flush()
+                return AutoSyncOutcome(
+                    status="skipped",
+                    trigger_type=trigger_type,
+                    details={"reason": "advisory_lock_held"},
+                    run_id=skipped.id,
+                )
         try:
-            run = SyncJobRun(
-                job_name=AUTO_SYNC_JOB_NAME,
-                trigger_type=trigger_type,
-                status="running",
-                started_at=started,
-                details_json={},
-            )
-            session.add(run)
-            session.flush()
-            result, attempts, error = execute_with_retry(
-                lambda: runner(session, started, trigger_type),
-                max_retries=max_retries,
-                base_delay_seconds=base_delay_seconds,
-                sleep_fn=sleep_fn,
-            )
-            finished = datetime.now(UTC)
-            duration_ms = max(0, int((finished - started).total_seconds() * 1000))
-            run.finished_at = finished
-            run.duration_ms = duration_ms
-            run.records_added = int(result.get("records_added", 0))
-            run.records_updated = int(result.get("records_updated", 0))
-            run.details_json = result.get("details", {}) | {"attempts": attempts}
-            if error is None:
-                run.status = "success"
-            else:
-                run.status = "failed"
-                run.error_message = error
-            session.flush()
-            return AutoSyncOutcome(
-                status=run.status,
-                trigger_type=trigger_type,
-                attempts=attempts,
-                records_added=run.records_added,
-                records_updated=run.records_updated,
-                duration_ms=duration_ms,
-                error_message=error,
-                details=run.details_json,
-                run_id=run.id,
-            )
+            with session_scope() as session:
+                run = SyncJobRun(
+                    job_name=AUTO_SYNC_JOB_NAME,
+                    trigger_type=trigger_type,
+                    status="running",
+                    started_at=started,
+                    details_json={},
+                )
+                session.add(run)
+                session.flush()
+                result, attempts, error = execute_with_retry(
+                    lambda: runner(session, started, trigger_type),
+                    max_retries=max_retries,
+                    base_delay_seconds=base_delay_seconds,
+                    sleep_fn=sleep_fn,
+                )
+                finished = datetime.now(UTC)
+                duration_ms = max(0, int((finished - started).total_seconds() * 1000))
+                run.finished_at = finished
+                run.duration_ms = duration_ms
+                run.records_added = int(result.get("records_added", 0))
+                run.records_updated = int(result.get("records_updated", 0))
+                run.details_json = result.get("details", {}) | {"attempts": attempts}
+                if error is None:
+                    run.status = "success"
+                else:
+                    run.status = "failed"
+                    run.error_message = error
+                session.flush()
+                return AutoSyncOutcome(
+                    status=run.status,
+                    trigger_type=trigger_type,
+                    attempts=attempts,
+                    records_added=run.records_added,
+                    records_updated=run.records_updated,
+                    duration_ms=duration_ms,
+                    error_message=error,
+                    details=run.details_json,
+                    run_id=run.id,
+                )
         finally:
-            session.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": ADVISORY_LOCK_KEY})
+            lock_conn.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": ADVISORY_LOCK_KEY})
+            lock_conn.commit()
 
 
 def get_auto_sync_next_run_at(now: datetime | None = None) -> datetime | None:
