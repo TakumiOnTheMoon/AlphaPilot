@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -31,6 +31,7 @@ from app.domain.totp import (
     verify_and_consume_recovery_code,
     verify_totp,
 )
+from app.services.auth_sessions import record_auth_audit_safely
 
 router = APIRouter(tags=["auth"])
 
@@ -192,6 +193,7 @@ def totp_disable(
 def verify_login_2fa(
     payload: VerifyLoginRequest,
     response: Response,
+    request: Request,
     db: Session = Depends(get_db),
 ) -> AuthMeOut:
     """Second login step: TOTP code or one-time recovery code -> session cookie."""
@@ -199,6 +201,7 @@ def verify_login_2fa(
     try:
         token = verify_token(payload.mfa_challenge_token, secret=secret_key, purpose="mfa")
     except (TokenError, ValueError) as exc:
+        record_auth_audit_safely(db, "login_failed", request=request)
         raise _error(401, "invalid_mfa_challenge", "两步验证挑战已失效，请重新登录") from exc
     db_user = db.get(User, token.user_id)
     if db_user is None or not db_user.is_active:
@@ -223,6 +226,7 @@ def verify_login_2fa(
             db.commit()
             verified = True
     if not verified:
+        record_auth_audit_safely(db, "login_failed", user_id=db_user.id, request=request)
         raise _error(401, "invalid_2fa_code", "动态码或恢复码无效")
     return issue_session_cookie(
         response,
@@ -230,4 +234,7 @@ def verify_login_2fa(
         username=db_user.username,
         role=db_user.role,
         totp_enabled=True,
+        db=db,
+        request=request,
+        audit_event="totp_verified",
     )

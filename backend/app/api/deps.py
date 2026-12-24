@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.db.session import get_session_factory
 from app.domain.auth import TokenError, verify_token
+from app.services.auth_sessions import validate_active_session
 
 
 def get_db() -> Iterator[Session]:
@@ -43,8 +44,12 @@ def _local_context(*, auth_required: bool) -> CurrentUser:
     )
 
 
-def get_current_user(request: Request) -> CurrentUser:
-    """Resolve the session cookie into a CurrentUser (never raises for guests)."""
+def get_current_user(request: Request, db: Session = Depends(get_db)) -> CurrentUser:
+    """Resolve the session cookie into a CurrentUser (never raises for guests).
+
+    Phase U: tokens carrying a `sid` must reference an unrevoked, unexpired
+    `auth_sessions` row; legacy stateless tokens without `sid` remain accepted.
+    """
     settings = get_settings()
     token = request.cookies.get(settings.auth_cookie_name) if settings.auth_cookie_name else None
     if token and settings.auth_secret_key:
@@ -52,6 +57,12 @@ def get_current_user(request: Request) -> CurrentUser:
             payload = verify_token(token, secret=settings.auth_secret_key, purpose="session")
         except (TokenError, ValueError):
             payload = None
+        if payload is not None and payload.session_id:
+            try:
+                if not validate_active_session(db, payload.session_id):
+                    payload = None
+            except Exception:  # noqa: BLE001 - session lookup failure must not crash auth
+                payload = None
         if payload is not None:
             return CurrentUser(
                 user_id=payload.user_id,

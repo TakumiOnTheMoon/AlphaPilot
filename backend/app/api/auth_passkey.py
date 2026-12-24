@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -40,6 +40,7 @@ from app.api.auth import AuthMeOut, issue_session_cookie
 from app.api.deps import CurrentUser, get_db, require_authenticated_user
 from app.core.config import get_settings
 from app.db.models import User, UserPasskey
+from app.services.auth_sessions import record_auth_audit_safely
 
 router = APIRouter(tags=["auth"])
 
@@ -286,12 +287,14 @@ def passkey_login_options(
 def passkey_login_verify(
     payload: LoginVerifyIn,
     response: Response,
+    request: Request,
     db: Session = Depends(get_db),
 ) -> AuthMeOut:
     """Public: verify a passkey assertion, update sign_count and issue the session cookie."""
     settings = get_settings()
     entry = consume_challenge(payload.challenge_id, purpose=PURPOSE_LOGIN)
     if entry is None:
+        record_auth_audit_safely(db, "login_failed", request=request)
         raise _error(400, "invalid_challenge", "登录挑战无效或已过期，请重试")
     credential_id = str(payload.credential.get("id") or "")
     pk = (
@@ -300,6 +303,7 @@ def passkey_login_verify(
         .first()
     )
     if pk is None:
+        record_auth_audit_safely(db, "login_failed", request=request)
         raise _error(401, "invalid_passkey", "该通行密钥未绑定")
     db_user = db.get(User, pk.user_id)
     if db_user is None or not db_user.is_active:
@@ -314,9 +318,11 @@ def passkey_login_verify(
             credential_current_sign_count=int(pk.sign_count or 0),
         )
     except Exception as exc:  # noqa: BLE001 - library raises several verification errors
+        record_auth_audit_safely(db, "login_failed", user_id=db_user.id, request=request)
         raise _error(401, "passkey_verification_failed", f"通行密钥校验失败: {exc}") from exc
     new_sign_count = int(getattr(verification, "new_sign_count", 0) or 0)
     if pk.sign_count and new_sign_count and new_sign_count <= pk.sign_count:
+        record_auth_audit_safely(db, "login_failed", user_id=db_user.id, request=request)
         raise _error(401, "passkey_cloned", "签名计数器异常，疑似密钥被克隆，已拒绝登录")
     pk.sign_count = max(int(pk.sign_count or 0), new_sign_count)
     pk.last_used_at = datetime.now(UTC)
@@ -327,6 +333,9 @@ def passkey_login_verify(
         username=db_user.username,
         role=db_user.role,
         totp_enabled=bool(db_user.totp_enabled),
+        db=db,
+        request=request,
+        audit_event="passkey_login",
     )
 
 

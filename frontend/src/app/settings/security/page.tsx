@@ -6,16 +6,32 @@ import {
   deletePasskey,
   disableTotp,
   enableTotp,
+  fetchAuthAuditLogs,
+  fetchAuthSessions,
   fetchPasskeys,
   fetchPasskeyRegisterOptions,
   fetchTotpStatus,
+  revokeAuthSession,
+  revokeOtherAuthSessions,
   setupTotp,
   verifyPasskeyRegistration,
+  type AuthAuditLog,
+  type AuthSessionInfo,
   type PasskeyInfo,
   type TotpSetup,
   type TotpStatus,
 } from "@/lib/api";
 import { createPasskeyCredential, isPasskeySupported } from "@/lib/webauthn-browser";
+import { formatDateTime } from "@/lib/format";
+
+const AUDIT_EVENT_LABELS: Record<string, string> = {
+  login_success: "密码登录成功",
+  login_failed: "登录失败",
+  passkey_login: "Passkey 登录",
+  totp_verified: "2FA 验证通过",
+  logout: "退出登录",
+  session_revoked: "会话吊销",
+};
 
 function errText(err: unknown): string {
   return err instanceof ApiError ? `${err.code}: ${err.message}` : String(err);
@@ -31,6 +47,8 @@ export default function SecuritySettingsPage() {
   const [disablePassword, setDisablePassword] = useState("");
   const [disableCode, setDisableCode] = useState("");
   const [passkeys, setPasskeys] = useState<PasskeyInfo[]>([]);
+  const [sessions, setSessions] = useState<AuthSessionInfo[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuthAuditLog[]>([]);
   const [deviceName, setDeviceName] = useState("");
   const [passkeySupported, setPasskeySupported] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -39,9 +57,16 @@ export default function SecuritySettingsPage() {
 
   const loadAll = useCallback(async () => {
     try {
-      const [status, keys] = await Promise.all([fetchTotpStatus(), fetchPasskeys()]);
+      const [status, keys, sessionRes, auditRes] = await Promise.all([
+        fetchTotpStatus(),
+        fetchPasskeys(),
+        fetchAuthSessions().catch(() => null),
+        fetchAuthAuditLogs().catch(() => null),
+      ]);
       setTotp(status);
-      setPasskeys(keys);
+      setPasskeys(Array.isArray(keys) ? keys : []);
+      setSessions(Array.isArray(sessionRes?.items) ? sessionRes.items : []);
+      setAuditLogs(Array.isArray(auditRes?.items) ? auditRes.items : []);
       setNeedsLogin(false);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) setNeedsLogin(true);
@@ -143,6 +168,36 @@ export default function SecuritySettingsPage() {
     try {
       await deletePasskey(id);
       setNotice("Passkey 已解绑。");
+      await loadAll();
+    } catch (err) {
+      setError(errText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onRevokeSession(id: number) {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await revokeAuthSession(id);
+      setNotice(res.current ? "当前会话已吊销，请重新登录。" : "会话已吊销。");
+      await loadAll();
+    } catch (err) {
+      setError(errText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onRevokeOthers() {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await revokeOtherAuthSessions();
+      setNotice(`已退出其他设备（${res.revoked_count} 个会话）。`);
       await loadAll();
     } catch (err) {
       setError(errText(err));
@@ -393,6 +448,126 @@ export default function SecuritySettingsPage() {
               </li>
             ))}
           </ul>
+        )}
+      </section>
+      <section
+        data-testid="sessions-section"
+        className="mt-6 rounded-xl border border-slate-200 p-4 dark:border-white/10"
+      >
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold">活跃会话管理</h2>
+            <p className="text-xs text-slate-500">
+              列出当前账号未吊销且未过期的登录设备；可单独吊销或一键退出其他设备。
+            </p>
+          </div>
+          <button
+            type="button"
+            data-testid="revoke-others-btn"
+            onClick={() => void onRevokeOthers()}
+            disabled={busy || sessions.filter((s) => !s.is_current).length === 0}
+            className="rounded border border-red-400 px-3 py-1.5 text-xs text-red-700 disabled:opacity-40 dark:text-red-300"
+          >
+            一键退出其他设备
+          </button>
+        </div>
+        {sessions.length === 0 ? (
+          <p data-testid="sessions-empty" className="text-xs text-slate-500">
+            暂无活跃会话。
+          </p>
+        ) : (
+          <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-white/10">
+            <table className="w-full text-xs tabular-nums">
+              <thead className="bg-slate-50 text-left text-slate-500 dark:bg-white/[0.04]">
+                <tr>
+                  <th className="px-3 py-2">设备 / 浏览器</th>
+                  <th className="px-3 py-2">IP</th>
+                  <th className="px-3 py-2">最近活跃</th>
+                  <th className="px-3 py-2">过期时间</th>
+                  <th className="px-3 py-2 text-right">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sessions.map((sess) => (
+                  <tr
+                    key={sess.id}
+                    data-testid={`session-row-${sess.id}`}
+                    className="border-t border-slate-100 dark:border-white/[0.06]"
+                  >
+                    <td className="px-3 py-2">
+                      <span>{sess.user_agent}</span>
+                      {sess.is_current && (
+                        <span
+                          data-testid="session-current-badge"
+                          className="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200"
+                        >
+                          当前设备
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 font-mono">{sess.ip_address ?? "--"}</td>
+                    <td className="px-3 py-2">{formatDateTime(sess.last_seen_at)}</td>
+                    <td className="px-3 py-2">{formatDateTime(sess.expires_at)}</td>
+                    <td className="px-3 py-2 text-right">
+                      <button
+                        type="button"
+                        data-testid={`session-revoke-${sess.id}`}
+                        onClick={() => void onRevokeSession(sess.id)}
+                        disabled={busy}
+                        className="rounded border border-red-400 px-2 py-1 text-red-700 disabled:opacity-40 dark:text-red-300"
+                      >
+                        吊销
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section
+        data-testid="audit-logs-section"
+        className="mt-6 rounded-xl border border-slate-200 p-4 dark:border-white/10"
+      >
+        <h2 className="mb-1 text-base font-semibold">最近登录记录</h2>
+        <p className="mb-2 text-xs text-slate-500">
+          登录、2FA 验证、登出与会话吊销审计（不记录密码或令牌内容）。
+        </p>
+        {auditLogs.length === 0 ? (
+          <p data-testid="audit-logs-empty" className="text-xs text-slate-500">
+            暂无登录审计记录。
+          </p>
+        ) : (
+          <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-white/10">
+            <table className="w-full text-xs tabular-nums">
+              <thead className="bg-slate-50 text-left text-slate-500 dark:bg-white/[0.04]">
+                <tr>
+                  <th className="px-3 py-2">时间</th>
+                  <th className="px-3 py-2">事件</th>
+                  <th className="px-3 py-2">IP</th>
+                  <th className="px-3 py-2">设备</th>
+                </tr>
+              </thead>
+              <tbody>
+                {auditLogs.map((log) => (
+                  <tr
+                    key={log.id}
+                    data-testid={`audit-row-${log.id}`}
+                    className="border-t border-slate-100 dark:border-white/[0.06]"
+                  >
+                    <td className="px-3 py-2">{formatDateTime(log.created_at)}</td>
+                    <td className="px-3 py-2">
+                      {AUDIT_EVENT_LABELS[log.event_type] ?? log.event_type}
+                    </td>
+                    <td className="px-3 py-2 font-mono">{log.ip_address ?? "--"}</td>
+                    <td className="px-3 py-2">{log.user_agent}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
     </main>

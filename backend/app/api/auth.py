@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -16,7 +16,13 @@ from sqlalchemy.orm import Session
 from app.api.deps import CurrentUser, get_current_user, get_db
 from app.core.config import get_settings
 from app.db.models import User
-from app.domain.auth import MIN_SECRET_LENGTH, sign_token, verify_password
+from app.domain.auth import MIN_SECRET_LENGTH, TokenError, sign_token, verify_password, verify_token
+from app.services.auth_sessions import (
+    create_auth_session,
+    get_session_by_sid,
+    record_auth_audit,
+    record_auth_audit_safely,
+)
 
 router = APIRouter(tags=["auth"])
 
@@ -50,10 +56,26 @@ def issue_session_cookie(
     username: str,
     role: str,
     totp_enabled: bool = False,
+    db: Session | None = None,
+    request: Request | None = None,
+    audit_event: str | None = "login_success",
 ) -> AuthMeOut:
-    """Sign a session token, set the HttpOnly cookie and build the auth response."""
+    """Sign a session token, set the HttpOnly cookie and build the auth response.
+
+    When `db` is supplied (Phase U), also persists an `auth_sessions` row (sid claim)
+    and writes the corresponding `auth_audit_logs` event in the same commit.
+    """
     settings = get_settings()
     expires_hours = float(settings.auth_token_expire_hours)
+    session_id: str | None = None
+    if db is not None:
+        auth_session = create_auth_session(
+            db, user_id=user_id, expires_hours=expires_hours, request=request
+        )
+        session_id = auth_session.session_id
+        if audit_event:
+            record_auth_audit(db, audit_event, user_id=user_id, request=request)
+        db.commit()
     token = sign_token(
         user_id=user_id,
         username=username,
@@ -61,6 +83,7 @@ def issue_session_cookie(
         secret=settings.auth_secret_key,
         expires_hours=expires_hours,
         purpose="session",
+        session_id=session_id,
     )
     response.set_cookie(
         key=settings.auth_cookie_name,
@@ -96,7 +119,10 @@ def auth_me(user: CurrentUser = Depends(get_current_user)) -> AuthMeOut:
 
 @router.post("/auth/login", response_model=AuthMeOut)
 def auth_login(
-    payload: LoginRequest, response: Response, db: Session = Depends(get_db)
+    payload: LoginRequest,
+    response: Response,
+    request: Request,
+    db: Session = Depends(get_db),
 ) -> AuthMeOut:
     """Verify username/password; if TOTP 2FA is enabled return a short-lived MFA challenge.
 
@@ -111,6 +137,12 @@ def auth_login(
         or not user.is_active
         or not verify_password(payload.password, user.password_hash)
     ):
+        record_auth_audit_safely(
+            db,
+            "login_failed",
+            user_id=user.id if user is not None else None,
+            request=request,
+        )
         raise _error(401, "invalid_credentials", "用户名或密码错误")
     if len(settings.auth_secret_key or "") < MIN_SECRET_LENGTH:
         raise _error(503, "auth_not_configured", "服务端未配置 AUTH_SECRET_KEY，暂时无法登录")
@@ -131,12 +163,41 @@ def auth_login(
             mfa_challenge_token=challenge,
             totp_enabled=True,
         )
-    return issue_session_cookie(response, user_id=user.id, username=user.username, role=user.role)
+    return issue_session_cookie(
+        response,
+        user_id=user.id,
+        username=user.username,
+        role=user.role,
+        db=db,
+        request=request,
+        audit_event="login_success",
+    )
 
 
 @router.post("/auth/logout", response_model=AuthMeOut)
-def auth_logout(response: Response) -> AuthMeOut:
-    """Clear the session cookie (idempotent)."""
+def auth_logout(
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+) -> AuthMeOut:
+    """Revoke the current tracked session (when present), audit and clear the cookie."""
     settings = get_settings()
+    token = request.cookies.get(settings.auth_cookie_name) if settings.auth_cookie_name else None
+    if token and settings.auth_secret_key:
+        try:
+            payload = verify_token(token, secret=settings.auth_secret_key, purpose="session")
+        except (TokenError, ValueError):
+            payload = None
+        if payload is not None:
+            if payload.session_id:
+                auth_session = get_session_by_sid(db, payload.session_id)
+                if (
+                    auth_session is not None
+                    and auth_session.user_id == payload.user_id
+                    and auth_session.revoked_at is None
+                ):
+                    auth_session.revoked_at = datetime.now(UTC)
+            record_auth_audit(db, "logout", user_id=payload.user_id, request=request)
+            db.commit()
     response.delete_cookie(key=settings.auth_cookie_name, path="/")
     return AuthMeOut(auth_required=settings.auth_required, authenticated=False)

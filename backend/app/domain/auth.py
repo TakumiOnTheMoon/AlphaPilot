@@ -71,6 +71,7 @@ class SessionToken:
     issued_at: int
     expires_at: int
     purpose: str = "session"
+    session_id: str | None = None
 
 
 def _b64encode(data: bytes) -> str:
@@ -94,6 +95,7 @@ def sign_token(
     secret: str,
     expires_hours: float = 12.0,
     purpose: str = "session",
+    session_id: str | None = None,
     now: datetime | None = None,
 ) -> str:
     """Sign a token: base64url(payload) + "." + base64url(hmac_sha256).
@@ -107,18 +109,17 @@ def sign_token(
         raise ValueError("令牌有效期必须大于 0")
     issued = _now_timestamp(now)
     expires = issued + int(expires_hours * 3600)
-    payload = json.dumps(
-        {
-            "sub": user_id,
-            "u": username,
-            "r": role,
-            "iat": issued,
-            "exp": expires,
-            "typ": purpose,
-        },
-        separators=(",", ":"),
-        sort_keys=True,
-    ).encode("utf-8")
+    payload_data: dict[str, object] = {
+        "sub": user_id,
+        "u": username,
+        "r": role,
+        "iat": issued,
+        "exp": expires,
+        "typ": purpose,
+    }
+    if session_id:
+        payload_data["sid"] = session_id
+    payload = json.dumps(payload_data, separators=(",", ":"), sort_keys=True).encode("utf-8")
     signature = hmac.new(secret.encode("utf-8"), payload, hashlib.sha256).digest()
     return f"{_b64encode(payload)}.{_b64encode(signature)}"
 
@@ -155,6 +156,10 @@ def verify_token(
     expires = data.get("exp")
     issued = data.get("iat")
     typ = data.get("typ", "session")
+    sid_raw = data.get("sid")
+    if sid_raw is not None and not isinstance(sid_raw, str):
+        raise TokenError("会话令牌字段缺失")
+    session_id = sid_raw if isinstance(sid_raw, str) and sid_raw else None
     if (
         isinstance(sub, bool)
         or not isinstance(sub, int)
@@ -179,4 +184,5 @@ def verify_token(
         else now_ts,
         expires_at=expires,
         purpose=typ,
+        session_id=session_id,
     )

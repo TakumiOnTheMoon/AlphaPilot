@@ -14,6 +14,7 @@ from app.api.alerts import router as alerts_router
 from app.api.auth import router as auth_router
 from app.api.auth_mfa import router as auth_mfa_router
 from app.api.auth_passkey import router as auth_passkey_router
+from app.api.auth_sessions import router as auth_sessions_router
 from app.api.backtest import router as backtest_router
 from app.api.chart import router as chart_router
 from app.api.correlation import router as correlation_router
@@ -99,6 +100,7 @@ def create_app() -> FastAPI:
     app.include_router(auth_router, prefix=settings.api_prefix)
     app.include_router(auth_mfa_router, prefix=settings.api_prefix)
     app.include_router(auth_passkey_router, prefix=settings.api_prefix)
+    app.include_router(auth_sessions_router, prefix=settings.api_prefix)
     app.include_router(research_router, prefix=settings.api_prefix)
     app.include_router(chart_router, prefix=settings.api_prefix)
     app.include_router(digest_router, prefix=settings.api_prefix)

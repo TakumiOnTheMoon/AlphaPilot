@@ -2264,5 +2264,63 @@ export function sendNotificationTest(): Promise<NotificationTestResponse> {
   return postJson<NotificationTestResponse>("/api/v1/system/notification-test", {});
 }
 
+// ---- Phase U Stage 3: active sessions + auth audit logs ----
+
+export interface AuthSessionInfo {
+  id: number;
+  ip_address: string | null;
+  user_agent: string;
+  created_at: string;
+  last_seen_at: string;
+  expires_at: string;
+  is_current: boolean;
+}
+
+export interface AuthSessionListResponse {
+  items: AuthSessionInfo[];
+  total: number;
+  current_session_id: number | null;
+}
+
+export interface AuthAuditLog {
+  id: number;
+  event_type: string;
+  ip_address: string | null;
+  user_agent: string;
+  created_at: string;
+}
+
+export interface AuthAuditLogListResponse {
+  items: AuthAuditLog[];
+  total: number;
+  limit: number;
+}
+
+export function fetchAuthSessions(): Promise<AuthSessionListResponse> {
+  return getJson<AuthSessionListResponse>("/api/v1/auth/sessions");
+}
+
+export function revokeAuthSession(
+  sessionId: number,
+): Promise<{ revoked: boolean; id: number; current: boolean }> {
+  return deleteJson<{ revoked: boolean; id: number; current: boolean }>(
+    `/api/v1/auth/sessions/${sessionId}`,
+  );
+}
+
+export function revokeOtherAuthSessions(): Promise<{
+  revoked_count: number;
+  current_session_id: number | null;
+}> {
+  return postJson<{ revoked_count: number; current_session_id: number | null }>(
+    "/api/v1/auth/sessions/revoke-others",
+    {},
+  );
+}
+
+export function fetchAuthAuditLogs(limit = 30): Promise<AuthAuditLogListResponse> {
+  return getJson<AuthAuditLogListResponse>(`/api/v1/auth/audit-logs?limit=${limit}`);
+}
+
 
 
