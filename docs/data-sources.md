@@ -113,4 +113,31 @@ cd backend
 cd ../frontend && npm run typecheck && npm run test && npm run build
 ```
 
+## 7. 受控历史回填与同步异常告警（Phase L，2026-12-24）
+
+> 目标：在保持默认 Mock 基线与低频合规前提下，提供受控历史日线回填、同步审计日志与失败联动站内提醒。
+> 仅 `MARKET_DATA_PROVIDER=akshare` 可用；仍仅限个人研究/非商用。
+
+### 7.1 历史回填 API
+- `POST /api/v1/system/backfill`：
+  - Mock 模式 → `400 mock_mode`；AKShare 依赖不可用 → `400 akshare_unavailable`；
+  - 请求体：`security_codes`（可选，最多 50 个，格式 `CODE.EXCHANGE` 如 `600519.SH`；省略/空则默认**自选股中的股票 + `AKSHARE_SYNC_INDICES` 核心指数**）、`start_date`、`end_date`；
+  - 校验（`422 validation_error`）：`start_date <= end_date`、`end_date <= 今天（Asia/Shanghai）`、单次跨度 `<= 365` 天；
+  - 复用 `AKShareProvider` 的 `AKSHARE_REQUEST_INTERVAL_SEC` 节流、重试退避、进程内单实例互斥锁与 `run_job` 幂等记录；任务超时由 `AKSHARE_BACKFILL_TIMEOUT_SECONDS`（默认 300 秒）约束；
+  - 写入 `raw_market_data` / `market_bars(source=akshare)`，不覆盖 Mock 种子数据，冲突仅双向标记 `is_conflict`；重复相同区间幂等（已存在 akshare 日线不重复写入）；
+  - 每次回填写入 `market_sync_runs`（`trigger="backfill"`）并关联 `job_runs`。
+- `GET /api/v1/system/sync-runs?limit=&offset=`：分页返回同步/回填历史（触发方式、状态、耗时、目标数、写入条数、错误摘要），按 ID 倒序。
+
+### 7.2 同步失败/部分失败站内提醒
+- 当同步或回填结果为 `failed` / `partial` 时，自动写入一条 `alert_events` 站内通知（复用 Phase E 通知模型）：
+  - `rule_id=NULL`、`rule_name="行情同步异常"`、`channel="in_app"`、`is_read=false`；
+  - `idempotency_key="market-sync:{sync_run_id}:{status}"`，`evidence_refs` 指向对应 `market_sync_runs` 记录；
+  - 后续同步恢复 `success` 不会删除历史通知，也不自动生成成功通知；历史通知由用户手动标为已读。
+- 前端：`/system` 新增「历史数据回填（受控）」表单（起止日期、可选标的多选、仅 AKShare 可提交、防连点与前端跨度校验）与「同步审计日志」表格（状态徽章、耗时、错误详情展开、分页）。
+
+### 7.3 风险调整回测（同阶段）
+- `BacktestMetrics` 增加 `sharpe_ratio`、`calmar_ratio`、`risk_free_rate`；夏普按日收益率年化（默认无风险利率 `BACKTEST_RISK_FREE_RATE=0.02`，支持请求参数 `risk_free_rate` 覆盖），卡玛为年化收益 / 最大回撤绝对值；
+- 参数网格 `sort_by` 白名单：`in_sample_total_return` / `in_sample_sharpe` / `in_sample_calmar`，仍严格仅按 IS 指标排序、绝不按 OOS 选参；
+- 前端 `/backtest` 增加「排序依据（仅样本内）」下拉与原生 SVG `GridHeatmap`（MA_CROSS 的 IS/OOS 双视图参数敏感性热力图）。
+
 
