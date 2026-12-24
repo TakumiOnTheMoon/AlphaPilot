@@ -1,11 +1,11 @@
 # AlphaPilot 开发交接上下文（Handoff Context）
 
 > **给下一个开发 Agent 的快速接手文档。** 规范优先级仍是：`AGENTS.md > README.md > docs/`；本文件只是导航与现况快照，**不替代**上述规范。
-> 最后更新：2026-12-24；对应 Git 提交：`main`（Phase R 本地 Stage R-1/R-2/R-3 提交 + Stage R-4 文档提交，基于 `59a130b`）；阶段：**Phase R 已完成（多因子横截面评分 + 筛选方案持久化 + 组合定期再平衡/回测诊断 + 相关性矩阵 + 数据健康度升级）**；`origin/main` 已推送至 `59a130b`（Phase Q，已发布 `deploy-v0.8.0`）；**Phase R 仅在本地 commit（未 push、未打 `deploy-v0.9.0`）**，含迁移 `0015_screener_presets`（本地）。
-
----
+> 最后更新：2026-12-24；对应 Git：`main` 基于 `b0ac13c`（Phase R 已发布 `deploy-v0.9.0`，迁移 `0015_screener_presets`）；当前进行 **Phase S（本地实现，待验收）**：PRD/UI 规格补齐、自适应深色金融终端 UI 焕新、Walk-Forward/蒙特卡洛稳健性检验、回测横向对比与资金效率诊断、`⌘K` 命令面板、自选标签/备注与迁移 `0016_watchlist_tags`。**Phase S 仅本地 commit，未 push、未打 `deploy-v0.10.0`**。
 
 ## 0. 一句话现状
+
+> **唯一规格源**：`docs/specs/PRODUCT_REQUIREMENTS_DOCUMENT.md`（PRD）与 `docs/specs/UI_UX_DESIGN_SPEC.md`（设计系统）。架构总览：浏览器（Next.js App Router + Tailwind + 原生 SVG + 自适应深浅色 + 侧边栏/顶栏/⌘K）→ FastAPI `/api/v1`（领域纯函数：factor_score / backtest / backtest_analytics / backtest_robustness / correlation / portfolio_risk / reconciliation / journal / daily_digest / auth/totp）→ PostgreSQL（`market_bars`、`ledger_transactions` append-only、`watchlists/watchlist_items` 含 tags_json/note、`screener_presets`、`strategy_presets`、`backtest_runs` 等，迁移 head `0016_watchlist_tags`）→ Provider（默认 Mock 离线；AKShare/BaoStock 可选个人研究）。
 
 AlphaPilot（面向个人 A 股投资者的研究/行情分析/风险提示/交易记录平台，**不接券商交易接口**）已完成 **Phase A–O** 全部阶段：
 数据基础（Provider 契约 / Mock / 迁移 / 调度 / 质量）→ MVP 研究工作台 → 策略 / 回测 / AI 证据链与 MCP / 提醒 / 账本 → 容器化部署（GitHub Actions 标签触发上线）→ AKShare 合规启用与每日行情同步 → 受控历史回填与风险调整回测（Phase L）→ 券商 CSV 导入与收益归因（Phase M）→ Phase N（CSV 分红/送转 + 行业/基准归因、BaoStock opt-in 双源兜底、ST ±5% 与多标的等权组合回测、可选登录认证 `AUTH_REQUIRED`）→ **Phase O（可选 TOTP 两步验证、可选 Passkey / WebAuthn 登录与安全设置页、账本 FIFO 交易日志统计 + 区间切换 + CSV 导出、`MA_CROSS`/`VOLUME_SPIKE` 告警规则、只读选股器 `/screener`）** → **Phase P（选股器多选一键带入组合回测与单行一键回测/新建告警/相关笔记深链、策略预设 `strategy_presets` 保存/加载/删除、组合风险体检 CR1/CR3/CR5/HHI/回撤 + 月度收益热力图、账本会计恒等式对账 + CSV/JSON 导出、研究笔记按 symbol 筛选与回测结果沉淀为笔记草稿）** → **Phase Q（多账户账本注册表 `portfolio_accounts` 与账户切换/ALL 汇总、个股 `chart-data`（OHLCV + MA5/10/20/60 + 个人 B/S 标记）与原生 SVG `KlineChart.tsx`、确定性每日简报 `daily_digests`（`/digest` 页面 + `/api/v1/digest/*`））** → **Phase R（多因子横截面评分 `factor_score.py` + 筛选方案 `screener_presets`（0015）与 `/screener` 权重/评分/方案 UI、组合定期再平衡 `rebalance_freq` + 回测诊断（收益分布/VaR、滚动 60 日指标、Top 3 回撤）与 SVG 组件、组合/自选相关性矩阵（共同有效交易日对齐）与数据健康度分析就绪度升级）**。

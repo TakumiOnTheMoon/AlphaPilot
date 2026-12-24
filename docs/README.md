@@ -1,10 +1,16 @@
 # AlphaPilot 文档地图
 
 > 规范优先级：**AGENTS.md > README.md > docs/**。文档与实现同步；只改代码不更新文档视为缺陷。
-> 当前已完成 **Phase A / Phase B / Phase C / Phase D / Phase E / Phase F / Phase G / Phase H / Phase J / Phase K / Phase L / Phase M / Phase N / Phase O / Phase P / Phase Q / Phase R**
+> 当前已完成 **Phase A / Phase B / Phase C / Phase D / Phase E / Phase F / Phase G / Phase H / Phase J / Phase K / Phase L / Phase M / Phase N / Phase O / Phase P / Phase Q / Phase R / Phase S**（Phase S 本地实现、待验收）；
 > （默认 Mock 数据，AKShare 仅可选个人研究/非商用）；文档与实现同步更新。
 
 ## 文档索引
+
+### 唯一规格源（Specs）
+| 文档 | 内容 |
+|------|------|
+| [specs/PRODUCT_REQUIREMENTS_DOCUMENT.md](specs/PRODUCT_REQUIREMENTS_DOCUMENT.md) | **完整产品需求与原型规格（PRD）**：定位/用户、五大模块规格、端到端流程、因子标准化/蒙特卡洛 Bootstrap/FIFO/会计恒等式/2FA/WebAuthn 算法推导与验收口径 |
+| [specs/UI_UX_DESIGN_SPEC.md](specs/UI_UX_DESIGN_SPEC.md) | **现代金融终端 UI/UX 设计系统**：自适应深浅色 tokens、极细边框、A 股语义色、`tabular-nums`、分组侧边栏+顶栏+⌘K、公共组件与原生 SVG 图表/A11y 规范 |
 
 ### 产品与范围
 | 文档 | 内容 |

@@ -14,8 +14,9 @@
 > **Phase N（组合深水区 + BaoStock 双源兜底 + 多标的等权组合回测 + 可选登录认证）**、
 > **Phase O（可选 TOTP 2FA + Passkey 登录 + 交易日志统计 + 扩展告警规则 + 选股器）**、
 > **Phase P（选股→回测→自选串联 + 策略预设 + 组合风险体检/月度热力图 + 账本对账 + 研究笔记联动）**、
-> **Phase Q（多账户账本 + 个股 chart-data/KlineChart + 每日简报）** 与
-> **Phase R（多因子横截面评分 + 筛选方案持久化 + 组合定期再平衡/回测诊断 + 相关性矩阵 + 数据健康度升级）**；
+> **Phase Q（多账户账本 + 个股 chart-data/KlineChart + 每日简报）**、
+> **Phase R（多因子横截面评分 + 筛选方案持久化 + 组合定期再平衡/回测诊断 + 相关性矩阵 + 数据健康度升级）** 与
+> **Phase S（PRD/UI 规格补齐 + 自适应深浅色金融终端 UI + Walk-Forward/蒙特卡洛稳健性检验 + 回测横向对比 + ⌘K 命令面板 + 自选标签/备注）**；
 > 当前代码默认单用户 Mock 基线，线上实例已由用户授权启用 AKShare（仅限个人研究/非商用）。规范与红线持续有效。
 
 ---
@@ -87,6 +88,7 @@
 | 路径 | 职责 |
 |------|------|
 | `docs/` | 工程文档体系（需求/架构/数据/API/测试/运维/ADR）；与实现同步 |
+| `docs/specs/` | **唯一产品规格源**：`PRODUCT_REQUIREMENTS_DOCUMENT.md`（PRD/算法推导）、`UI_UX_DESIGN_SPEC.md`（设计系统/终端布局/图表规范） |
 | `docs/decisions/` | 架构决策记录（ADR） |
 | `backend/` | FastAPI 应用（后续 Phase 1 创建）：分层 `api/ application/ domain/ infra/ providers/ jobs/` |
 | `frontend/` | Next.js + TS 应用（后续 Phase 1 创建） |
