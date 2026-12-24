@@ -1,4 +1,4 @@
-"""Phase M: broker CSV trade-flow parsing, header mapping and idempotency fingerprinting.
+"""Phase M/N: broker CSV trade-flow parsing, header mapping and idempotency fingerprinting.
 
 Pure functions only (no I/O, no DB). The parser is a *manual batch entry* helper:
 it normalizes a CSV into candidate ledger facts and never talks to any broker.
@@ -6,9 +6,10 @@ it normalizes a CSV into candidate ledger facts and never talks to any broker.
 Canonical columns (all optional except the mandatory ones listed below):
 - ``trade_date``   (required)  e.g. 2026-01-10 / 2026/01/10 / 20260110
 - ``code``         (required)  6-digit A-share code, e.g. 600000 (``600000.SH`` normalized)
-- ``side``         (required)  BUY / SELL (aliases: 买入/卖出/证券买入/证券卖出)
-- ``quantity``     (required)  > 0
-- ``price``        (required)  > 0
+- ``side``         (required)  BUY / SELL / DIVIDEND / SPLIT
+  (aliases: 买入/卖出/证券买入/证券卖出, 现金分红/红利入账/股息, 送转股/红股/转增)
+- ``quantity``     (required)  > 0 (shares for BUY/SELL/DIVIDEND, bonus ratio for SPLIT)
+- ``price``        (required)  > 0 for BUY/SELL/DIVIDEND; must be 0 for SPLIT
 - ``commission``   (optional)  >= 0  -> ledger ``fee``
 - ``stamp_tax``    (optional)  >= 0  -> ledger ``tax``
 - ``transfer_fee`` (optional)  >= 0  -> ledger ``other_fee``
@@ -44,6 +45,10 @@ REQUIRED_FIELDS: tuple[str, ...] = ("trade_date", "code", "side", "quantity", "p
 
 SIDE_BUY = "BUY"
 SIDE_SELL = "SELL"
+SIDE_DIVIDEND = "DIVIDEND"
+SIDE_SPLIT = "SPLIT"
+
+ALLOWED_SIDES: tuple[str, ...] = (SIDE_BUY, SIDE_SELL, SIDE_DIVIDEND, SIDE_SPLIT)
 
 # Header alias map (lower-cased / stripped at lookup time).
 _HEADER_ALIASES: dict[str, str] = {
@@ -82,6 +87,9 @@ _HEADER_ALIASES: dict[str, str] = {
     "成交价格": "price",
     "均价": "price",
     "价格": "price",
+    "每股分红": "price",
+    "每股红利": "price",
+    "每股股息": "price",
     # commission -> fee
     "commission": "commission",
     "fee": "commission",
@@ -116,6 +124,25 @@ _SIDE_ALIASES: dict[str, str] = {
     "卖出": SIDE_SELL,
     "证券卖出": SIDE_SELL,
     "卖": SIDE_SELL,
+    # Non-trade ledger events (Phase N): cash dividend + bonus/split shares.
+    "DIVIDEND": SIDE_DIVIDEND,
+    "DIV": SIDE_DIVIDEND,
+    "分红": SIDE_DIVIDEND,
+    "现金分红": SIDE_DIVIDEND,
+    "红利": SIDE_DIVIDEND,
+    "红利入账": SIDE_DIVIDEND,
+    "股息": SIDE_DIVIDEND,
+    "派息": SIDE_DIVIDEND,
+    "SPLIT": SIDE_SPLIT,
+    "BONUS_SHARE": SIDE_SPLIT,
+    "BONUS": SIDE_SPLIT,
+    "送股": SIDE_SPLIT,
+    "送转": SIDE_SPLIT,
+    "送转股": SIDE_SPLIT,
+    "送转股入账": SIDE_SPLIT,
+    "转增": SIDE_SPLIT,
+    "红股": SIDE_SPLIT,
+    "红股入账": SIDE_SPLIT,
 }
 
 
@@ -281,23 +308,37 @@ def parse_csv_text(text: str) -> CsvParseResult:
 
         quantity = _parse_float(record.get("quantity", ""))
         if quantity is None or quantity <= 0:
+            qty_label = {SIDE_DIVIDEND: "分红股数", SIDE_SPLIT: "送转比例"}.get(side, "成交数量")
             result.errors.append(
                 CsvRowError(
                     row_number=row_number,
-                    reason=f"成交量必须为正数: {record.get('quantity', '')!r}",
+                    reason=f"{qty_label}必须为正数: {record.get('quantity', '')!r}",
                 )
             )
             continue
 
-        price = _parse_float(record.get("price", ""))
-        if price is None or price <= 0:
-            result.errors.append(
-                CsvRowError(
-                    row_number=row_number,
-                    reason=f"成交均价必须为正数: {record.get('price', '')!r}",
+        if side == SIDE_SPLIT:
+            # 送转/红股行：单价必须为 0（送转不产生现金对价）。
+            price = _parse_float(record.get("price", "") or "0")
+            if price is None or abs(price) > 1e-9:
+                result.errors.append(
+                    CsvRowError(
+                        row_number=row_number,
+                        reason=f"送转行单价必须为 0: {record.get('price', '')!r}",
+                    )
                 )
-            )
-            continue
+                continue
+        else:
+            price = _parse_float(record.get("price", ""))
+            if price is None or price <= 0:
+                price_label = "每股分红" if side == SIDE_DIVIDEND else "成交均价"
+                result.errors.append(
+                    CsvRowError(
+                        row_number=row_number,
+                        reason=f"{price_label}必须为正数: {record.get('price', '')!r}",
+                    )
+                )
+                continue
 
         fees_ok = True
         commission = _parse_float(record.get("commission", "") or "0")

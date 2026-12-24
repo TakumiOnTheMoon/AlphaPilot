@@ -56,17 +56,35 @@ const attribution = {
   realized_pnl: 20,
   unrealized_pnl: 195,
   total_fees: 5,
-  dividends: 0,
+  dividends: 10,
   cash_flow: -1005,
   total_market_value: 1200,
   total_cost: 1005,
   board_weights: [
     { board_type: "MAIN", market_value: 1200, weight_pct: 100, position_count: 1 },
   ],
+  industry_weights: [
+    { industry: "银行", market_value: 1200, weight_pct: 100, position_count: 1 },
+  ],
+  benchmark_comparison: {
+    benchmark_security_id: 2,
+    benchmark_code: "000001",
+    benchmark_name: "上证指数(MOCK)",
+    start_date: "2026-01-10",
+    end_date: "2026-06-30",
+    invested_cost: 1005,
+    portfolio_total_return_pct: 19.4,
+    benchmark_total_return_pct: 8.5,
+    excess_return_pct: 10.9,
+    portfolio_max_drawdown_pct: 6.2,
+    benchmark_max_drawdown_pct: 12.1,
+    note: "基准对比说明",
+  },
   top_gainers: [
     {
       security_id: 1, code: "600000", name: "测试银行(MOCK)", board_type: "MAIN", quantity: 100,
       market_value: 1200, total_cost: 1005, unrealized_pnl: 195, realized_pnl: 0, fees: 5, contribution: 190,
+      dividends: 0, industry: "银行",
     },
   ],
   top_losers: [],
@@ -74,6 +92,7 @@ const attribution = {
     {
       security_id: 1, code: "600000", name: "测试银行(MOCK)", board_type: "MAIN", quantity: 100,
       market_value: 1200, total_cost: 1005, unrealized_pnl: 195, realized_pnl: 0, fees: 5, contribution: 190,
+      dividends: 0, industry: "银行",
     },
   ],
 };
@@ -132,10 +151,14 @@ describe("PortfolioPage", () => {
     render(<PortfolioPage />);
     await waitFor(() => expect(screen.getByTestId("attribution-card")).toBeInTheDocument());
     expect(screen.getByTestId("board-weight-chart")).toBeInTheDocument();
+    expect(screen.getByTestId("industry-weight-chart")).toBeInTheDocument();
+    expect(screen.getByTestId("benchmark-compare-card")).toBeInTheDocument();
+    expect(screen.getByTestId("bench-excess-return")).toHaveTextContent("+10.90%");
     expect(screen.getByTestId("attr-realized")).toBeInTheDocument();
     expect(screen.getByTestId("attr-unrealized")).toBeInTheDocument();
     expect(screen.getByTestId("attr-fees")).toBeInTheDocument();
     expect(screen.getByText("主板")).toBeInTheDocument();
+    expect(screen.getByText("银行")).toBeInTheDocument();
     expect(screen.getByTestId("csv-import-panel")).toBeInTheDocument();
   });
 });

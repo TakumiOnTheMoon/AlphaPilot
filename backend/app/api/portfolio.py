@@ -1,14 +1,18 @@
-"""Phase M portfolio API: broker CSV import (preview/commit) and return attribution.
+"""Phase M/N portfolio API: broker CSV import (preview/commit) and return attribution.
 
 CSV import is a *manual batch-entry* helper: preview parses read-only, commit writes
 the non-duplicate rows into the append-only ``ledger_transactions`` in one transaction
 with ``source="csv_import"`` and a deterministic ``external_ref`` fingerprint so the
 same CSV cannot be double-counted. No broker integration, no auto-trading (R1/R2).
+
+Phase N: CSV also accepts non-trade ledger events (DIVIDEND / SPLIT bonus shares),
+and attribution adds industry weights plus a benchmark buy-and-hold comparison.
 """
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
@@ -18,6 +22,7 @@ from app.api.deps import get_db
 from app.api.ledger import _default_account, _latest_bar, _money, _to_event
 from app.api.portfolio_schemas import (
     AttributionItemOut,
+    BenchmarkComparisonOut,
     BoardWeightOut,
     CsvImportCommitRequest,
     CsvImportCommitResponse,
@@ -25,12 +30,19 @@ from app.api.portfolio_schemas import (
     CsvImportPreviewResponse,
     CsvPreviewErrorOut,
     CsvPreviewRowOut,
+    IndustryWeightOut,
     PortfolioAttributionResponse,
 )
-from app.db.models import Account, LedgerTransaction, SecurityMaster
+from app.core.config import get_settings
+from app.db.models import Account, LedgerTransaction, MarketBar, SecurityMaster
 from app.domain.csv_import import CsvTradeRow, compute_import_hash, parse_csv_text
 from app.domain.ledger import LedgerValidationError, replay_transactions
-from app.domain.portfolio import AttributionInput, compute_attribution
+from app.domain.portfolio import (
+    AttributionInput,
+    build_portfolio_equity_series,
+    compute_attribution,
+    compute_benchmark_comparison,
+)
 
 router = APIRouter(tags=["portfolio"])
 
@@ -38,11 +50,18 @@ MOCK_DATA_SOURCE = "mock"
 COST_BASIS_METHOD = "weighted_average"
 CSV_IMPORT_SOURCE = "csv_import"
 MAX_CSV_CHARS = 2 * 1024 * 1024  # 2 MB text guard
-TRADE_TIME_OF_DAY = (9, 30)  # A-share continuous session open, used for business_time
+SHANGHAI_TZ = ZoneInfo("Asia/Shanghai")
+TRADE_TIME_OF_DAY = (9, 30)  # A-share continuous session open (Asia/Shanghai)
 
 ATTRIBUTION_NOTE = (
-    "收益归因基于账本重放派生持仓与最新 Mock 收盘价：贡献 = 已实现盈亏 + 未实现盈亏 - 累计费用；"
-    "板块按证券代码前缀自动识别（主板/科创/创业/北交所）。"
+    "收益归因基于账本重放派生持仓与最新 Mock 收盘价："
+    "贡献 = 已实现盈亏 + 现金分红 + 未实现盈亏 - 累计费用；"
+    "送转/红股按账本重放增加股数并摊薄每股成本（不虚增现金）；"
+    "板块按证券代码前缀自动识别（主板/科创/创业/北交所），行业取证券主数据（缺失归入 未分类）。"
+)
+BENCHMARK_NOTE = (
+    "基准对比：组合期间总收益 =（期末总权益 - 累计投入成本）/ 累计投入成本，"
+    "基准为基准指数同区间买入持有收益；最大回撤基于各自逐日序列计算，仅供参考。"
 )
 VALUATION_NOTE = (
     "估值基于 MockMarketDataProvider 最新未复权收盘价（Mock Data），非真实行情；"
@@ -60,14 +79,12 @@ def _validate_csv_size(csv_text: str) -> None:
 
 
 def _business_time(row: CsvTradeRow) -> datetime:
-    return datetime(
-        row.trade_date.year,
-        row.trade_date.month,
-        row.trade_date.day,
-        TRADE_TIME_OF_DAY[0],
-        TRADE_TIME_OF_DAY[1],
-        tzinfo=UTC,
+    local = datetime.combine(
+        row.trade_date,
+        time(TRADE_TIME_OF_DAY[0], TRADE_TIME_OF_DAY[1]),
+        tzinfo=SHANGHAI_TZ,
     )
+    return local.astimezone(UTC)
 
 
 def _resolve_account(db: Session, account_id: int | None) -> Account:
@@ -219,15 +236,66 @@ def commit_csv_import(
     )
 
 
+def _benchmark_security(db: Session, benchmark_security_id: int | None) -> SecurityMaster | None:
+    """Resolve benchmark index: explicit id, else first configured core index that exists."""
+    if benchmark_security_id is not None:
+        sec = db.get(SecurityMaster, benchmark_security_id)
+        if sec is None:
+            raise _error(404, "not_found", f"benchmark security {benchmark_security_id} not found")
+        return sec
+    from app.worker.market_sync import parse_index_targets
+
+    for code, exchange in parse_index_targets(get_settings().akshare_sync_indices):
+        sec = (
+            db.execute(
+                select(SecurityMaster).where(
+                    SecurityMaster.code == code, SecurityMaster.exchange == exchange
+                )
+            )
+            .scalars()
+            .first()
+        )
+        if sec is not None:
+            return sec
+    return None
+
+
+def _closes_by_security(
+    db: Session, security_ids: list[int], start: date | None
+) -> dict[int, list[tuple[date, float]]]:
+    """Load deterministic (trade_date, close) series for the given securities."""
+    if not security_ids:
+        return {}
+    stmt = (
+        select(MarketBar.security_id, MarketBar.trade_date, MarketBar.close)
+        .where(
+            MarketBar.security_id.in_(security_ids),
+            MarketBar.adjust_type == "none",
+            MarketBar.is_conflict.is_(False),
+            MarketBar.disclosed_at.is_not(None),
+            MarketBar.close > 0,
+        )
+        .order_by(MarketBar.security_id, MarketBar.trade_date, MarketBar.id)
+    )
+    if start is not None:
+        stmt = stmt.where(MarketBar.trade_date >= start)
+    out: dict[int, list[tuple[date, float]]] = {}
+    for sid, trade_date, close in db.execute(stmt).all():
+        out.setdefault(int(sid), []).append((trade_date, float(close)))
+    return out
+
+
 @router.get("/portfolio/attribution", response_model=PortfolioAttributionResponse)
 def portfolio_attribution(
     account_id: int | None = Query(default=None),
     top_n: int = Query(default=5, ge=1, le=20),
+    benchmark_security_id: int | None = Query(default=None, ge=1),
     db: Session = Depends(get_db),
 ) -> PortfolioAttributionResponse:
-    """Derive positions from the ledger and compute board weights + return attribution."""
+    """Derive positions from the ledger and compute weights + attribution + benchmark."""
     if account_id is not None and db.get(Account, account_id) is None:
         raise _error(404, "not_found", f"account {account_id} not found")
+    bench_sec = _benchmark_security(db, benchmark_security_id)
     stmt = select(LedgerTransaction)
     if account_id is not None:
         stmt = stmt.where(LedgerTransaction.account_id == account_id)
@@ -257,10 +325,47 @@ def portfolio_attribution(
                 realized_pnl=pos.realized_pnl,
                 fees=pos.fees,
                 latest_close=bar.close if bar is not None else None,
+                dividends=pos.dividends,
+                industry=sec.industry,
             )
         )
 
     result = compute_attribution(inputs, top_n=top_n)
+
+    # ---- benchmark comparison (Phase N): portfolio period return vs benchmark buy&hold ----
+    benchmark_out: BenchmarkComparisonOut | None = None
+    tx_security_ids = sorted({tx.security_id for tx in txs if tx.security_id is not None})
+    if tx_security_ids:
+        first_tx_date = min(tx.business_time.date() for tx in txs)
+        closes = _closes_by_security(db, tx_security_ids, first_tx_date)
+        all_dates = sorted({d for series in closes.values() for d, _ in series})
+        equity_series = build_portfolio_equity_series(
+            [_to_event(tx) for tx in txs], closes, all_dates
+        )
+        bench_closes: list[tuple[date, float]] = []
+        if bench_sec is not None:
+            bench_closes = _closes_by_security(db, [bench_sec.security_id], first_tx_date).get(
+                bench_sec.security_id, []
+            )
+        comparison = compute_benchmark_comparison(
+            equity_series,
+            invested_cost=state.invested_cost,
+            benchmark_closes=bench_closes,
+        )
+        benchmark_out = BenchmarkComparisonOut(
+            benchmark_security_id=bench_sec.security_id if bench_sec is not None else None,
+            benchmark_code=bench_sec.code if bench_sec is not None else None,
+            benchmark_name=bench_sec.name if bench_sec is not None else None,
+            start_date=comparison.start_date,
+            end_date=comparison.end_date,
+            invested_cost=_money(comparison.invested_cost),
+            portfolio_total_return_pct=comparison.portfolio_total_return_pct,
+            benchmark_total_return_pct=comparison.benchmark_total_return_pct,
+            excess_return_pct=comparison.excess_return_pct,
+            portfolio_max_drawdown_pct=comparison.portfolio_max_drawdown_pct,
+            benchmark_max_drawdown_pct=comparison.benchmark_max_drawdown_pct,
+            note=BENCHMARK_NOTE,
+        )
 
     def _item_out(item: object) -> AttributionItemOut:
         from app.domain.portfolio import AttributionItem
@@ -280,6 +385,8 @@ def portfolio_attribution(
             realized_pnl=_money(item.realized_pnl),
             fees=_money(item.fees),
             contribution=_money(item.contribution),
+            dividends=_money(item.dividends),
+            industry=item.industry,
         )
 
     return PortfolioAttributionResponse(
@@ -305,6 +412,16 @@ def portfolio_attribution(
             )
             for b in result.board_weights
         ],
+        industry_weights=[
+            IndustryWeightOut(
+                industry=i.industry,
+                market_value=_money(i.market_value),
+                weight_pct=round(i.weight_pct, 2),
+                position_count=i.position_count,
+            )
+            for i in result.industry_weights
+        ],
+        benchmark_comparison=benchmark_out,
         top_gainers=[_item_out(i) for i in result.top_gainers],
         top_losers=[_item_out(i) for i in result.top_losers],
         items=[_item_out(i) for i in result.items],

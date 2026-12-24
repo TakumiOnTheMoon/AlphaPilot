@@ -13,6 +13,39 @@ function errText(err: unknown): string {
   return err instanceof ApiError ? `${err.code}: ${err.message}` : "unknown error";
 }
 
+const SIDE_META: Record<string, { label: string; className: string }> = {
+  BUY: {
+    label: "买入",
+    className: "bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200",
+  },
+  SELL: {
+    label: "卖出",
+    className: "bg-rose-100 text-rose-800 dark:bg-rose-900 dark:text-rose-200",
+  },
+  DIVIDEND: {
+    label: "分红",
+    className: "bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200",
+  },
+  SPLIT: {
+    label: "送转",
+    className: "bg-sky-100 text-sky-800 dark:bg-sky-900 dark:text-sky-200",
+  },
+};
+
+function SideBadge({ side }: { side: string }) {
+  const meta = SIDE_META[side];
+  const cls =
+    meta?.className ?? "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200";
+  return (
+    <span
+      data-testid={`csv-side-${side}`}
+      className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${cls}`}
+    >
+      {meta?.label ?? side}
+    </span>
+  );
+}
+
 interface CsvImportPanelProps {
   accountId?: number;
   onImported?: () => void;
@@ -88,6 +121,8 @@ export default function CsvImportPanel({ accountId, onImported }: CsvImportPanel
         <div className="border-t border-slate-200 p-4 dark:border-slate-700">
           <p className="mb-3 text-xs text-slate-500">
             表头支持中英文别名（成交日期/证券代码/买卖方向/成交数量/成交均价/佣金/印花税/过户费）。
+            除 BUY/SELL 成交流水外，还支持 分红（DIVIDEND，数量=股数、均价=每股分红）
+            与 送转（SPLIT，数量=送转比例、单价须为 0，例 0.3 表示 10送3）。
             先「预览校验」，确认后「确认导入账本」；同一份 CSV 重复上传会按指纹自动去重，不会重复记账。
           </p>
 
@@ -170,7 +205,9 @@ export default function CsvImportPanel({ accountId, onImported }: CsvImportPanel
                           <td className="px-2 py-1">{r.row_number}</td>
                           <td className="px-2 py-1">{r.trade_date}</td>
                           <td className="px-2 py-1">{r.code}</td>
-                          <td className="px-2 py-1">{r.side}</td>
+                          <td className="px-2 py-1">
+                            <SideBadge side={r.side} />
+                          </td>
                           <td className="px-2 py-1 text-right">{r.quantity}</td>
                           <td className="px-2 py-1 text-right">{r.price}</td>
                           <td className="px-2 py-1 text-right">

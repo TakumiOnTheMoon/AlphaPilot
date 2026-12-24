@@ -84,6 +84,7 @@ class PortfolioState:
     dividends: float = 0.0
     fees: float = 0.0
     adjustments: float = 0.0
+    invested_cost: float = 0.0
     transaction_count: int = 0
     active_transaction_count: int = 0
 
@@ -166,6 +167,7 @@ def replay_transactions(events: Iterable[LedgerEvent]) -> PortfolioState:
             pos.fees += charges
             state.cash_flow -= cost
             state.fees += charges
+            state.invested_cost += cost
 
         elif event.tx_type == TransactionType.SELL:
             pos = _position(state, event)
@@ -226,6 +228,7 @@ def replay_transactions(events: Iterable[LedgerEvent]) -> PortfolioState:
             pos.fees += charges
             state.cash_flow -= cost
             state.fees += charges
+            state.invested_cost += cost
 
         elif event.tx_type == TransactionType.FEE:
             if charges <= EPS:

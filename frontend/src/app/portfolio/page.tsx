@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { EmptyState, ErrorState, LoadingState, QualityBadge } from "@/components/StateViews";
 import AttributionCard from "@/components/AttributionCard";
+import BenchmarkCompareCard from "@/components/BenchmarkCompareCard";
 import BoardWeightChart from "@/components/BoardWeightChart";
 import CsvImportPanel from "@/components/CsvImportPanel";
+import IndustryWeightChart from "@/components/IndustryWeightChart";
 import {
   ApiError,
   createAccount,
@@ -303,13 +305,24 @@ export default function PortfolioPage() {
           )}
 
           {attribution && (
-            <section className="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <div className="rounded-lg border border-slate-200 p-4 dark:border-slate-700">
-                <h2 className="mb-2 text-lg font-medium">持仓板块权重分布</h2>
-                <BoardWeightChart weights={attribution.board_weights} />
-              </div>
-              <AttributionCard attribution={attribution} />
-            </section>
+            <>
+              <section className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <div className="rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+                  <h2 className="mb-2 text-base font-medium">持仓板块权重分布</h2>
+                  <BoardWeightChart weights={attribution.board_weights} />
+                </div>
+                <div className="rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+                  <h2 className="mb-2 text-base font-medium">持仓行业权重分布</h2>
+                  <IndustryWeightChart weights={attribution.industry_weights ?? []} />
+                </div>
+              </section>
+              <section className="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <AttributionCard attribution={attribution} />
+                {attribution.benchmark_comparison && (
+                  <BenchmarkCompareCard comparison={attribution.benchmark_comparison} />
+                )}
+              </section>
+            </>
           )}
 
           <h2 className="mb-2 text-lg font-medium">录入交易流水</h2>

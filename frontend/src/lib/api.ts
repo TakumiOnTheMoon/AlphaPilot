@@ -471,6 +471,28 @@ export interface BoardWeight {
   position_count: number;
 }
 
+export interface IndustryWeight {
+  industry: string;
+  market_value: number;
+  weight_pct: number;
+  position_count: number;
+}
+
+export interface BenchmarkComparison {
+  benchmark_security_id: number | null;
+  benchmark_code: string | null;
+  benchmark_name: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  invested_cost: number;
+  portfolio_total_return_pct: number | null;
+  benchmark_total_return_pct: number | null;
+  excess_return_pct: number | null;
+  portfolio_max_drawdown_pct: number | null;
+  benchmark_max_drawdown_pct: number | null;
+  note: string;
+}
+
 export interface AttributionItem {
   security_id: number;
   code: string;
@@ -483,6 +505,8 @@ export interface AttributionItem {
   realized_pnl: number;
   fees: number;
   contribution: number;
+  dividends: number;
+  industry: string | null;
 }
 
 export interface PortfolioAttributionResponse {
@@ -498,6 +522,8 @@ export interface PortfolioAttributionResponse {
   total_market_value: number;
   total_cost: number;
   board_weights: BoardWeight[];
+  industry_weights: IndustryWeight[];
+  benchmark_comparison: BenchmarkComparison | null;
   top_gainers: AttributionItem[];
   top_losers: AttributionItem[];
   items: AttributionItem[];
@@ -525,8 +551,12 @@ export function commitCsvImport(
 
 export function fetchPortfolioAttribution(
   accountId?: number,
+  benchmarkSecurityId?: number,
 ): Promise<PortfolioAttributionResponse> {
-  const qs = accountId !== undefined ? `?account_id=${accountId}` : "";
+  const params: string[] = [];
+  if (accountId !== undefined) params.push(`account_id=${accountId}`);
+  if (benchmarkSecurityId !== undefined) params.push(`benchmark_security_id=${benchmarkSecurityId}`);
+  const qs = params.length > 0 ? `?${params.join("&")}` : "";
   return getJson<PortfolioAttributionResponse>(`/api/v1/portfolio/attribution${qs}`);
 }
 

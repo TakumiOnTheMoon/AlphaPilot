@@ -82,6 +82,30 @@ class AttributionItemOut(BaseModel):
     realized_pnl: float
     fees: float
     contribution: float
+    dividends: float = 0.0
+    industry: str | None = None
+
+
+class IndustryWeightOut(BaseModel):
+    industry: str
+    market_value: float
+    weight_pct: float
+    position_count: int
+
+
+class BenchmarkComparisonOut(BaseModel):
+    benchmark_security_id: int | None = None
+    benchmark_code: str | None = None
+    benchmark_name: str | None = None
+    start_date: date | None = None
+    end_date: date | None = None
+    invested_cost: float = 0.0
+    portfolio_total_return_pct: float | None = None
+    benchmark_total_return_pct: float | None = None
+    excess_return_pct: float | None = None
+    portfolio_max_drawdown_pct: float | None = None
+    benchmark_max_drawdown_pct: float | None = None
+    note: str = ""
 
 
 class PortfolioAttributionResponse(BaseModel):
@@ -97,6 +121,8 @@ class PortfolioAttributionResponse(BaseModel):
     total_market_value: float
     total_cost: float
     board_weights: list[BoardWeightOut] = []
+    industry_weights: list[IndustryWeightOut] = []
+    benchmark_comparison: BenchmarkComparisonOut | None = None
     top_gainers: list[AttributionItemOut] = []
     top_losers: list[AttributionItemOut] = []
     items: list[AttributionItemOut] = []

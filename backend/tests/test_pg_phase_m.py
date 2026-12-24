@@ -202,3 +202,48 @@ def test_attribution_endpoint_returns_board_weights_and_rankings():
     assert body["board_weights"]
     assert body["board_weights"][0]["board_type"] == "MAIN"
     assert body["total_fees"] == pytest.approx(5.0)
+
+
+def test_csv_dividend_split_and_benchmark_attribution():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.worker.seed_mock import seed_mock_data
+
+    seed_mock_data()
+    client = TestClient(app)
+    account_id = _new_account(client)
+
+    text = _csv(
+        [
+            f"2026-01-10,600000,BUY,100,10,5,0,0,{uuid4().hex[:6]}",
+            f"2026-01-12,600000,DIVIDEND,100,0.5,0,0,0,{uuid4().hex[:6]}",
+            f"2026-01-13,600000,SPLIT,0.3,0,0,0,0,{uuid4().hex[:6]}",
+        ]
+    )
+    commit = client.post(
+        "/api/v1/portfolio/import/commit",
+        json={"csv_text": text, "account_id": account_id},
+    )
+    assert commit.status_code == 200, commit.text
+    assert commit.json()["inserted_count"] == 3
+
+    r = client.get("/api/v1/portfolio/attribution", params={"account_id": account_id})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    item = body["items"][0]
+    assert item["code"] == "600000"
+    assert item["quantity"] == pytest.approx(130.0)  # 100 * (1 + 0.3) bonus shares
+    assert item["dividends"] == pytest.approx(50.0)  # 100 * 0.5 cash dividend
+    assert body["dividends"] == pytest.approx(50.0)
+    assert body["industry_weights"]
+    assert body["industry_weights"][0]["industry"] == "银行"
+    bc = body["benchmark_comparison"]
+    assert bc is not None
+    assert bc["benchmark_code"] == "000001"
+    assert bc["benchmark_name"] == "上证指数(MOCK)"
+    assert bc["portfolio_total_return_pct"] is not None
+    assert bc["benchmark_total_return_pct"] is not None
+    assert bc["excess_return_pct"] is not None
+    assert bc["portfolio_max_drawdown_pct"] is not None
+    assert bc["benchmark_max_drawdown_pct"] is not None

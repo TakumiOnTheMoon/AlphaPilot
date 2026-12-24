@@ -7,8 +7,8 @@ function jsonResponse(body: unknown, status = 200) {
 }
 
 const preview = {
-  total_rows: 3,
-  valid_count: 1,
+  total_rows: 5,
+  valid_count: 3,
   duplicate_count: 1,
   error_count: 1,
   affected_security_count: 1,
@@ -19,24 +19,34 @@ const preview = {
       quantity: 100, price: 10, commission: 5, stamp_tax: 0, transfer_fee: 0,
       note: "建仓", import_hash: "csv:abc", duplicate: false,
     },
+    {
+      row_number: 3, trade_date: "2026-01-12", code: "600000", side: "DIVIDEND",
+      quantity: 100, price: 0.5, commission: 0, stamp_tax: 0, transfer_fee: 0,
+      note: "现金分红", import_hash: "csv:div", duplicate: false,
+    },
+    {
+      row_number: 4, trade_date: "2026-01-13", code: "600000", side: "SPLIT",
+      quantity: 0.3, price: 0, commission: 0, stamp_tax: 0, transfer_fee: 0,
+      note: "10送3", import_hash: "csv:spl", duplicate: false,
+    },
   ],
   duplicate_rows: [
     {
-      row_number: 3, trade_date: "2026-01-11", code: "600000", side: "SELL",
+      row_number: 5, trade_date: "2026-01-14", code: "600000", side: "SELL",
       quantity: 40, price: 15, commission: 2, stamp_tax: 3, transfer_fee: 1,
       note: null, import_hash: "csv:def", duplicate: true,
     },
   ],
-  errors: [{ row_number: 4, reason: "非法买卖方向: 'HOLD'" }],
+  errors: [{ row_number: 6, reason: "非法买卖方向: 'HOLD'" }],
   account_id: 1,
 };
 
 const commit = {
-  inserted_count: 1,
+  inserted_count: 3,
   skipped_duplicate_count: 1,
   skipped_error_count: 1,
   affected_security_count: 1,
-  inserted_ids: [11],
+  inserted_ids: [11, 12, 13],
   account_id: 1,
 };
 
@@ -73,9 +83,12 @@ describe("CsvImportPanel", () => {
     fireEvent.click(previewBtn);
 
     await waitFor(() => expect(screen.getByTestId("csv-preview-result")).toBeInTheDocument());
-    expect(screen.getByTestId("csv-valid-count")).toHaveTextContent("合法行: 1");
+    expect(screen.getByTestId("csv-valid-count")).toHaveTextContent("合法行: 3");
     expect(screen.getByTestId("csv-dup-count")).toHaveTextContent("重复行: 1");
     expect(screen.getByTestId("csv-error-count")).toHaveTextContent("错误行: 1");
+    expect(screen.getByTestId("csv-side-BUY")).toHaveTextContent("买入");
+    expect(screen.getByTestId("csv-side-DIVIDEND")).toHaveTextContent("分红");
+    expect(screen.getByTestId("csv-side-SPLIT")).toHaveTextContent("送转");
     expect(screen.getByText(/非法买卖方向/)).toBeInTheDocument();
 
     const commitBtn = screen.getByTestId("csv-commit-btn");
@@ -83,7 +96,7 @@ describe("CsvImportPanel", () => {
     fireEvent.click(commitBtn);
 
     await waitFor(() => expect(screen.getByTestId("csv-commit-result")).toBeInTheDocument());
-    expect(screen.getByTestId("csv-commit-result")).toHaveTextContent("已写入 1 条流水");
+    expect(screen.getByTestId("csv-commit-result")).toHaveTextContent("已写入 3 条流水");
     expect(onImported).toHaveBeenCalled();
   });
 
