@@ -1,16 +1,16 @@
 # AlphaPilot 开发交接上下文（Handoff Context）
 
 > **给下一个开发 Agent 的快速接手文档。** 规范优先级仍是：`AGENTS.md > README.md > docs/`；本文件只是导航与现况快照，**不替代**上述规范。
-> 最后更新：2026-12-24；对应 Git 提交：`main`（Phase M 提交）；阶段：**Phase M 已完成（券商 CSV 成交流水导入与组合收益归因）**，待确认后发布 `deploy-v0.5.0`（含迁移 `0009`）。
+> 最后更新：2026-12-24；对应 Git 提交：`main`（Phase N 提交）；阶段：**Phase N 已完成（组合深水区 + BaoStock 双源兜底 + 多标的等权组合回测 + 可选登录认证）**；`deploy-v0.5.0`（Phase M）已上线，Phase N 待确认后发布 `deploy-v0.6.0`（含迁移 `0010_users_auth`）。
 
 ---
 
 ## 0. 一句话现状
 
-AlphaPilot（面向个人 A 股投资者的研究/行情分析/风险提示/交易记录平台，**不接券商交易接口**）已完成 **Phase A–M** 全部阶段：
-数据基础（Provider 契约 / Mock / 迁移 / 调度 / 质量）→ MVP 研究工作台 → 策略 / 回测 / AI 证据链与 MCP / 提醒 / 账本 → 容器化部署（GitHub Actions 标签触发上线）→ AKShare 合规启用与每日行情同步 → 受控历史回填与风险调整回测（Phase L）→ **Phase M（券商 CSV 成交流水导入：预览/幂等去重/确认入库 + 组合收益归因与板块权重）**。
+AlphaPilot（面向个人 A 股投资者的研究/行情分析/风险提示/交易记录平台，**不接券商交易接口**）已完成 **Phase A–N** 全部阶段：
+数据基础（Provider 契约 / Mock / 迁移 / 调度 / 质量）→ MVP 研究工作台 → 策略 / 回测 / AI 证据链与 MCP / 提醒 / 账本 → 容器化部署（GitHub Actions 标签触发上线）→ AKShare 合规启用与每日行情同步 → 受控历史回填与风险调整回测（Phase L）→ 券商 CSV 导入与收益归因（Phase M）→ **Phase N（CSV 分红/送转 + 行业/基准归因、BaoStock opt-in 双源兜底、ST ±5% 与多标的等权组合回测、可选登录认证 `AUTH_REQUIRED`）**。
 
-- 最新阶段报告：`docs/reports/PHASE_M_COMPLETION_REPORT.md`（Phase A–M 报告见 `docs/reports/`）
+- 最新阶段报告：`docs/reports/PHASE_N_COMPLETION_REPORT.md`（Phase A–N 报告见 `docs/reports/`）
 - 架构决策：`docs/adr/README.md`（ADR-0001～0009 均 **Approved**，但"批准 ADR ≠ 批准实现全部能力"）
 - 路线图：`docs/roadmap.md`；待用户决策：`docs/research/OPEN_QUESTIONS.md`
 
@@ -50,7 +50,7 @@ npm ci                                                     # 用 package-lock.js
 `app/api`（`routes.py` /health /ready、`research.py` 只读业务 API、`alerts.py`、`ledger.py`、`portfolio.py` CSV 导入/归因、`ai.py`、`backtest.py`、`system_sync.py` 数据源/同步/回填/审计、`schemas.py` / `*_schemas.py`）。
 
 - **模型**：`security_master`、`trading_calendar`、`raw_market_data`、`market_bars`、`job_runs`、`watchlists`、`watchlist_items`、`alert_rules`/`alert_events`、`ledger_transactions`（含 `source`/`external_ref`）、`ai_*` 证据表、`backtest_runs`、`market_sync_runs`（0008）。
-- **迁移**：`alembic/versions/0001_initial_schema.py` … `0009_ledger_csv_import.py`（**最新 0009**）。
+- **迁移**：`alembic/versions/0001_initial_schema.py` … `0010_users_auth.py`（**最新 0010**）。
 - **Mock 数据**：15 只跨行业股票 + 3 个指数 × 130 交易日确定性日线；含 `ohlc_invalid`/`zero_volume` 异常样本 + 1 条 `mock-alt` 多源冲突样本。
 
 ### 前端 `frontend/`（Next.js 14.2.35 App Router + React 18 + TS 5 + Tailwind 3 + Vitest）
@@ -100,11 +100,11 @@ npm run test                    # vitest
 npm run build
 ```
 
-**最近一次本地验证结果（Phase M）**：
-- Ruff lint/format 通过（85 files formatted）、Mypy 通过
-- Alembic：`0009_ledger_csv_import (head)` 单一 head，`upgrade head --sql` 0008→0009 DDL 正确（`source`/`external_ref`/索引）；PG 集成用例需 CI 的 PostgreSQL 跑升降级往返
-- 后端 `pytest -m 'not integration'`（本机无 PG）：**89 passed**（含 8 个新 CSV/归因单测；39 项 PG 集成/DB 依赖用例在 CI 运行）
-- 前端 typecheck 通过、Vitest **58 passed（18 文件）**、build 成功（9 路由）
+**最近一次本地验证结果（Phase N）**：
+- Ruff lint/format 通过（93 files formatted）、Mypy 通过（60 source files）
+- Alembic：单一 head `0010_users_auth`；`upgrade head --sql` 0009→0010 DDL 正确（`CREATE TABLE users` + `uq_users_username`）；PG 集成用例在 CI 的 PostgreSQL 上跑升降级往返
+- 后端 `pytest -m 'not integration'`（本机无 PG）：**123 passed**（43 项 PG 集成 + 1 项 DB 依赖用例在 CI 运行）
+- 前端 typecheck 通过、Vitest **64 passed（20 文件）**、build 成功（10 路由，含 `/login`）
 - CI 配置在 `.github/workflows/ci.yml`（postgres:16-alpine service，自动 `alembic upgrade head` + `pytest -q`，任何 skipped 即失败）
 
 ---
@@ -128,7 +128,7 @@ npm run build
 - **部署方式**：`.github/workflows/deploy.yml`（**`Deploy (AlphaPilot)`**）—— **tag 触发**（`deploy-v*`，推荐）或手动 `workflow_dispatch`；在服务器上用原生 Docker Compose 构建（无 GHCR），SSH 使用 pinned host key + 专用 deploy key；隔离在 `/opt/alphapilot/AlphaPilot` 与 Compose 项目 `alphapilot`，不改动服务器现有 Nginx/Caddy/其他容器/防火墙。
 - **所需 Secrets**：`SERVER_HOST`、`SERVER_KNOWN_HOSTS`、`SSH_PRIVATE_KEY`；可选 vars：`SERVER_USER`、`SERVER_SSH_PORT`、`ALPHAPILOT_REMOTE_DIR`、`BACKEND_BIND_PORT`、`FRONTEND_BIND_PORT`、`NEXT_PUBLIC_API_BASE_URL`。
 - **部署步骤**：checkout → 预检（compose YAML / smoke_test 语法）→ 打包 tarball → SSH 上传解包 → 确保 `.env.production`（不覆盖）→ `docker compose up -d --build` → `alembic upgrade head` → `seed_mock`（幂等）→ smoke test 与容器健康 → 部署隔离校验（PG 不发布端口）。
-- **已发布 tag**：`deploy-v0.1.0`、`deploy-v0.1.1`、`deploy-v0.2.0`、`deploy-v0.3.0`、`deploy-v0.3.1`、`deploy-v0.4.0`（Phase L 已上线）；**Phase M 待发布 `deploy-v0.5.0`**（含迁移 `0009_ledger_csv_import`，部署会自动 `alembic upgrade head`）。
+- **已发布 tag**：`deploy-v0.1.0`、`deploy-v0.1.1`、`deploy-v0.2.0`、`deploy-v0.3.0`、`deploy-v0.3.1`、`deploy-v0.4.0`、`deploy-v0.5.0`（Phase M 已上线：CI `51508964173` / Deploy `51509245181` 全绿）；**Phase N 待发布 `deploy-v0.6.0`**（含迁移 `0010_users_auth`，部署会自动 `alembic upgrade head`）。
 - 首次部署/升级/备份/回滚/Nginx 反代片段见 `docs/deployment-guide.md`。
 
 ---
@@ -183,17 +183,19 @@ npm run build
   - `GET /data-health`
   - 提醒 / 账本 / AI / 回测 系列端点（`alerts.py` / `ledger.py` / `ai.py` / `backtest.py`）
   - 系统同步：`GET /system/data-source`、`POST /system/sync-now`、**`POST /system/backfill`**、**`GET /system/sync-runs?limit=&offset=`**
-- 组合导入与归因（Phase M）：**`POST /portfolio/import/preview`**、**`POST /portfolio/import/commit`**、**`GET /portfolio/attribution`**
-- **测试**：`backend/tests/` 共 27 个文件（单元 DB-free + `test_pg_*.py` PostgreSQL 集成，需 PG）。
+- 组合导入与归因（Phase M/N）：**`POST /portfolio/import/preview`**、**`POST /portfolio/import/commit`**、**`GET /portfolio/attribution`**（支持 `benchmark_security_id`，含 `industry_weights`/`benchmark_comparison`）
+- 组合回测（Phase N）：**`POST /backtest/portfolio-run`**（2~10 标的等权，只读）
+- 登录认证（Phase N，`AUTH_REQUIRED` 默认 false）：`POST /auth/login`、`POST /auth/logout`、`GET /auth/me`；CLI `python -m app.worker.create_admin`
+- **测试**：`backend/tests/` 共 31 个文件（单元 DB-free + `test_pg_*.py` PostgreSQL 集成，需 PG）。
 
 ---
 
 ## 9. 下一个开发 Agent 的建议顺序
 
-1. **发布 `deploy-v0.5.0`**：确认后 `git push origin main` → 等 CI 绿 → `git tag deploy-v0.5.0 && git push origin deploy-v0.5.0` → 确认 `Deploy (AlphaPilot)` 全部步骤通过（会自动 `alembic upgrade head` 应用 `0009`）→ 线上核对 `/portfolio` 的 CSV 导入（预览→确认）与收益归因展示。
-2. **可选**：扩展 CSV 支持分红/送转/配股等非成交流水行类型。
-3. **可选**：归因按行业维度（`security_master.industry`）聚合与基准对比。
-4. 待用户决策：多用户/认证、专业图表库、更多策略与回测能力 —— 见 `docs/research/OPEN_QUESTIONS.md`。**未经用户确认不要擅自开工，不要破坏性操作/发布（R7）。**
+1. **发布 `deploy-v0.6.0`**：确认后 `git push origin main` → 等 CI 绿（含 43 项 PG 集成、0009↔0010 升降级）→ `git tag deploy-v0.6.0 && git push origin deploy-v0.6.0` → 确认 `Deploy (AlphaPilot)` 全部步骤通过（会自动 `alembic upgrade head` 应用 `0010`）→ 线上核对 `/backtest` 多标的等权组合、`/portfolio` 行业/基准归因、`/login`。
+2. **线上开启登录**（可选）：`.env.production` 配 `AUTH_SECRET_KEY`（≥32 位随机）+ `AUTH_REQUIRED=true` → `docker compose -p alphapilot --env-file .env.production -f docker-compose.prod.yml exec backend python -m app.worker.create_admin` → 重启 backend。
+3. **可选**：启用 BaoStock 兜底（`INSTALL_BAOSTOCK=true` 重建 backend + `MARKET_DATA_FALLBACK_PROVIDER=baostock`）。
+4. 待用户决策：多用户数据隔离、专业图表库、更多策略（再平衡/对冲）与回测能力 —— 见 `docs/research/OPEN_QUESTIONS.md`。**未经用户确认不要擅自开工，不要破坏性操作/发布（R7）。**
 
 ---
 

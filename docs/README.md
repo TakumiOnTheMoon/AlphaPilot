@@ -65,6 +65,7 @@
 | [reports/PHASE_K_COMPLETION_REPORT.md](reports/PHASE_K_COMPLETION_REPORT.md) | **Phase K 完成报告（AKShare 合规启用与每日行情同步）** |
 | [reports/PHASE_L_COMPLETION_REPORT.md](reports/PHASE_L_COMPLETION_REPORT.md) | **Phase L 完成报告（受控历史回填、同步失败告警与风险调整回测）** |
 | [reports/PHASE_M_COMPLETION_REPORT.md](reports/PHASE_M_COMPLETION_REPORT.md) | **Phase M 完成报告（券商 CSV 成交流水导入与组合收益归因）** |
+| [reports/PHASE_N_COMPLETION_REPORT.md](reports/PHASE_N_COMPLETION_REPORT.md) | **Phase N 完成报告（组合深水区 + BaoStock 双源兜底 + 组合回测 + 登录认证）** |
 | [HANDOFF_CONTEXT.md](HANDOFF_CONTEXT.md) | **开发交接上下文（给下一个开发 Agent 的现状快照/接手步骤）** |
 
 ### Phase A 工程文档（新增）
