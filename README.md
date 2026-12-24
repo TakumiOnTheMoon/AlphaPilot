@@ -13,7 +13,8 @@
 |------|------|------|
 | Phase 0–J | 部分 | ✅ 已完成（数据基础 / 研究工作台 / 账本 / AI 证据链与 MCP / 提醒 / AKShare 适配器 / 回测与拟真度 / 板块规则与参数网格） |
 | **Phase K** | **AKShare 合规启用与每日行情同步（个人研究/非商用，默认关闭）** | ✅ 已完成（本地质量门禁通过；默认仍为 Mock 离线模式） |
-| **Phase T** | **盘后自动同步流水线（APScheduler + Advisory Lock）+ 双模式实时报价（Direct 直连 / Ingest 推送 + SSE）** | ✅ 本地完成（默认 `AUTO_SYNC_ENABLED=false` / `REALTIME_QUOTES_MODE=disabled`；未 push/未发布，等待验收） |
+| **Phase T** | **盘后自动同步流水线（APScheduler + Advisory Lock）+ 双模式实时报价（Direct 直连 / Ingest 推送 + SSE）** | ✅ 已发布 `deploy-v0.11.0`（默认关闭安全基线；迁移 `0017_sync_job_runs`） |
+| **Phase U** | **权限收口 + Telegram 实时告警 + 会话安全中心 + 组合策略权重回测/参数热力图 + 安全 CSV 导出** | ✅ 本地完成（默认安全基线不变；未 push/未打 tag，等待验收） |
 
 > 当前系统默认为**单用户本地 Mock 模式**；AKShare 为**可选 opt-in 个人研究/非商用数据源**（需显式安装与双开关启用，详见 `docs/data-sources.md` §5–§6）。系统不接入券商交易接口、不自动下单。
 
@@ -135,6 +136,14 @@ git ls-files | grep -E '\.env(\.|$)'               # 只应出现 *.example
 
 > 红线 R5：`.env.local`、`.env.deploy`、`.env.production`、`*.pem`、`*.key` 均不得提交、不得输出到汇报或日志。
 > 部署与回滚详见 [docs/deployment-guide.md](docs/deployment-guide.md)。
+
+## Phase U：权限收口、Telegram 告警、安全中心、组合回测与安全导出
+
+- **权限收口**：`AUTH_REQUIRED=true` 时除 health/ready、`/auth/me`、登录/登出/Passkey 登录/2FA 校验白名单与独立 `X-Ingest-Token` 的报价 ingest 外，全部业务路由统一 `require_auth`；前端未登录访问受保护页自动重定向 `/login?next=...`（防开放重定向），未登录禁用 ⌘K 与股票搜索。
+- **Telegram 通知（默认关闭）**：`NOTIFY_TELEGRAM_ENABLED=false`、`TELEGRAM_BOT_TOKEN`、`TELEGRAM_CHAT_ID`、`ALERT_NOTIFY_COOLDOWN_MINUTES=30`；仅标准库 `urllib.request`，支持可注入 transport。自动同步结束摘要、实时报价价格类告警（内存冷却 + 站内 `alert_events` + 可选 Telegram）；`GET /system/notification-status`、`POST /system/notification-test`，`/system` 新增通知通道卡片。
+- **安全中心（迁移 `0018_auth_sessions_audit`）**：`auth_sessions` + `auth_audit_logs`；登录/Passkey/2FA/登出写入会话与审计（不记密码/令牌）；`GET /auth/sessions`、`DELETE /auth/sessions/{id}`、`POST /auth/sessions/revoke-others`、`GET /auth/audit-logs`；`/settings/security` 新增活跃会话管理与登录时间线。
+- **组合策略合成与热力图**：`POST /api/v1/backtest/portfolio-combine`（2~5 条已保存回测、共同交易日对齐、权重归一化、相关性矩阵）与 `POST /api/v1/backtest/param-heatmap`（双参数 2~6、≤36 格，识别稳定高原/孤立尖峰）；`/backtest` 新增「组合合成」「参数热力图」Tab 与原生 SVG `ParameterHeatmap`。
+- **安全 CSV 导出**：`GET /api/v1/export/ledger.csv`、`/export/watchlist.csv`、`/export/backtest/{run_id}.csv`（`require_auth`；字符串以 `=`/`+`/`-`/`@` 开头统一前缀 `'` 防公式注入），`/portfolio`、`/watchlist`、`/backtest` 提供导出按钮。
 
 ## 开发约定
 
