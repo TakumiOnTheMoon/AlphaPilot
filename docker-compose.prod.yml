@@ -58,6 +58,10 @@ services:
       AUTH_COOKIE_NAME: ${AUTH_COOKIE_NAME:-alphapilot_session}
       AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
       AUTH_TOKEN_EXPIRE_HOURS: ${AUTH_TOKEN_EXPIRE_HOURS:-12}
+      # Phase O: optional Passkey/WebAuthn (rp id must match the HTTPS site domain in prod)
+      WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-localhost}
+      WEBAUTHN_RP_NAME: ${WEBAUTHN_RP_NAME:-AlphaPilot}
+      WEBAUTHN_ORIGIN: "${WEBAUTHN_ORIGIN:-http://localhost:3000,http://127.0.0.1:3000,https://alpha.takumionthemoon.top}"
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-alphapilot}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-alphapilot}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"

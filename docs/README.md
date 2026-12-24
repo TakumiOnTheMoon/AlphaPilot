@@ -1,7 +1,7 @@
 # AlphaPilot 文档地图
 
 > 规范优先级：**AGENTS.md > README.md > docs/**。文档与实现同步；只改代码不更新文档视为缺陷。
-> 当前已完成 **Phase A / Phase B / Phase C / Phase D / Phase E / Phase F / Phase G / Phase H / Phase J / Phase K / Phase L**
+> 当前已完成 **Phase A / Phase B / Phase C / Phase D / Phase E / Phase F / Phase G / Phase H / Phase J / Phase K / Phase L / Phase M / Phase N / Phase O**
 > （默认 Mock 数据，AKShare 仅可选个人研究/非商用）；文档与实现同步更新。
 
 ## 文档索引
@@ -66,6 +66,7 @@
 | [reports/PHASE_L_COMPLETION_REPORT.md](reports/PHASE_L_COMPLETION_REPORT.md) | **Phase L 完成报告（受控历史回填、同步失败告警与风险调整回测）** |
 | [reports/PHASE_M_COMPLETION_REPORT.md](reports/PHASE_M_COMPLETION_REPORT.md) | **Phase M 完成报告（券商 CSV 成交流水导入与组合收益归因）** |
 | [reports/PHASE_N_COMPLETION_REPORT.md](reports/PHASE_N_COMPLETION_REPORT.md) | **Phase N 完成报告（组合深水区 + BaoStock 双源兜底 + 组合回测 + 登录认证）** |
+| [reports/PHASE_O_COMPLETION_REPORT.md](reports/PHASE_O_COMPLETION_REPORT.md) | **Phase O 完成报告（可选 TOTP 2FA + Passkey 登录 + 交易日志统计 + 扩展告警 + 选股器）** |
 | [HANDOFF_CONTEXT.md](HANDOFF_CONTEXT.md) | **开发交接上下文（给下一个开发 Agent 的现状快照/接手步骤）** |
 
 ### Phase A 工程文档（新增）
