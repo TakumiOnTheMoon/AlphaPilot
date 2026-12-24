@@ -19,13 +19,17 @@ from app.api.schemas import (
     DataHealthResponse,
     JobRunOut,
     MarketOverview,
+    MarketSearchItem,
+    MarketSearchResponse,
     ProviderHealthOut,
     SecurityDetail,
     SecurityListResponse,
     SecuritySummary,
     WatchlistItemCreate,
     WatchlistItemOut,
+    WatchlistItemUpdate,
     WatchlistOut,
+    WatchlistTagsIn,
 )
 from app.core.config import get_settings
 from app.db.models import (
@@ -34,6 +38,12 @@ from app.db.models import (
     SecurityMaster,
     Watchlist,
     WatchlistItem,
+)
+from app.domain.watchlist_tags import (
+    append_tags,
+    normalize_note,
+    normalize_tags,
+    remove_tag,
 )
 from app.providers.factory import get_market_data_provider
 
@@ -217,6 +227,50 @@ def list_securities(
     )
 
 
+@router.get("/market/search", response_model=MarketSearchResponse)
+def market_search(
+    q: str = Query(default="", max_length=64, description="本地代码/名称模糊搜索（零外网请求）"),
+    db: Session = Depends(get_db),
+) -> MarketSearchResponse:
+    """Lightweight local security search over stored master data (max 10, no network)."""
+    keyword = q.strip()
+    if not keyword:
+        return MarketSearchResponse(query="", items=[], total=0, limit=10)
+    like = f"%{keyword}%"
+    condition = (SecurityMaster.code.ilike(like)) | (SecurityMaster.name.ilike(like))
+    total = (
+        db.execute(select(func.count()).select_from(SecurityMaster).where(condition)).scalar() or 0
+    )
+    rows = (
+        db.execute(
+            select(SecurityMaster)
+            .where(condition)
+            .order_by(SecurityMaster.code, SecurityMaster.security_id)
+            .limit(10)
+        )
+        .scalars()
+        .all()
+    )
+    items: list[MarketSearchItem] = []
+    for sec in rows:
+        summary = _summary(sec, db)
+        items.append(
+            MarketSearchItem(
+                security_id=sec.security_id,
+                code=sec.code,
+                exchange=sec.exchange,
+                name=sec.name,
+                security_type=sec.security_type,
+                industry=sec.industry,
+                latest_close=summary.latest_close,
+                latest_trade_date=summary.latest_trade_date,
+                change_pct=summary.change_pct,
+                quality_status=summary.quality_status,
+            )
+        )
+    return MarketSearchResponse(query=keyword, items=items, total=total, limit=10)
+
+
 # ---------- security detail ----------
 
 
@@ -300,6 +354,7 @@ def _default_watchlist(db: Session) -> Watchlist:
 
 def _watchlist_item_out(item: WatchlistItem, sec: SecurityMaster, db: Session) -> WatchlistItemOut:
     summary = _summary(sec, db)
+    tags = list(item.tags_json or [])
     return WatchlistItemOut(
         id=item.id,
         security_id=item.security_id,
@@ -312,6 +367,8 @@ def _watchlist_item_out(item: WatchlistItem, sec: SecurityMaster, db: Session) -
         quality_status=summary.quality_status,
         sort_order=item.sort_order,
         note=item.note,
+        tags=tags,
+        tags_json=tags,
         added_at=item.added_at,
     )
 
@@ -346,6 +403,13 @@ def add_watchlist_item(
     _auth: CurrentUser = Depends(require_auth),
 ) -> WatchlistItemOut:
     sec = _expect(payload.security_id, db)
+    try:
+        note = normalize_note(payload.note)
+        tags = normalize_tags(payload.tags)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422, detail={"error": {"code": "validation_error", "message": str(exc)}}
+        ) from exc
     wl = _default_watchlist(db)
     existing = (
         db.execute(
@@ -357,15 +421,99 @@ def add_watchlist_item(
         .first()
     )
     if existing is not None:
+        if payload.note is not None:
+            existing.note = note
+        if payload.tags:
+            existing.tags_json = append_tags(existing.tags_json or [], tags)
         db.commit()
         return _watchlist_item_out(existing, sec, db)
     item = WatchlistItem(
         watchlist_id=wl.id,
         security_id=sec.security_id,
         sort_order=payload.sort_order,
-        note=payload.note,
+        note=note,
+        tags_json=tags,
     )
     db.add(item)
+    db.commit()
+    db.refresh(item)
+    return _watchlist_item_out(item, sec, db)
+
+
+def _expect_watchlist_item(item_id: int, db: Session) -> WatchlistItem:
+    item = db.get(WatchlistItem, item_id)
+    if item is None:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "error": {"code": "not_found", "message": f"watchlist item {item_id} not found"}
+            },
+        )
+    return item
+
+
+@router.patch("/watchlists/items/{item_id}", response_model=WatchlistItemOut)
+def update_watchlist_item(
+    item_id: int,
+    payload: WatchlistItemUpdate,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> WatchlistItemOut:
+    """Update note/tags for a watchlist item (configuration only, never ledger/trades)."""
+    item = _expect_watchlist_item(item_id, db)
+    sec = _expect(item.security_id, db)
+    try:
+        if "note" in payload.model_fields_set:
+            item.note = normalize_note(payload.note)
+        if payload.tags is not None:
+            item.tags_json = normalize_tags(payload.tags)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422, detail={"error": {"code": "validation_error", "message": str(exc)}}
+        ) from exc
+    db.commit()
+    db.refresh(item)
+    return _watchlist_item_out(item, sec, db)
+
+
+@router.post("/watchlists/items/{item_id}/tags", response_model=WatchlistItemOut)
+def append_watchlist_item_tags(
+    item_id: int,
+    payload: WatchlistTagsIn,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> WatchlistItemOut:
+    """Append tags to a watchlist item (deduped, max 8)."""
+    item = _expect_watchlist_item(item_id, db)
+    sec = _expect(item.security_id, db)
+    try:
+        added = normalize_tags(payload.tags)
+        item.tags_json = append_tags(item.tags_json or [], added)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422, detail={"error": {"code": "validation_error", "message": str(exc)}}
+        ) from exc
+    db.commit()
+    db.refresh(item)
+    return _watchlist_item_out(item, sec, db)
+
+
+@router.delete("/watchlists/items/{item_id}/tags/{tag}", response_model=WatchlistItemOut)
+def delete_watchlist_item_tag(
+    item_id: int,
+    tag: str,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> WatchlistItemOut:
+    """Remove a single tag from a watchlist item."""
+    item = _expect_watchlist_item(item_id, db)
+    sec = _expect(item.security_id, db)
+    try:
+        item.tags_json = remove_tag(item.tags_json or [], tag)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422, detail={"error": {"code": "validation_error", "message": str(exc)}}
+        ) from exc
     db.commit()
     db.refresh(item)
     return _watchlist_item_out(item, sec, db)

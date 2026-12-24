@@ -90,6 +90,8 @@ export interface WatchlistItemOut {
   quality_status: string | null;
   sort_order: number;
   note: string | null;
+  tags?: string[];
+  tags_json?: string[];
   added_at: string;
 }
 
@@ -205,6 +207,14 @@ function postJson<T>(path: string, body: unknown): Promise<T> {
 
 function deleteJson<T>(path: string): Promise<T> {
   return request<T>(path, { method: "DELETE" });
+}
+
+function patchJson<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
 }
 
 export function fetchHealth(): Promise<HealthResponse> {
@@ -324,12 +334,61 @@ export function fetchWatchlists(): Promise<WatchlistOut[]> {
   return getJson<WatchlistOut[]>("/api/v1/watchlists");
 }
 
-export function addWatchlistItem(securityId: number, note?: string): Promise<WatchlistItemOut> {
-  return postJson<WatchlistItemOut>("/api/v1/watchlists/items", { security_id: securityId, note });
+export function addWatchlistItem(
+  securityId: number,
+  note?: string,
+  tags?: string[],
+): Promise<WatchlistItemOut> {
+  return postJson<WatchlistItemOut>("/api/v1/watchlists/items", {
+    security_id: securityId,
+    note,
+    tags: tags ?? [],
+  });
+}
+
+export function updateWatchlistItem(
+  itemId: number,
+  payload: { note?: string | null; tags?: string[] },
+): Promise<WatchlistItemOut> {
+  return patchJson<WatchlistItemOut>(`/api/v1/watchlists/items/${itemId}`, payload);
+}
+
+export function appendWatchlistTags(itemId: number, tags: string[]): Promise<WatchlistItemOut> {
+  return postJson<WatchlistItemOut>(`/api/v1/watchlists/items/${itemId}/tags`, { tags });
+}
+
+export function removeWatchlistTag(itemId: number, tag: string): Promise<WatchlistItemOut> {
+  return deleteJson<WatchlistItemOut>(
+    `/api/v1/watchlists/items/${itemId}/tags/${encodeURIComponent(tag)}`,
+  );
 }
 
 export function removeWatchlistItem(itemId: number): Promise<{ deleted: boolean; id: number }> {
   return deleteJson<{ deleted: boolean; id: number }>(`/api/v1/watchlists/items/${itemId}`);
+}
+
+export interface MarketSearchItem {
+  security_id: number;
+  code: string;
+  exchange: string;
+  name: string;
+  security_type: string;
+  industry: string | null;
+  latest_close: number | null;
+  latest_trade_date: string | null;
+  change_pct: number | null;
+  quality_status: string | null;
+}
+
+export interface MarketSearchResponse {
+  query: string;
+  items: MarketSearchItem[];
+  total: number;
+  limit: number;
+}
+
+export function searchMarketSecurities(q: string): Promise<MarketSearchResponse> {
+  return getJson<MarketSearchResponse>(`/api/v1/market/search?q=${encodeURIComponent(q)}`);
 }
 
 export function fetchDataHealth(): Promise<DataHealthResponse> {

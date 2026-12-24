@@ -84,6 +84,8 @@ class WatchlistItemOut(BaseModel):
     quality_status: str | None = None
     sort_order: int
     note: str | None = None
+    tags: list[str] = Field(default_factory=list)
+    tags_json: list[str] = Field(default_factory=list)
     added_at: datetime
 
 
@@ -98,6 +100,36 @@ class WatchlistItemCreate(BaseModel):
     security_id: int
     note: str | None = None
     sort_order: int = 0
+    tags: list[str] = Field(default_factory=list)
+
+
+class WatchlistItemUpdate(BaseModel):
+    note: str | None = None
+    tags: list[str] | None = None
+
+
+class WatchlistTagsIn(BaseModel):
+    tags: list[str] = Field(default_factory=list)
+
+
+class MarketSearchItem(BaseModel):
+    security_id: int
+    code: str
+    exchange: str
+    name: str
+    security_type: str
+    industry: str | None = None
+    latest_close: float | None = None
+    latest_trade_date: date | None = None
+    change_pct: float | None = None
+    quality_status: str | None = None
+
+
+class MarketSearchResponse(BaseModel):
+    query: str
+    items: list[MarketSearchItem]
+    total: int
+    limit: int = 10
 
 
 class MarketOverview(BaseModel):

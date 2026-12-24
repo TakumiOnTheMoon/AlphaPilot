@@ -15,6 +15,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -183,12 +184,14 @@ class WatchlistItem(Base, TimestampMixin):
     )
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    tags_json: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     added_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
 
     __table_args__ = (
         UniqueConstraint("watchlist_id", "security_id", name="uq_watchlist_items_wl_sec"),
+        Index("ix_watchlist_items_tags_json", "tags_json", postgresql_using="gin"),
     )
 
 

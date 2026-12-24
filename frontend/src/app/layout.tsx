@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import CommandPalette from "@/components/CommandPalette";
 import { Nav } from "@/components/Nav";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import "./globals.css";
@@ -20,6 +21,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-screen bg-[var(--ap-bg)] text-[var(--ap-fg)] antialiased">
         <ThemeProvider>
           <Nav />
+          <CommandPalette />
           <div className="min-h-[calc(100vh-3.5rem)] lg:pl-60">{children}</div>
         </ThemeProvider>
       </body>

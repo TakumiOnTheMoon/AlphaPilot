@@ -108,12 +108,25 @@ export default function CorrelationCard({
               </button>
             </div>
           )}
-          {state === "ok" && data && data.insufficient_data && (
-            <p data-testid="correlation-insufficient" className="text-xs text-amber-600 dark:text-amber-400">
-              {data.note || "共同有效交易日不足，暂无相关性矩阵。"}
-            </p>
-          )}
-          {state === "ok" && data && !data.insufficient_data && (
+          {state === "ok" &&
+            data &&
+            (data.insufficient_data ||
+              !Array.isArray(data.matrix) ||
+              data.matrix.length === 0 ||
+              !Array.isArray(data.symbols)) && (
+              <p
+                data-testid="correlation-insufficient"
+                className="text-xs text-amber-600 dark:text-amber-400"
+              >
+                {data.note || "共同有效交易日不足，暂无相关性矩阵。"}
+              </p>
+            )}
+          {state === "ok" &&
+            data &&
+            !data.insufficient_data &&
+            Array.isArray(data.matrix) &&
+            data.matrix.length > 0 &&
+            Array.isArray(data.symbols) && (
             <>
               <CorrelationMatrixChart
                 symbols={data.symbols}

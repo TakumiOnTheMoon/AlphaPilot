@@ -32,7 +32,110 @@ pytestmark = [
 ]
 
 
-def test_walk_forward_and_monte_carlo_api_read_only():
+def test_migration_0016_roundtrip():
+    """0016_watchlist_tags must add/drop watchlist_items.tags_json with a GIN index."""
+    from alembic.config import Config
+    from sqlalchemy import inspect
+
+    from alembic import command
+    from app.db.session import get_engine
+
+    cfg = Config("alembic.ini")
+    command.downgrade(cfg, "0015_screener_presets")
+    cols = {c["name"] for c in inspect(get_engine()).get_columns("watchlist_items")}
+    assert "tags_json" not in cols
+    assert "note" in cols
+
+    command.upgrade(cfg, "head")
+    insp = inspect(get_engine())
+    cols = {c["name"] for c in insp.get_columns("watchlist_items")}
+    assert "tags_json" in cols
+    indexes = {idx["name"] for idx in insp.get_indexes("watchlist_items")}
+    assert "ix_watchlist_items_tags_json" in indexes
+
+
+def test_watchlist_tags_notes_and_market_search_api():
+    from urllib.parse import quote
+
+    from fastapi.testclient import TestClient
+
+    from app.db.models import LedgerTransaction
+    from app.db.session import session_scope
+    from app.main import app
+    from app.worker.seed_mock import seed_mock_data
+
+    seed_mock_data()
+    client = TestClient(app)
+    with session_scope() as session:
+        tx_before = session.query(LedgerTransaction).count()
+    securities = client.get("/api/v1/securities", params={"limit": 50}).json()["items"]
+    stock = next(s for s in securities if s["security_type"] == "stock")
+
+    created = client.post(
+        "/api/v1/watchlists/items",
+        json={
+            "security_id": stock["security_id"],
+            "note": "关注突破",
+            "tags": ["#龙头", " 龙头 ", "低估值"],
+        },
+    )
+    assert created.status_code == 201, created.text
+    item = created.json()
+    assert item["note"] == "关注突破"
+    assert item["tags"] == ["龙头", "低估值"]
+    assert item["tags_json"] == ["龙头", "低估值"]
+    item_id = item["id"]
+
+    appended = client.post(
+        f"/api/v1/watchlists/items/{item_id}/tags", json={"tags": ["观察", "龙头"]}
+    )
+    assert appended.status_code == 200, appended.text
+    assert appended.json()["tags"] == ["龙头", "低估值", "观察"]
+
+    patched = client.patch(
+        f"/api/v1/watchlists/items/{item_id}",
+        json={"note": " 等待回踩 ", "tags": ["核心", "低估值"]},
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["note"] == "等待回踩"
+    assert patched.json()["tags"] == ["核心", "低估值"]
+
+    removed = client.delete(f"/api/v1/watchlists/items/{item_id}/tags/{quote('低估值')}")
+    assert removed.status_code == 200, removed.text
+    assert removed.json()["tags"] == ["核心"]
+
+    bad = client.patch(
+        f"/api/v1/watchlists/items/{item_id}", json={"tags": [f"t{i}" for i in range(9)]}
+    )
+    assert bad.status_code == 422
+    missing = client.patch("/api/v1/watchlists/items/999999999", json={"note": "x"})
+    assert missing.status_code == 404
+
+    listed = client.get("/api/v1/watchlists")
+    assert listed.status_code == 200
+    found = next(it for wl in listed.json() for it in wl["items"] if it["id"] == item_id)
+    assert found["tags"] == ["核心"]
+    assert found["note"] == "等待回踩"
+
+    by_code = client.get("/api/v1/market/search", params={"q": stock["code"][:4]})
+    assert by_code.status_code == 200, by_code.text
+    assert 1 <= len(by_code.json()["items"]) <= 10
+    assert any(it["security_id"] == stock["security_id"] for it in by_code.json()["items"])
+    by_name = client.get("/api/v1/market/search", params={"q": stock["name"][:1]})
+    assert by_name.status_code == 200
+    empty = client.get("/api/v1/market/search", params={"q": "   "})
+    assert empty.status_code == 200
+    assert empty.json()["items"] == []
+    none = client.get("/api/v1/market/search", params={"q": "不存在标的XYZ"})
+    assert none.status_code == 200
+    assert none.json()["items"] == []
+    assert created.json()["added_at"]
+
+    # cleanup so other tests start from a clean watchlist item state
+    client.delete(f"/api/v1/watchlists/items/{item_id}")
+    with session_scope() as session:
+        assert session.query(LedgerTransaction).count() == tx_before
+
     from fastapi.testclient import TestClient
 
     from app.db.models import LedgerTransaction
