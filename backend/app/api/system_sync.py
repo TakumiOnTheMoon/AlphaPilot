@@ -9,23 +9,29 @@ from __future__ import annotations
 import importlib.util
 import math
 from datetime import UTC, datetime
+from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
 from app.api.system_sync_schemas import (
+    BackfillRequest,
     DataSourceResponse,
     SyncErrorOut,
     SyncNowResponse,
+    SyncRunListResponse,
     SyncRunOut,
 )
 from app.core.config import get_settings
 from app.db.models import MarketSyncRun
 from app.providers.akshare import AKShareProvider
 from app.providers.factory import get_market_data_provider
-from app.worker.market_sync import run_akshare_market_sync
+from app.worker.market_sync import (
+    run_akshare_market_sync,
+    validate_backfill_range,
+)
 
 router = APIRouter(tags=["system"])
 
@@ -128,3 +134,66 @@ def sync_now(db: Session = Depends(get_db)) -> SyncNowResponse:
     else:
         message = f"同步完成，写入 {outcome.bars_written} 条日线"
     return SyncNowResponse(message=message, sync=_sync_run_out(run))
+
+
+@router.post("/system/backfill", response_model=SyncNowResponse)
+def backfill(payload: BackfillRequest, db: Session = Depends(get_db)) -> SyncNowResponse:
+    """Controlled historical backfill (AKShare only; bounded span; audited)."""
+    settings = get_settings()
+    provider = get_market_data_provider()
+    if settings.is_mock_provider:
+        raise _error(
+            400,
+            "mock_mode",
+            "当前为 Mock 离线数据模式，无法历史回填；需显式启用 AKShare（仅限个人研究/非商用）。",
+        )
+    health = provider.health_check()
+    if not health.healthy:
+        raise _error(400, "akshare_unavailable", health.message)
+    try:
+        validate_backfill_range(payload.start_date, payload.end_date)
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
+
+    key = f"akshare-backfill:{int(datetime.now(UTC).timestamp())}:{uuid4().hex[:8]}"
+    active_provider = provider if isinstance(provider, AKShareProvider) else None
+    outcome = run_akshare_market_sync(
+        trigger="backfill",
+        idempotency_key=key,
+        provider=active_provider,
+        security_codes=payload.security_codes,
+        start_date=payload.start_date,
+        end_date=payload.end_date,
+    )
+    if outcome.job_status == "skipped":
+        raise _error(409, "sync_duplicate", "已有同步或回填任务正在执行，请稍后重试")
+    run = db.get(MarketSyncRun, outcome.sync_run_id) if outcome.sync_run_id else None
+    if run is None:
+        raise _error(502, "sync_failed", outcome.error or "回填失败，请查看系统日志")
+    if outcome.status == "failed":
+        message = "回填失败，请查看同步审计日志"
+    elif outcome.status == "partial":
+        message = f"部分回填完成（{len(outcome.errors)} 个标的失败）"
+    else:
+        message = f"回填完成，写入 {outcome.bars_written} 条日线"
+    return SyncNowResponse(message=message, sync=_sync_run_out(run))
+
+
+@router.get("/system/sync-runs", response_model=SyncRunListResponse)
+def list_sync_runs(
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+) -> SyncRunListResponse:
+    """Paginated sync/backfill audit history (newest first)."""
+    total = db.execute(select(func.count()).select_from(MarketSyncRun)).scalar() or 0
+    rows = (
+        db.execute(
+            select(MarketSyncRun).order_by(MarketSyncRun.id.desc()).limit(limit).offset(offset)
+        )
+        .scalars()
+        .all()
+    )
+    return SyncRunListResponse(
+        items=[_sync_run_out(r) for r in rows], total=total, limit=limit, offset=offset
+    )

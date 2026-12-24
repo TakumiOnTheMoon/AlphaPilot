@@ -52,6 +52,10 @@ class Settings(BaseSettings):
     akshare_sync_cooldown_sec: int = 60
     akshare_sync_indices: str = "000001.SH,000300.SH,399006.SZ"
     akshare_sync_timeout_seconds: float = 120.0
+    akshare_backfill_timeout_seconds: float = 300.0
+
+    # Phase L: risk-adjusted backtest ratio annual risk-free rate (default 2.0%).
+    backtest_risk_free_rate: float = Field(default=0.02, ge=0, le=0.2)
 
     @property
     def is_postgres(self) -> bool:

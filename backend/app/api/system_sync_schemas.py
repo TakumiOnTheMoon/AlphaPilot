@@ -1,8 +1,8 @@
-"""Phase K schemas for data-source status and manual sync."""
+"""Phase K/L schemas for data-source status, manual sync, backfill and audit log."""
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
@@ -45,3 +45,18 @@ class DataSourceResponse(BaseModel):
 class SyncNowResponse(BaseModel):
     message: str
     sync: SyncRunOut
+
+
+class BackfillRequest(BaseModel):
+    """Controlled historical backfill (Phase L): bounded span, optional targets."""
+
+    security_codes: list[str] | None = Field(default=None, max_length=50)
+    start_date: date
+    end_date: date
+
+
+class SyncRunListResponse(BaseModel):
+    items: list[SyncRunOut]
+    total: int
+    limit: int
+    offset: int

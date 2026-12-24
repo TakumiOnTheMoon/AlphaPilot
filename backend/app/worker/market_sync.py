@@ -7,7 +7,9 @@ Every execution is audited in `market_sync_runs` and linked to `job_runs` (ADR-0
 
 from __future__ import annotations
 
+import threading
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
@@ -19,7 +21,13 @@ from sqlalchemy import func, select
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.db.enums import JobStatus
-from app.db.models import MarketBar, MarketSyncRun, SecurityMaster, WatchlistItem
+from app.db.models import (
+    AlertEvent,
+    MarketBar,
+    MarketSyncRun,
+    SecurityMaster,
+    WatchlistItem,
+)
 from app.db.session import session_scope
 from app.providers.akshare import SHANGHAI_TZ, AKShareProvider
 from app.providers.contracts import BarDTO
@@ -29,6 +37,11 @@ from app.worker.runner import run_job
 logger = get_logger(__name__)
 
 SYNC_JOB_ID = "akshare_market_sync"
+MAX_BACKFILL_SPAN_DAYS = 365
+SYNC_ALERT_RULE_NAME = "行情同步异常"
+# Process-local single-flight guard: scheduler + API share one backend process, so this
+# prevents overlapping sync/backfill bursts before `run_job` idempotency is even reached.
+_SYNC_EXECUTION_LOCK = threading.Lock()
 
 
 @dataclass
@@ -95,6 +108,83 @@ def _sync_targets(session) -> list[tuple[SecurityMaster, bool]]:
     return targets
 
 
+def validate_backfill_range(start_date: date, end_date: date, *, today: date | None = None) -> None:
+    """Enforce a bounded, historical-only backfill window (Phase L)."""
+    current = today or datetime.now(SHANGHAI_TZ).date()
+    if start_date > end_date:
+        raise ValueError("start_date 不能晚于 end_date")
+    if end_date > current:
+        raise ValueError("end_date 不能晚于今天")
+    if (end_date - start_date).days > MAX_BACKFILL_SPAN_DAYS:
+        raise ValueError(f"单次回填跨度不能超过 {MAX_BACKFILL_SPAN_DAYS} 天")
+
+
+def resolve_backfill_targets(
+    session, security_codes: Sequence[str] | None
+) -> tuple[list[tuple[SecurityMaster, bool]], list[dict[str, str]]]:
+    """Resolve optional explicit backfill codes; empty falls back to sync defaults."""
+    if not security_codes:
+        return _sync_targets(session), []
+    configured_indices = set(parse_index_targets(get_settings().akshare_sync_indices))
+    targets: list[tuple[SecurityMaster, bool]] = []
+    errors: list[dict[str, str]] = []
+    seen: set[int] = set()
+    for raw in security_codes:
+        token = str(raw).strip().upper()
+        if not token:
+            continue
+        sec: SecurityMaster | None = None
+        if "." in token:
+            code, _, exchange = token.partition(".")
+            if not (len(code) == 6 and code.isdigit() and exchange in {"SH", "SZ", "BJ"}):
+                errors.append(
+                    {
+                        "target": token,
+                        "error": "无效的标的代码格式（需为 CODE.EXCHANGE，例如 600000.SH）",
+                    }
+                )
+                continue
+            sec = session.execute(
+                select(SecurityMaster).where(
+                    SecurityMaster.code == code, SecurityMaster.exchange == exchange
+                )
+            ).scalar_one_or_none()
+            if sec is None and (code, exchange) in configured_indices:
+                sec = SecurityMaster(
+                    code=code,
+                    exchange=exchange,
+                    name=f"指数 {code}",
+                    security_type="index",
+                    source="akshare",
+                )
+                session.add(sec)
+                session.flush()
+        else:
+            code = token
+            if not (len(code) == 6 and code.isdigit()):
+                errors.append({"target": token, "error": "无效的标的代码格式"})
+                continue
+            matches = (
+                session.execute(
+                    select(SecurityMaster)
+                    .where(SecurityMaster.code == code)
+                    .order_by(SecurityMaster.security_id)
+                )
+                .scalars()
+                .all()
+            )
+            if matches:
+                sec = matches[0]
+        if sec is None:
+            errors.append({"target": token, "error": "未知标的（security_master 不存在）"})
+            continue
+        if sec.security_id in seen:
+            continue
+        seen.add(sec.security_id)
+        targets.append((sec, sec.security_type == "index"))
+    return targets, errors
+
+
 def _incremental_start(session, sec: SecurityMaster, adjust: str) -> date:
     """Fetch recent window; overlap 3 days with previous akshare bars to fill gaps."""
     settings = get_settings()
@@ -117,16 +207,60 @@ def _fetch_target_bars(
     sec: SecurityMaster,
     is_index: bool,
     start: date,
+    end: date,
     adjust: str,
 ) -> list[BarDTO]:
-    today = datetime.now(SHANGHAI_TZ).date()
     if is_index:
-        bars = provider.get_index_daily_bars(sec.code, sec.exchange, start=start, end=today)
+        bars = provider.get_index_daily_bars(sec.code, sec.exchange, start=start, end=end)
     else:
-        bars = provider.get_daily_bars(
-            sec.code, sec.exchange, start=start, end=today, adjust=adjust
+        bars = provider.get_daily_bars(sec.code, sec.exchange, start=start, end=end, adjust=adjust)
+    return [b for b in bars if start <= b.trade_date <= end]
+
+
+def _notify_sync_failure_if_needed(session, run: MarketSyncRun) -> None:
+    """Reuse Phase E `alert_events` for failed/partial sync notifications (Phase L)."""
+    if run.status not in {"failed", "partial"}:
+        return
+    key = f"market-sync:{run.id}:{run.status}"
+    exists = session.execute(select(AlertEvent.id).where(AlertEvent.idempotency_key == key)).first()
+    if exists is not None:
+        return
+    finished = run.finished_at or datetime.now(UTC)
+    details = "; ".join(
+        f"{e.get('target', '*')}: {e.get('error', '')}" for e in (run.errors or [])[:3]
+    )
+    label = "失败" if run.status == "failed" else "部分失败"
+    message = (
+        f"AKShare {run.trigger} 同步{label}：目标 {run.targets_count}，"
+        f"写入 {run.bars_written} 条日线"
+        + (f"；错误：{details}" if details else "")
+        + f"（sync_run #{run.id}）"
+    )
+    evidence_ref = {
+        "table": "market_sync_runs",
+        "record_id": run.id,
+        "source": "akshare",
+        "revision": 0,
+        "disclosed_at": finished.isoformat(),
+        "captured_at": finished.isoformat(),
+        "quality_status": run.status,
+        "field": "status",
+    }
+    session.add(
+        AlertEvent(
+            rule_id=None,
+            rule_name=SYNC_ALERT_RULE_NAME,
+            security_id=None,
+            triggered_at=finished,
+            business_time=None,
+            disclosed_at=None,
+            idempotency_key=key,
+            message=message,
+            evidence_refs=[evidence_ref],
+            channel="in_app",
+            is_read=False,
         )
-    return [b for b in bars if start <= b.trade_date <= today]
+    )
 
 
 def _record_failed_sync(
@@ -152,6 +286,7 @@ def _record_failed_sync(
             )
             session.add(run)
             session.flush()
+            _notify_sync_failure_if_needed(session, run)
             return run.id
     except Exception as exc:  # noqa: BLE001
         logger.warning("failed to persist market_sync_runs audit: %s", exc)
@@ -163,8 +298,50 @@ def run_akshare_market_sync(
     trigger: str = "manual",
     idempotency_key: str | None = None,
     provider: AKShareProvider | None = None,
+    security_codes: Sequence[str] | None = None,
+    start_date: date | None = None,
+    end_date: date | None = None,
 ) -> SyncOutcome:
-    """Run an idempotent AKShare sync over watchlist stocks + configured indices."""
+    """Run an idempotent AKShare sync or controlled historical backfill.
+
+    `trigger="backfill"` requires `start_date`/`end_date`; other triggers run the
+    incremental lookback window. A process-local single-flight lock prevents
+    overlapping sync/backfill bursts in addition to `run_job` idempotency.
+    """
+    if trigger == "backfill":
+        if start_date is None or end_date is None:
+            raise ValueError("回填必须同时指定 start_date 与 end_date")
+        validate_backfill_range(start_date, end_date)
+    elif start_date is not None or end_date is not None:
+        raise ValueError("仅 backfill 触发方式支持 start_date/end_date")
+    if not _SYNC_EXECUTION_LOCK.acquire(blocking=False):
+        return SyncOutcome(
+            status="skipped",
+            job_status=JobStatus.SKIPPED.value,
+            error="已有行情同步/回填任务正在执行，请稍后重试",
+        )
+    try:
+        return _run_akshare_market_sync_locked(
+            trigger=trigger,
+            idempotency_key=idempotency_key,
+            provider=provider,
+            security_codes=security_codes,
+            start_date=start_date,
+            end_date=end_date,
+        )
+    finally:
+        _SYNC_EXECUTION_LOCK.release()
+
+
+def _run_akshare_market_sync_locked(
+    *,
+    trigger: str,
+    idempotency_key: str | None,
+    provider: AKShareProvider | None,
+    security_codes: Sequence[str] | None,
+    start_date: date | None,
+    end_date: date | None,
+) -> SyncOutcome:
     settings = get_settings()
     active_provider = provider or AKShareProvider()
     key = idempotency_key or f"akshare-sync:{trigger}:{uuid4().hex}"
@@ -179,14 +356,24 @@ def run_akshare_market_sync(
         succeeded = 0
         targets: list[tuple[SecurityMaster, bool]] = []
         with session_scope() as session:
-            targets = _sync_targets(session)
+            resolution_errors: list[dict[str, str]] = []
+            if security_codes is not None:
+                targets, resolution_errors = resolve_backfill_targets(session, security_codes)
+            else:
+                targets = _sync_targets(session)
+            errors.extend(resolution_errors)
             for sec, is_index in targets:
                 label = f"{sec.code}.{sec.exchange}"
                 try:
                     bar_adjust = "none" if is_index else settings.akshare_adjust
-                    start = _incremental_start(session, sec, bar_adjust)
+                    if trigger == "backfill":
+                        assert start_date is not None and end_date is not None
+                        start, end = start_date, end_date
+                    else:
+                        start = _incremental_start(session, sec, bar_adjust)
+                        end = datetime.now(SHANGHAI_TZ).date()
                     raw_bars = _fetch_target_bars(
-                        active_provider, sec, is_index, start, settings.akshare_adjust
+                        active_provider, sec, is_index, start, end, settings.akshare_adjust
                     )
                     accepted, rejected = filter_quality_bars(raw_bars)
                     if rejected:
@@ -204,6 +391,7 @@ def run_akshare_market_sync(
                 status = "partial"
             else:
                 status = "failed"
+            targets_count = len(targets) + len(resolution_errors)
             sync_run = MarketSyncRun(
                 provider="akshare",
                 trigger=trigger,
@@ -211,16 +399,17 @@ def run_akshare_market_sync(
                 started_at=started,
                 finished_at=datetime.now(UTC),
                 duration_ms=int((time.monotonic() - started_mono) * 1000),
-                targets_count=len(targets),
+                targets_count=targets_count,
                 bars_written=written,
                 errors=errors,
                 job_run_id=run_id,
             )
             session.add(sync_run)
             session.flush()
+            _notify_sync_failure_if_needed(session, sync_run)
             sync_ids.append(sync_run.id)
         outcome.status = status
-        outcome.targets_count = len(targets)
+        outcome.targets_count = targets_count
         outcome.bars_written = written
         outcome.errors = errors
         return written
@@ -229,7 +418,11 @@ def run_akshare_market_sync(
         "akshare_market_sync",
         key,
         operation,
-        timeout_seconds=settings.akshare_sync_timeout_seconds,
+        timeout_seconds=(
+            settings.akshare_backfill_timeout_seconds
+            if trigger == "backfill"
+            else settings.akshare_sync_timeout_seconds
+        ),
         max_attempts=1,
     )
     outcome.job_status = result.status
