@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter
+from fastapi.responses import JSONResponse
 
 from app.core.config import get_settings
 from app.core.logging import get_logger
@@ -39,3 +40,39 @@ def ready() -> dict:
         "database_reachable": db_ok,
         "database_error": db_error,
     }
+
+
+# ---- A05: standardized liveness / readiness probes ----
+
+
+@router.get("/health/live")
+def health_live() -> dict:
+    """Pure process-level liveness probe (no database access, always fast)."""
+    return {"status": "ok"}
+
+
+@router.get("/health/ready")
+def health_ready() -> JSONResponse:
+    """Readiness probe: lightweight SELECT 1 + Alembic revision; 503 on DB failure."""
+    try:
+        with get_engine().connect() as conn:
+            conn.exec_driver_sql("SELECT 1")
+            rev = conn.exec_driver_sql("SELECT version_num FROM alembic_version LIMIT 1").scalar()
+    except Exception as exc:  # noqa: BLE001 - never leak DSN or stack trace
+        logger.warning("readiness probe failed: %s", type(exc).__name__)
+        return JSONResponse(
+            status_code=503,
+            content={
+                "status": "degraded",
+                "code": "DB_UNAVAILABLE",
+                "detail": "database unavailable",
+            },
+        )
+    return JSONResponse(
+        status_code=200,
+        content={
+            "status": "ok",
+            "code": "READY",
+            "alembic_revision": str(rev) if rev else None,
+        },
+    )

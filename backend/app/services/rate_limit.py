@@ -75,7 +75,14 @@ def check_rate_limit(
             retry_after = max(1, int(span - (now - win.hits[0])) + 1)
             raise HTTPException(
                 status_code=429,
-                detail={"error": {"code": "rate_limited", "message": "请求过于频繁，请稍后重试"}},
+                detail={
+                    "code": "RATE_LIMITED",
+                    "detail": "请求过于频繁，请稍后重试",
+                    "error": {
+                        "code": "RATE_LIMITED",
+                        "message": "请求过于频繁，请稍后重试",
+                    },
+                },
                 headers={"Retry-After": str(retry_after)},
             )
         win.hits.append(now)

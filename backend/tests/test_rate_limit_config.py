@@ -58,7 +58,8 @@ def test_rate_limiter_allow_429_retry_after_and_window_recovery(monkeypatch):
     assert all(s == 200 for s in statuses)
     denied = client.post(path, json=payload)
     assert denied.status_code == 429
-    assert denied.json()["error"]["code"] == "rate_limited"
+    assert denied.json()["code"] == "RATE_LIMITED"
+    assert denied.json()["detail"]
     assert int(denied.headers["retry-after"]) >= 1
 
     # Independent endpoint isolation
