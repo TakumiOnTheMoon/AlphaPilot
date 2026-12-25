@@ -36,6 +36,21 @@ def reset_realtime_alert_cooldown() -> None:
     get_alert_cooldown_store().clear()
 
 
+def _acquire_cooldown(store, key, moment, cooldown_seconds: int) -> bool:
+    """Atomically win the cooldown slot for ``key`` (True = may fire the alert).
+
+    Prefers the store's atomic ``try_acquire`` (used by the PostgreSQL backend); falls back to
+    the legacy ``is_cooling_down`` + ``mark`` pair for plain in-memory stores.
+    """
+    try_acquire = getattr(store, "try_acquire", None)
+    if callable(try_acquire):
+        return bool(try_acquire(key, moment, cooldown_seconds))
+    if store.is_cooling_down(key, moment, cooldown_seconds):
+        return False
+    store.mark(key, moment)
+    return True
+
+
 @dataclass(frozen=True)
 class LatestQuote:
     symbol: str
@@ -444,7 +459,13 @@ def evaluate_realtime_quote_alerts(
             )
             rule.last_triggered_at = moment
             existing_keys.add(idem)
-            cooldown_store.mark((int(rule.id), quote.symbol), moment)
+            if not _acquire_cooldown(
+                cooldown_store,
+                (int(rule.id), quote.symbol),
+                moment,
+                int(rule.cooldown_minutes) * 60,
+            ):
+                continue
             created.append((rule, quote))
         if not created:
             return 0

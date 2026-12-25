@@ -3,6 +3,7 @@
 from app.db.base import Base
 from app.db.models import (
     AiResearchNote,
+    AlertCooldown,
     AlertEvent,
     AlertRule,
     AuthAuditLog,
@@ -25,6 +26,7 @@ from app.db.models import (
 
 __all__ = [
     "AiResearchNote",
+    "AlertCooldown",
     "AlertEvent",
     "AlertRule",
     "AuthAuditLog",

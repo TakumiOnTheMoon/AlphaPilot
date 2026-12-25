@@ -602,3 +602,21 @@ class SymbolAnalyticsSnapshot(Base, TimestampMixin):
         UniqueConstraint("symbol", "as_of_date", name="uq_symbol_analytics_snapshots_symbol_date"),
         Index("ix_symbol_analytics_snapshots_symbol_date", "symbol", "as_of_date"),
     )
+
+
+class AlertCooldown(Base):
+    """Phase X: PostgreSQL-backed alert cooldown rows (AlertCooldownStore DB backend).
+
+    One row per cooldown key with an absolute expiry; ``try_acquire`` atomically refreshes only
+    when the existing row has expired. Never writes the ledger or places orders.
+    """
+
+    __tablename__ = "alert_cooldowns"
+
+    alert_key: Mapped[str] = mapped_column(String(191), primary_key=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (Index("ix_alert_cooldowns_expires_at", "expires_at"),)

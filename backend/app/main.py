@@ -45,6 +45,12 @@ logger = get_logger(__name__)
 async def lifespan(_: FastAPI):
     """Start the single APScheduler boundary only when explicitly enabled (ADR-0007)."""
     settings = get_settings()
+    # Phase X: activate the PostgreSQL cooldown store when configured (default stays in-memory).
+    if getattr(settings, "alert_cooldown_backend", "memory") == "db":
+        from app.services.quote_abstractions import configure_cooldown_backend
+
+        configure_cooldown_backend(settings)
+        logger.info("alert cooldown backend = db (PostgreSQL)")
     boundary: SchedulerBoundary | None = None
     direct_task: asyncio.Task[None] | None = None
     if settings.scheduler_enabled or settings.auto_sync_enabled:

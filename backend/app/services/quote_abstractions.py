@@ -16,7 +16,7 @@ from __future__ import annotations
 import asyncio
 import threading
 from collections.abc import Hashable, Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Protocol, runtime_checkable
 
 
@@ -56,6 +56,19 @@ class InMemoryCooldownStore:
     def mark(self, key: Hashable, now: datetime) -> None:
         with self._lock:
             self._last[key] = now
+
+    def try_acquire(self, key: Hashable, now: datetime, cooldown_seconds: float) -> bool:
+        """Atomically check-and-set: return True (and mark) iff not currently cooling down."""
+        if cooldown_seconds <= 0:
+            with self._lock:
+                self._last[key] = now
+            return True
+        with self._lock:
+            last = self._last.get(key)
+            if last is not None and (now - last).total_seconds() < cooldown_seconds:
+                return False
+            self._last[key] = now
+            return True
 
     def clear(self) -> None:
         with self._lock:
@@ -195,3 +208,146 @@ def set_quote_broadcaster(broadcaster: QuoteBroadcaster) -> None:
     """Swap the active quote broadcaster (tests / future cross-instance bus)."""
     global _BROADCASTER
     _BROADCASTER = broadcaster
+
+
+def _cooldown_key_str(key: Hashable) -> str:
+    """Stable string key for the PostgreSQL ``alert_key`` column (<=191 chars)."""
+    if isinstance(key, tuple):
+        text = "|".join(str(part) for part in key)
+    else:
+        text = str(key)
+    return text[:191]
+
+
+class PostgresCooldownStore:
+    """Phase X: PostgreSQL-persisted ``AlertCooldownStore`` (atomic cooldown via ON CONFLICT).
+
+    Uses a single atomic ``INSERT ... ON CONFLICT (alert_key) DO UPDATE ... WHERE
+    alert_cooldowns.expires_at <= now()`` so only one caller can (re)acquire an expired slot.
+    Safe across multiple app instances sharing the same database. Never touches the ledger.
+    """
+
+    def __init__(self, *, session_factory: Any | None = None) -> None:
+        self._session_factory = session_factory
+
+    def _sessions(self) -> Any:
+        if self._session_factory is not None:
+            return self._session_factory
+        from app.db.session import session_scope
+
+        return session_scope
+
+    def last_fired(self, key: Hashable) -> datetime | None:
+        from sqlalchemy import select
+
+        from app.db.models import AlertCooldown
+
+        alert_key = _cooldown_key_str(key)
+        with self._sessions()() as session:
+            row = session.execute(
+                select(AlertCooldown).where(AlertCooldown.alert_key == alert_key)
+            ).scalar_one_or_none()
+            if row is None:
+                return None
+            # expires_at is stored as an absolute expiry; we cannot recover the original fired
+            # timestamp, so report the best available proxy (expires_at is always set).
+            return row.expires_at
+
+    def is_cooling_down(self, key: Hashable, now: datetime, cooldown_seconds: float) -> bool:
+        if cooldown_seconds <= 0:
+            return False
+        from sqlalchemy import select
+
+        from app.db.models import AlertCooldown
+
+        alert_key = _cooldown_key_str(key)
+        with self._sessions()() as session:
+            row = session.execute(
+                select(AlertCooldown.expires_at).where(AlertCooldown.alert_key == alert_key)
+            ).scalar_one_or_none()
+            if row is None:
+                return False
+            return bool(row > now)
+
+    def mark(self, key: Hashable, now: datetime, cooldown_seconds: float = 0.0) -> None:
+        """Force-set the cooldown expiry for a key (used when cooldown_seconds is known)."""
+        from datetime import timedelta
+
+        from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+        from app.db.models import AlertCooldown
+
+        alert_key = _cooldown_key_str(key)
+        expires_at = now + timedelta(seconds=max(0.0, float(cooldown_seconds)))
+        with self._sessions()() as session:
+            stmt = pg_insert(AlertCooldown).values(alert_key=alert_key, expires_at=expires_at)
+            stmt = stmt.on_conflict_do_update(
+                index_elements=[AlertCooldown.alert_key],
+                set_={"expires_at": expires_at},
+            )
+            session.execute(stmt)
+            session.commit()
+
+    def try_acquire(self, key: Hashable, now: datetime, cooldown_seconds: float) -> bool:
+        """Atomic acquire: refresh the slot iff it is absent or expired.
+
+        Returns True when the caller won the slot (may fire the alert), False when an existing
+        row is still unexpired (cooling down).
+        """
+        from datetime import timedelta
+
+        from sqlalchemy.dialects.postgresql import insert as pg_insert
+
+        from app.db.models import AlertCooldown
+
+        alert_key = _cooldown_key_str(key)
+        expires_at = now + timedelta(seconds=max(0.0, float(cooldown_seconds)))
+        with self._sessions()() as session:
+            stmt = pg_insert(AlertCooldown).values(alert_key=alert_key, expires_at=expires_at)
+            upsert = stmt.on_conflict_do_update(
+                index_elements=[AlertCooldown.alert_key],
+                set_={"expires_at": expires_at},
+                where=(AlertCooldown.expires_at <= now),
+            ).returning(AlertCooldown.alert_key)
+            result = session.execute(upsert).scalar_one_or_none()
+            session.commit()
+            return result is not None
+
+    def clear(self) -> None:
+        from sqlalchemy import delete
+
+        from app.db.models import AlertCooldown
+
+        with self._sessions()() as session:
+            session.execute(delete(AlertCooldown))
+            session.commit()
+
+    def cleanup_expired(self, now: datetime | None = None) -> int:
+        """Delete expired cooldown rows; returns the number of rows removed."""
+        from sqlalchemy import delete
+
+        from app.db.models import AlertCooldown
+
+        moment = now or datetime.now(UTC)
+        with self._sessions()() as session:
+            result = session.execute(
+                delete(AlertCooldown).where(AlertCooldown.expires_at <= moment)
+            )
+            session.commit()
+            return int(result.rowcount or 0)
+
+
+def configure_cooldown_backend(settings: Any | None = None) -> AlertCooldownStore:
+    """Select + activate the cooldown store from ``ALERT_COOLDOWN_BACKEND`` (memory|db).
+
+    Called at app startup; tests can still override via ``set_alert_cooldown_store``.
+    """
+    from app.core.config import get_settings
+
+    cfg = settings or get_settings()
+    backend = getattr(cfg, "alert_cooldown_backend", "memory")
+    store: AlertCooldownStore = (
+        PostgresCooldownStore() if backend == "db" else InMemoryCooldownStore()
+    )
+    set_alert_cooldown_store(store)
+    return store
