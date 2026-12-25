@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.ai import router as ai_router
 from app.api.alerts import router as alerts_router
+from app.api.alerts_dry_run import router as alerts_dry_run_router
 from app.api.auth import router as auth_router
 from app.api.auth_mfa import router as auth_mfa_router
 from app.api.auth_passkey import router as auth_passkey_router
@@ -145,6 +146,7 @@ def create_app() -> FastAPI:
     app.include_router(journal_router, prefix=settings.api_prefix)
     app.include_router(ai_router, prefix=settings.api_prefix)
     app.include_router(alerts_router, prefix=settings.api_prefix)
+    app.include_router(alerts_dry_run_router, prefix=settings.api_prefix)
     app.include_router(backtest_router, prefix=settings.api_prefix)
     app.include_router(sync_router, prefix=settings.api_prefix)
     app.include_router(system_health_router, prefix=settings.api_prefix)

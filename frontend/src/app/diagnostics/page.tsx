@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import AuthRequiredNotice from "@/components/AuthRequiredNotice";
 import AnalyticsLeaderboard from "@/components/AnalyticsLeaderboard";
+import AlertDryRunPanel from "@/components/AlertDryRunPanel";
 import BatchStressCompare from "@/components/BatchStressCompare";
 import DataQualityAuditPanel from "@/components/DataQualityAuditPanel";
 import { ErrorState, LoadingState } from "@/components/StateViews";
@@ -187,6 +188,8 @@ export default function DiagnosticsPage() {
           </section>
 
           <AnalyticsLeaderboard />
+
+          <AlertDryRunPanel />
 
           <BatchStressCompare />
 

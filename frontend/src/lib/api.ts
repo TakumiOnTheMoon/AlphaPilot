@@ -3194,3 +3194,34 @@ export async function exportPortfolioMixCsv(payload: PortfolioMixRequest): Promi
   URL.revokeObjectURL(url);
 }
 
+
+// ---- F04: read-only alert dry-run preview ----
+
+export interface AlertDryRunItem {
+  rule_id: number;
+  rule_name: string;
+  security_id: number | null;
+  code: string | null;
+  name: string | null;
+  current_price: number | null;
+  in_cooldown: boolean;
+  message: string;
+  business_time: string;
+}
+
+export interface AlertDryRunResponse {
+  scanned_symbols: number;
+  rules_scanned: number;
+  would_trigger: number;
+  cooling_down: number;
+  items: AlertDryRunItem[];
+  notice: string;
+}
+
+export function runAlertDryRun(payload: {
+  symbols?: number[];
+  tag?: string;
+}): Promise<AlertDryRunResponse> {
+  return postJson<AlertDryRunResponse>("/api/v1/research/alerts/dry-run", payload);
+}
+

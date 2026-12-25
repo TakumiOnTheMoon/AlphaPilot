@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import BacktestBookmarks, { type BacktestBookmark } from "@/components/BacktestBookmarks";
 import BacktestComparePanel from "@/components/BacktestComparePanel";
 import { DataSourceBanner } from "@/components/DataSourceBanner";
 import { EquityCurveChart } from "@/components/EquityCurveChart";
@@ -346,6 +347,28 @@ export default function BacktestPage() {
     setErrors((prev) => ({ ...prev, [key]: undefined }));
   }
 
+  function onApplyBookmark(bm: BacktestBookmark) {
+    const p = bm.params;
+    setTab("single");
+    setForm((prev) => ({
+      ...prev,
+      strategy: bm.strategy,
+      execution_model: bm.execution_model,
+      fast_window: p.fast_window !== undefined ? String(p.fast_window) : prev.fast_window,
+      slow_window: p.slow_window !== undefined ? String(p.slow_window) : prev.slow_window,
+      lookback_window: p.lookback_window !== undefined ? String(p.lookback_window) : prev.lookback_window,
+      threshold_pct: p.threshold_pct !== undefined ? String(p.threshold_pct) : prev.threshold_pct,
+      bollinger_window: p.window !== undefined ? String(p.window) : prev.bollinger_window,
+      num_std: p.num_std !== undefined ? String(p.num_std) : prev.num_std,
+      entry_window: p.entry_window !== undefined ? String(p.entry_window) : prev.entry_window,
+      exit_window: p.exit_window !== undefined ? String(p.exit_window) : prev.exit_window,
+      rsi_window: p.rsi_window !== undefined ? String(p.rsi_window) : prev.rsi_window,
+      oversold: p.oversold !== undefined ? String(p.oversold) : prev.oversold,
+      overbought: p.overbought !== undefined ? String(p.overbought) : prev.overbought,
+    }));
+    setNotice(`已回填书签「${bm.name}」。`);
+  }
+
   async function onSubmit() {
     const validation = validateBacktestForm(form);
     if (Object.keys(validation).length > 0) {
@@ -635,6 +658,14 @@ export default function BacktestPage() {
 
       {state === "ok" && tab === "single" && (
         <>
+          <BacktestBookmarks
+            current={{
+              strategy: form.strategy,
+              params: buildStrategyParams(form),
+              execution_model: form.execution_model,
+            }}
+            onApply={onApplyBookmark}
+          />
           <form
             data-testid="backtest-form"
             onSubmit={(e) => {
