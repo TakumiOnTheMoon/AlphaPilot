@@ -12,22 +12,166 @@ No new external dependencies; PostgreSQL-only, never writes the ledger.
 
 from __future__ import annotations
 
+import threading
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.db.models import AlertCooldown, SystemRuntimeEvent
-from app.db.session import session_scope
+from app.db.session import get_engine, session_scope
 
 logger = get_logger(__name__)
 
 _SEVERITIES = {"info", "warning", "error", "critical"}
+
+# A01: in-process TTL cache for diagnostics table-row counts (avoid repeated COUNT(*) scans).
+DEFAULT_COUNTS_TTL_SECONDS = 30.0
+MAINTENANCE_LOCK_KEY = 728391045922  # dedicated 64-bit PG advisory lock key
+DEFAULT_MAINTENANCE_THROTTLE_SECONDS = 3600.0
+
+_counts_lock = threading.Lock()
+_counts_cache: dict[str, Any] = {"at": 0.0, "counts": None}
+_maintenance_lock = threading.Lock()
+_last_maintenance_at: float = 0.0
+
+
+def reset_table_counts_cache() -> None:
+    """Test/reset hook: invalidate the cached whitelist table-row counts."""
+    global _counts_cache
+    with _counts_lock:
+        _counts_cache = {"at": 0.0, "counts": None}
+
+
+def reset_maintenance_throttle() -> None:
+    """Test/reset hook: clear the lightweight maintenance throttle timestamp."""
+    global _last_maintenance_at
+    with _maintenance_lock:
+        _last_maintenance_at = 0.0
+
+
+def get_cached_table_counts(
+    db: Session,
+    tables: tuple[str, ...],
+    *,
+    ttl_seconds: float = DEFAULT_COUNTS_TTL_SECONDS,
+    force_refresh: bool = False,
+) -> dict[str, int]:
+    """Return whitelisted ``{table: COUNT(*)}`` with an in-process TTL cache."""
+    global _counts_cache
+    now = time.monotonic()
+    if not force_refresh:
+        with _counts_lock:
+            cached_at = float(_counts_cache["at"])
+            cached = _counts_cache["counts"]
+        if cached is not None and (now - cached_at) < ttl_seconds:
+            return dict(cached)
+    counts: dict[str, int] = {}
+    for table in tables:
+        try:
+            counts[table] = int(db.execute(text(f'SELECT count(*) FROM "{table}"')).scalar() or 0)
+        except Exception:  # noqa: BLE001 - table may be absent
+            counts[table] = 0
+    with _counts_lock:
+        _counts_cache = {"at": time.monotonic(), "counts": dict(counts)}
+    return counts
+
+
+def _preview_maintenance_counts(db: Session, *, retention_days: int) -> dict[str, int]:
+    now = datetime.now(UTC)
+    cutoff = now - timedelta(days=max(1, int(retention_days)))
+    expired_cooldowns = int(
+        db.execute(
+            select(func.count()).select_from(AlertCooldown).where(AlertCooldown.expires_at <= now)
+        ).scalar()
+        or 0
+    )
+    old_events = int(
+        db.execute(
+            select(func.count())
+            .select_from(SystemRuntimeEvent)
+            .where(SystemRuntimeEvent.created_at < cutoff)
+        ).scalar()
+        or 0
+    )
+    return {"expired_cooldowns_removed": expired_cooldowns, "old_events_removed": old_events}
+
+
+def run_lightweight_maintenance(
+    db: Session,
+    *,
+    retention_days: int = 30,
+    dry_run: bool = False,
+    force: bool = False,
+    throttle_seconds: float = DEFAULT_MAINTENANCE_THROTTLE_SECONDS,
+) -> dict[str, Any]:
+    """Throttled + PG-advisory-lock-guarded cleanup of expired cooldowns & old events.
+
+    ``dry_run=True`` returns the preview counts without deleting anything. When throttled or when
+    the advisory lock is held, returns ``{"status": "skipped", "reason": ...}`` with zero counts.
+    """
+    global _last_maintenance_at
+    now_mono = time.monotonic()
+    if not force and not dry_run:
+        with _maintenance_lock:
+            if _last_maintenance_at > 0 and (now_mono - _last_maintenance_at) < throttle_seconds:
+                return {
+                    "status": "skipped",
+                    "reason": "throttled",
+                    "expired_cooldowns_removed": 0,
+                    "old_events_removed": 0,
+                    "retention_days": retention_days,
+                }
+    lock_conn = get_engine().connect()
+    try:
+        acquired = bool(
+            lock_conn.execute(
+                text("SELECT pg_try_advisory_lock(:key)"), {"key": MAINTENANCE_LOCK_KEY}
+            ).scalar()
+        )
+        lock_conn.commit()
+        if not acquired:
+            return {
+                "status": "skipped",
+                "reason": "advisory_lock_held",
+                "expired_cooldowns_removed": 0,
+                "old_events_removed": 0,
+                "retention_days": retention_days,
+            }
+        try:
+            if dry_run:
+                counts = _preview_maintenance_counts(db, retention_days=retention_days)
+                return {"status": "dry_run", "retention_days": retention_days, **counts}
+            now = datetime.now(UTC)
+            cutoff = now - timedelta(days=max(1, int(retention_days)))
+            cooldown_res = db.execute(delete(AlertCooldown).where(AlertCooldown.expires_at <= now))
+            events_res = db.execute(
+                delete(SystemRuntimeEvent).where(SystemRuntimeEvent.created_at < cutoff)
+            )
+            db.commit()
+            with _maintenance_lock:
+                _last_maintenance_at = time.monotonic()
+            return {
+                "status": "success",
+                "retention_days": retention_days,
+                "expired_cooldowns_removed": int(getattr(cooldown_res, "rowcount", 0) or 0),
+                "old_events_removed": int(getattr(events_res, "rowcount", 0) or 0),
+            }
+        finally:
+            try:
+                lock_conn.execute(
+                    text("SELECT pg_advisory_unlock(:key)"), {"key": MAINTENANCE_LOCK_KEY}
+                )
+                lock_conn.commit()
+            except Exception:  # noqa: BLE001 - best effort unlock
+                pass
+    finally:
+        lock_conn.close()
 
 
 def _normalize_severity(severity: str | None) -> str:

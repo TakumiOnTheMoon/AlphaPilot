@@ -83,9 +83,11 @@ class DiagnosticsSummaryResponse(BaseModel):
 
 
 class CleanupResponse(BaseModel):
+    status: str = "success"
     expired_cooldowns_removed: int = 0
     old_events_removed: int = 0
     retention_days: int = 30
+    reason: str | None = None
     notice: str = DIAGNOSTICS_NOTE
 
 
@@ -95,16 +97,6 @@ def _alembic_revision(db: Session) -> str | None:
         return str(rev) if rev else None
     except Exception:  # noqa: BLE001 - alembic_version may not exist in alt schemas
         return None
-
-
-def _safe_table_count(db: Session, table: str) -> int:
-    if table not in WHITELIST_TABLES:
-        return 0
-    try:
-        # Table name is from a fixed whitelist (not user input) -> safe to interpolate.
-        return int(db.execute(text(f'SELECT count(*) FROM "{table}"')).scalar() or 0)
-    except Exception:  # noqa: BLE001 - table may be absent
-        return 0
 
 
 def _sync_health(db: Session, *, hours: int, window: str, now: datetime) -> SyncHealthOut:
@@ -141,6 +133,7 @@ def diagnostics_summary(
     severity: str | None = Query(default=None, description="filter: info|warning|error|critical"),
     source: str | None = Query(default=None, description="filter: event source"),
     limit: int = Query(default=20, ge=1, le=200),
+    force_refresh: bool = Query(default=False, description="bypass 30s table-count TTL cache"),
     db: Session = Depends(get_db),
     _auth: CurrentUser = Depends(require_auth),
 ) -> DiagnosticsSummaryResponse:
@@ -156,9 +149,11 @@ def diagnostics_summary(
     except Exception:  # noqa: BLE001
         db_reachable = False
 
+    from app.services.diagnostics import get_cached_table_counts
+
+    cached_counts = get_cached_table_counts(db, WHITELIST_TABLES, force_refresh=force_refresh)
     table_counts = [
-        TableCountOut(table=name, row_count=_safe_table_count(db, name))
-        for name in WHITELIST_TABLES
+        TableCountOut(table=name, row_count=cached_counts.get(name, 0)) for name in WHITELIST_TABLES
     ]
 
     event_stmt = select(SystemRuntimeEvent).order_by(SystemRuntimeEvent.id.desc())
@@ -204,22 +199,26 @@ def diagnostics_summary(
 @router.post("/system/diagnostics/cleanup", response_model=CleanupResponse)
 def diagnostics_cleanup(
     retention_days: int = Query(default=30, ge=1, le=3650),
+    dry_run: bool = Query(
+        default=False, description="preview pending cleanup rows without deleting"
+    ),
+    force: bool = Query(default=False, description="bypass 1h maintenance throttle"),
     db: Session = Depends(get_db),
     _auth: CurrentUser = Depends(require_auth),
 ) -> CleanupResponse:
-    """One-shot cleanup of expired alert cooldowns + old runtime events (auth required)."""
-    from sqlalchemy import delete
+    """Throttled cleanup of expired cooldowns + old runtime events (auth required)."""
+    from app.services.diagnostics import reset_table_counts_cache, run_lightweight_maintenance
 
-    now = datetime.now(UTC)
-    cutoff = now - timedelta(days=retention_days)
-    cooldown_res = db.execute(delete(AlertCooldown).where(AlertCooldown.expires_at <= now))
-    events_res = db.execute(
-        delete(SystemRuntimeEvent).where(SystemRuntimeEvent.created_at < cutoff)
+    outcome = run_lightweight_maintenance(
+        db, retention_days=retention_days, dry_run=dry_run, force=force
     )
-    db.commit()
+    if outcome["status"] == "success":
+        reset_table_counts_cache()
     return CleanupResponse(
-        expired_cooldowns_removed=int(getattr(cooldown_res, "rowcount", 0) or 0),
-        old_events_removed=int(getattr(events_res, "rowcount", 0) or 0),
+        status=outcome["status"],
+        expired_cooldowns_removed=int(outcome.get("expired_cooldowns_removed", 0)),
+        old_events_removed=int(outcome.get("old_events_removed", 0)),
         retention_days=retention_days,
+        reason=outcome.get("reason"),
         notice=DIAGNOSTICS_NOTE,
     )
