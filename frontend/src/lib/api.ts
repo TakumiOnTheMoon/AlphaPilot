@@ -2696,6 +2696,7 @@ export interface CompareStrategyRow {
   params: Record<string, number>;
   execution_model: string;
   caveat: string;
+  status: "ok" | "insufficient_data";
   metrics: BacktestMetrics;
   equity_curve: EquityPoint[];
   trades: SimulatedTrade[];
@@ -2708,18 +2709,24 @@ export interface CompareStrategiesResponse {
   rows: CompareStrategyRow[];
   best_sharpe: string | null;
   lowest_drawdown: string | null;
+  best_sharpe_strategy: string | null;
+  lowest_drawdown_strategy: string | null;
   execution_model: string;
   risk_free_rate: number;
   notice: string;
 }
 
 export interface CompareStrategiesPayload {
-  security_id: number;
+  security_id?: number;
+  symbol?: number;
   start_date?: string;
   end_date?: string;
   initial_cash?: number;
+  initial_capital?: number;
   fee_rate?: number;
+  fee_bps?: number;
   slippage_bps?: number;
+  execution_mode?: "stateless_target_weight" | "stateful_event" | "stateless" | "stateful";
 }
 
 export function compareStrategies(
@@ -3363,5 +3370,42 @@ export function fetchLatestSignals(symbol: string | number): Promise<LatestSigna
   return getJson<LatestSignalsResponse>(
     `/api/v1/research/${encodeURIComponent(String(symbol))}/signals/latest`,
   );
+}
+
+
+
+// ---- U07 / F07: multi-symbol 5-strategy signal matrix ----
+
+export interface SignalMatrixPayload {
+  symbols?: number[];
+  tag?: string;
+  execution_mode?: "stateless" | "stateful_event";
+}
+
+export interface SignalMatrixResponse {
+  execution_mode: string;
+  items: {
+    symbol: string;
+    code: string | null;
+    name: string | null;
+    as_of_date: string | null;
+    signals: StrategySignalItem[];
+    long_count: number;
+    flat_count: number;
+    insufficient_count: number;
+  }[];
+  total_symbols: number;
+  total_long: number;
+  total_flat: number;
+  total_insufficient: number;
+  notice: string;
+}
+
+export function fetchSignalMatrix(payload: SignalMatrixPayload): Promise<SignalMatrixResponse> {
+  return postJson<SignalMatrixResponse>("/api/v1/research/signals/matrix", payload);
+}
+
+export async function exportSignalMatrixCsv(payload: SignalMatrixPayload): Promise<void> {
+  await exportPostCsv("/api/v1/research/signals/matrix/export.csv", payload, "signal_matrix.csv");
 }
 

@@ -7,6 +7,7 @@ import AnalyticsLeaderboard from "@/components/AnalyticsLeaderboard";
 import AlertDryRunPanel from "@/components/AlertDryRunPanel";
 import BatchStressCompare from "@/components/BatchStressCompare";
 import DataQualityAuditPanel from "@/components/DataQualityAuditPanel";
+import SignalMatrixPanel from "@/components/SignalMatrixPanel";
 import { ErrorState, LoadingState } from "@/components/StateViews";
 import {
   ApiError,
@@ -166,6 +167,7 @@ export default function DiagnosticsPage() {
           { id: "overview", label: "总览" },
           { id: "runtime-config", label: "运行配置" },
           { id: "leaderboard", label: "评分榜" },
+          { id: "signal-matrix", label: "信号矩阵" },
           { id: "batch-stress", label: "批量压测" },
           { id: "alert-dry-run", label: "告警预览" },
           { id: "data-quality", label: "数据巡检" },
@@ -225,6 +227,10 @@ export default function DiagnosticsPage() {
 
           <div id="leaderboard" className="scroll-mt-28">
             <AnalyticsLeaderboard />
+          </div>
+
+          <div id="signal-matrix" className="scroll-mt-28">
+            <SignalMatrixPanel />
           </div>
 
           <div id="alert-dry-run" className="scroll-mt-28">

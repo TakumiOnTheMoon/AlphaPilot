@@ -663,7 +663,18 @@ export default function BacktestPage() {
       )}
 
       {state === "ok" && tab === "compare" && (
-        <StrategyComparePanel securities={securities} />
+        <StrategyComparePanel
+          securities={securities}
+          onPickStrategy={(strategy, securityId) => {
+            setForm((prev) => ({
+              ...prev,
+              strategy,
+              security_id: String(securityId),
+            }));
+            setNotice(`已预填 ${strategy}（标的 ${securityId}）至主回测表单。`);
+            setTab("single");
+          }}
+        />
       )}
 
       {state === "ok" && tab === "mix" && <StrategyMixPanel runs={runs} />}

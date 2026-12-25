@@ -5,6 +5,7 @@ import {
   ApiError,
   compareStrategies,
   exportCompareStrategiesCsv,
+  type BacktestStrategy,
   type CompareStrategiesResponse,
   type CompareStrategyRow,
   type SecuritySummary,
@@ -37,8 +38,14 @@ const SORT_COLUMNS: { key: SortKey; label: string; higherBetter: boolean }[] = [
 
 const STATELESS_APPROX = new Set(["turtle_breakout", "rsi_reversion"]);
 
-/** Phase X: one-click multi-strategy comparison on a single symbol. */
-export default function StrategyComparePanel({ securities }: { securities: SecuritySummary[] }) {
+/** Phase X / U07: one-click multi-strategy comparison on a single symbol. */
+export default function StrategyComparePanel({
+  securities,
+  onPickStrategy,
+}: {
+  securities: SecuritySummary[];
+  onPickStrategy?: (strategy: BacktestStrategy, securityId: number) => void;
+}) {
   const initialSecurity = useMemo(
     () =>
       String(
@@ -47,7 +54,11 @@ export default function StrategyComparePanel({ securities }: { securities: Secur
     [securities],
   );
   const [securityId, setSecurityId] = useState(initialSecurity);
+  const [executionMode, setExecutionMode] = useState<
+    "stateless_target_weight" | "stateful_event"
+  >("stateless_target_weight");
   const [data, setData] = useState<CompareStrategiesResponse | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -64,8 +75,12 @@ export default function StrategyComparePanel({ securities }: { securities: Secur
     setError(null);
     setNotice(null);
     try {
-      const res = await compareStrategies({ security_id: Number(securityId) });
+      const res = await compareStrategies({
+        symbol: Number(securityId),
+        execution_mode: executionMode,
+      });
       setData(res);
+      setPicked(null);
       setNotice(`已对比 ${res.rows.length} 个策略（${res.code ?? ""}）。仅历史模拟，不构成投资建议。`);
     } catch (err) {
       setError(errText(err));
@@ -78,7 +93,10 @@ export default function StrategyComparePanel({ securities }: { securities: Secur
     if (!securityId) return;
     setError(null);
     try {
-      await exportCompareStrategiesCsv({ security_id: Number(securityId) });
+      await exportCompareStrategiesCsv({
+        symbol: Number(securityId),
+        execution_mode: executionMode,
+      });
       setNotice("对比 CSV 已导出（含 BOM 与公式注入防护）。");
     } catch (err) {
       setError(errText(err));
@@ -138,6 +156,20 @@ export default function StrategyComparePanel({ securities }: { securities: Secur
             ))}
           </select>
         </label>
+        <label className="w-48 text-xs">
+          <span className="mb-1 block text-slate-500">执行口径</span>
+          <select
+            data-testid="compare-execution-mode"
+            value={executionMode}
+            onChange={(e) =>
+              setExecutionMode(e.target.value as "stateless_target_weight" | "stateful_event")
+            }
+            className={inputClass}
+          >
+            <option value="stateless_target_weight">无状态目标仓位</option>
+            <option value="stateful_event">严格状态机</option>
+          </select>
+        </label>
         <button
           type="button"
           data-testid="compare-strategies-run"
@@ -156,6 +188,19 @@ export default function StrategyComparePanel({ securities }: { securities: Secur
         >
           导出对比 CSV
         </button>
+        {data?.best_sharpe_strategy && (
+          <span
+            data-testid="compare-best-badge"
+            className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-700 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-300"
+          >
+            最优夏普：{data.best_sharpe_strategy}
+          </span>
+        )}
+        {picked && (
+          <span data-testid="compare-picked-notice" className="text-xs text-blue-600 dark:text-blue-400">
+            已预填 {picked} 至主回测表单
+          </span>
+        )}
         {notice && (
           <span data-testid="compare-notice" className="text-xs text-emerald-600 dark:text-emerald-400">
             {notice}
@@ -188,14 +233,24 @@ export default function StrategyComparePanel({ securities }: { securities: Secur
                   </th>
                 ))}
                 <th className="px-2 py-1 text-right">交易次数</th>
+                <th className="px-2 py-1 text-left">状态</th>
                 <th className="px-2 py-1 text-left">口径</th>
+                <th className="px-2 py-1 text-right">回填</th>
               </tr>
             </thead>
             <tbody className="tabular-nums">
               {rows.map((row) => {
                 const m = row.metrics;
-                const isBestSharpe = data.best_sharpe === row.strategy;
-                const isLowestDd = data.lowest_drawdown === row.strategy;
+                const insufficient = row.status === "insufficient_data";
+                const bestSharpe = data.best_sharpe_strategy ?? data.best_sharpe;
+                const lowestDd = data.lowest_drawdown_strategy ?? data.lowest_drawdown;
+                const isBestSharpe = !insufficient && bestSharpe === row.strategy;
+                const isLowestDd = !insufficient && lowestDd === row.strategy;
+                const pick = () => {
+                  if (!securityId) return;
+                  setPicked(row.strategy);
+                  onPickStrategy?.(row.strategy, Number(securityId));
+                };
                 return (
                   <tr
                     key={row.strategy}
@@ -206,14 +261,14 @@ export default function StrategyComparePanel({ securities }: { securities: Secur
                       <span className="font-medium">{row.label}</span>{" "}
                       <span className="text-slate-500">{row.strategy}</span>
                     </td>
-                    <td className="px-2 py-1 text-right">{fmtPct(m.total_return_pct, true)}</td>
-                    <td className="px-2 py-1 text-right">{fmtPct(m.annualized_return_pct, true)}</td>
+                    <td className="px-2 py-1 text-right">{insufficient ? "--" : fmtPct(m.total_return_pct, true)}</td>
+                    <td className="px-2 py-1 text-right">{insufficient ? "--" : fmtPct(m.annualized_return_pct, true)}</td>
                     <td
                       className={`px-2 py-1 text-right ${
                         isBestSharpe ? "font-semibold text-emerald-600 dark:text-emerald-400" : ""
                       }`}
                     >
-                      {fmtRatio(m.sharpe_ratio)}
+                      {insufficient ? "--" : fmtRatio(m.sharpe_ratio)}
                       {isBestSharpe ? " ★" : ""}
                     </td>
                     <td
@@ -221,11 +276,23 @@ export default function StrategyComparePanel({ securities }: { securities: Secur
                         isLowestDd ? "font-semibold text-emerald-600 dark:text-emerald-400" : ""
                       }`}
                     >
-                      {fmtPct(m.max_drawdown_pct)}
+                      {insufficient ? "--" : fmtPct(m.max_drawdown_pct)}
                       {isLowestDd ? " ★" : ""}
                     </td>
-                    <td className="px-2 py-1 text-right">{fmtPct(m.win_rate_pct)}</td>
-                    <td className="px-2 py-1 text-right">{m.trade_count}</td>
+                    <td className="px-2 py-1 text-right">{insufficient ? "--" : fmtPct(m.win_rate_pct)}</td>
+                    <td className="px-2 py-1 text-right">{insufficient ? "--" : m.trade_count}</td>
+                    <td className="px-2 py-1">
+                      <span
+                        data-testid={`compare-status-${row.strategy}`}
+                        className={`rounded px-1.5 py-0.5 text-[10px] ${
+                          insufficient
+                            ? "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300"
+                            : "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+                        }`}
+                      >
+                        {insufficient ? "数据不足" : "已回测"}
+                      </span>
+                    </td>
                     <td className="px-2 py-1">
                       {STATELESS_APPROX.has(row.strategy) ? (
                         <button
@@ -240,8 +307,20 @@ export default function StrategyComparePanel({ securities }: { securities: Secur
                           无状态近似
                         </button>
                       ) : (
-                        <span className="text-[11px] text-slate-500">无状态目标仓位</span>
+                        <span className="text-[11px] text-slate-500">
+                          {executionMode === "stateful_event" ? "严格状态机" : "无状态目标仓位"}
+                        </span>
                       )}
+                    </td>
+                    <td className="px-2 py-1 text-right">
+                      <button
+                        type="button"
+                        data-testid={`compare-pick-${row.strategy}`}
+                        onClick={pick}
+                        className="rounded border border-slate-300 px-2 py-0.5 text-[11px] hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-white/10 dark:hover:bg-white/[0.06]"
+                      >
+                        预填回测
+                      </button>
                     </td>
                   </tr>
                 );

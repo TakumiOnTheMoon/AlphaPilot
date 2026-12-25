@@ -162,4 +162,36 @@ describe("Phase X StrategyComparePanel", () => {
     fireEvent.click(screen.getByTestId("caveat-badge-turtle_breakout"));
     expect(screen.getByTestId("caveat-detail")).toHaveTextContent("无状态近似持仓");
   });
+
+  it("supports stateful_event mode, best badge and one-click strategy prefill", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes("/backtest/compare-strategies") && init?.method === "POST") {
+        return jsonResponse({
+          ...compareResponse,
+          best_sharpe_strategy: "MA_CROSS",
+          lowest_drawdown_strategy: "MOMENTUM",
+          execution_model: "stateful_event",
+        });
+      }
+      return jsonResponse({});
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const onPickStrategy = vi.fn();
+    render(<StrategyComparePanel securities={securities} onPickStrategy={onPickStrategy} />);
+    fireEvent.change(screen.getByTestId("compare-execution-mode"), {
+      target: { value: "stateful_event" },
+    });
+    fireEvent.click(screen.getByTestId("compare-strategies-run"));
+    await waitFor(() => expect(screen.getByTestId("compare-table")).toBeInTheDocument());
+    expect(screen.getByTestId("compare-best-badge")).toHaveTextContent("MA_CROSS");
+    expect(
+      fetchMock.mock.calls.some((c) =>
+        String(c[1]?.body ?? "").includes('"execution_mode":"stateful_event"'),
+      ),
+    ).toBe(true);
+
+    fireEvent.click(screen.getByTestId("compare-pick-rsi_reversion"));
+    expect(onPickStrategy).toHaveBeenCalledWith("rsi_reversion", 1);
+    expect(screen.getByTestId("compare-picked-notice")).toHaveTextContent("rsi_reversion");
+  });
 });
