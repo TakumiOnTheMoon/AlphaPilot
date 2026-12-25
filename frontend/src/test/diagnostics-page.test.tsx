@@ -68,6 +68,29 @@ describe("Phase Y diagnostics page", () => {
           notice: "轻量自闭环运维诊断",
         });
       }
+      if (url.includes("/api/v1/system/diagnostics/config")) {
+        return jsonResponse({
+          app_version: "0.13.0",
+          auth_required: false,
+          auto_sync_enabled: false,
+          auto_sync_quality_audit_enabled: false,
+          realtime_quotes_mode: "disabled",
+          alert_cooldown_backend: "memory",
+          request_log_slow_ms: 0,
+          rate_limit_enabled: false,
+        });
+      }
+      if (url.includes("/api/v1/research/alerts/dry-run")) {
+        return jsonResponse({
+          scanned_symbols: 0, rules_scanned: 0, would_trigger: 0, cooling_down: 0, items: [], notice: "只读",
+        });
+      }
+      if (url.includes("/api/v1/research/risk/stress-test/batch")) {
+        return jsonResponse({ requested: 0, succeeded: 0, failed: 0, rows: [], errors: [], notice: "纯模拟" });
+      }
+      if (url.includes("/api/v1/securities")) {
+        return jsonResponse({ items: [], total: 0, limit: 20, offset: 0 });
+      }
       if (url.includes("/api/v1/research/analytics/leaderboard")) {
         return jsonResponse({
           sort_by: "trend_score",
@@ -121,6 +144,13 @@ describe("Phase Y diagnostics page", () => {
     expect(screen.getByText("0022_request_metrics_and_alerts")).toBeInTheDocument();
     expect(screen.getByText("memory")).toBeInTheDocument();
     expect(screen.getByTestId("diagnostics-events-table")).toHaveTextContent("slow_request");
+    // anchor nav renders and targets existing sections
+    const nav = screen.getByTestId("diagnostics-anchor-nav");
+    expect(nav).toBeInTheDocument();
+    for (const id of ["overview", "runtime-config", "leaderboard", "batch-stress", "alert-dry-run", "data-quality", "jobs-events"]) {
+      expect(screen.getByTestId(`diagnostics-anchor-${id}`)).toHaveAttribute("href", `#${id}`);
+    }
+    expect(document.getElementById("overview")).not.toBeNull();
 
     // Click cleanup -> confirmation appears -> confirm -> notice shows counts.
     fireEvent.click(screen.getByTestId("diagnostics-cleanup"));

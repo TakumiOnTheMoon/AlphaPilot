@@ -190,18 +190,53 @@ export default function BacktestBookmarks({
           {compared.length === 2 && (
             <div data-testid="bookmark-compare-panel" className="mt-2 rounded-lg border border-slate-200 p-2 dark:border-white/10">
               <div className="mb-1 text-xs font-medium">配置并排对比（选中 {compared.length} 条）</div>
-              <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
-                {compared.map((bm) => (
-                  <div key={bm.id} className="rounded border border-slate-100 p-2 dark:border-white/5">
-                    <div className="font-medium">{bm.name}</div>
-                    <div className="text-slate-500">{bm.strategy} · {bm.execution_model}</div>
-                    <div className="font-mono text-[11px]">
-                      {Object.entries(bm.params)
-                        .map(([k, v]) => `${k}=${v}`)
-                        .join(", ")}
-                    </div>
-                  </div>
-                ))}
+              <div className="overflow-x-auto rounded border border-slate-100 dark:border-white/5">
+                <table className="w-full text-xs tabular-nums">
+                  <thead className="text-slate-500">
+                    <tr>
+                      <th className="px-2 py-1 text-left whitespace-nowrap">维度</th>
+                      {compared.map((bm) => (
+                        <th key={bm.id} className="px-2 py-1 text-left whitespace-nowrap">
+                          {bm.name}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr className="border-t border-slate-100 dark:border-white/5">
+                      <td className="px-2 py-1 whitespace-nowrap text-slate-500">策略</td>
+                      {compared.map((bm) => (
+                        <td key={bm.id} className="px-2 py-1 whitespace-nowrap">{bm.strategy}</td>
+                      ))}
+                    </tr>
+                    <tr className="border-t border-slate-100 dark:border-white/5">
+                      <td className="px-2 py-1 whitespace-nowrap text-slate-500">执行模式</td>
+                      {compared.map((bm) => (
+                        <td key={bm.id} className="px-2 py-1 whitespace-nowrap">
+                          <span className={bm.execution_model === "stateful_event" ? "text-emerald-600 dark:text-emerald-400" : ""}>
+                            {bm.execution_model === "stateful_event" ? "严格状态机" : "无状态目标仓位"}
+                          </span>
+                        </td>
+                      ))}
+                    </tr>
+                    <tr className="border-t border-slate-100 dark:border-white/5">
+                      <td className="px-2 py-1 whitespace-nowrap text-slate-500">参数个数</td>
+                      {compared.map((bm) => (
+                        <td key={bm.id} className="px-2 py-1 text-right">
+                          {Object.keys(bm.params).length}
+                        </td>
+                      ))}
+                    </tr>
+                    <tr className="border-t border-slate-100 dark:border-white/5">
+                      <td className="px-2 py-1 whitespace-nowrap text-slate-500">参数明细</td>
+                      {compared.map((bm) => (
+                        <td key={bm.id} className="px-2 py-1 font-mono text-[11px]">
+                          {Object.entries(bm.params).map(([k, v]) => `${k}=${v}`).join(", ")}
+                        </td>
+                      ))}
+                    </tr>
+                  </tbody>
+                </table>
               </div>
             </div>
           )}

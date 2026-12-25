@@ -157,6 +157,35 @@ export default function DiagnosticsPage() {
         </button>
       </div>
 
+      <nav
+        data-testid="diagnostics-anchor-nav"
+        aria-label="诊断页区块导航"
+        className="sticky top-14 z-20 -mx-4 mb-4 flex gap-1.5 overflow-x-auto border-y border-slate-200 bg-white/90 px-4 py-2 backdrop-blur dark:border-white/10 dark:bg-[#131722]/90"
+      >
+        {[
+          { id: "overview", label: "总览" },
+          { id: "runtime-config", label: "运行配置" },
+          { id: "leaderboard", label: "评分榜" },
+          { id: "batch-stress", label: "批量压测" },
+          { id: "alert-dry-run", label: "告警预览" },
+          { id: "data-quality", label: "数据巡检" },
+          { id: "jobs-events", label: "任务与事件" },
+        ].map((item) => (
+          <a
+            key={item.id}
+            href={`#${item.id}`}
+            data-testid={`diagnostics-anchor-${item.id}`}
+            onClick={(e) => {
+              e.preventDefault();
+              document.getElementById(item.id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }}
+            className="shrink-0 rounded-full border border-slate-300 px-3 py-1 text-xs text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/[0.06]"
+          >
+            {item.label}
+          </a>
+        ))}
+      </nav>
+
       {state === "loading" && <LoadingState label="加载诊断信息…" />}
       {state === "error" && <ErrorState message={error ?? "加载失败"} onRetry={() => void load()} />}
 
@@ -164,40 +193,53 @@ export default function DiagnosticsPage() {
         <>
           {authRequired && <AuthRequiredNotice what="运维诊断与清理" />}
 
-          <RuntimeConfigCard />
+          <div id="runtime-config" className="scroll-mt-28">
+            <RuntimeConfigCard />
+          </div>
 
-          <section className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <Card label="DB 延迟(ms)" value={data.db_latency_ms !== null ? String(data.db_latency_ms) : "—"} />
-            <Card label="Alembic 版本" value={data.alembic_revision ?? "—"} />
-            <Card label="冷却后端" value={data.cooldown_backend} />
-            <Card label="有效冷却键" value={String(data.active_cooldown_keys)} />
-          </section>
+          <div id="overview" className="scroll-mt-28">
+            <section className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <Card label="DB 延迟(ms)" value={data.db_latency_ms !== null ? String(data.db_latency_ms) : "—"} />
+              <Card label="Alembic 版本" value={data.alembic_revision ?? "—"} />
+              <Card label="冷却后端" value={data.cooldown_backend} />
+              <Card label="有效冷却键" value={String(data.active_cooldown_keys)} />
+            </section>
 
-          <section className="mb-4 rounded-xl border border-slate-200 p-3 dark:border-white/10">
-            <h2 className="mb-2 text-sm font-medium">关键表行数</h2>
-            <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
-              {data.table_counts.map((t) => (
-                <div key={t.table} className="rounded border border-slate-200 p-2 dark:border-white/10">
-                  <div className="text-slate-500">{t.table}</div>
-                  <div className="font-semibold tabular-nums">{t.row_count}</div>
-                </div>
-              ))}
-            </div>
-          </section>
+            <section className="mb-4 rounded-xl border border-slate-200 p-3 dark:border-white/10">
+              <h2 className="mb-2 text-sm font-medium">关键表行数</h2>
+              <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
+                {data.table_counts.map((t) => (
+                  <div key={t.table} className="rounded border border-slate-200 p-2 dark:border-white/10">
+                    <div className="text-slate-500">{t.table}</div>
+                    <div className="font-semibold tabular-nums">{t.row_count}</div>
+                  </div>
+                ))}
+              </div>
+            </section>
 
-          <section className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <SyncCard title="近 24h 同步任务" health={data.sync_24h} />
-            <SyncCard title="近 7d 同步任务" health={data.sync_7d} />
-          </section>
+            <section className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <SyncCard title="近 24h 同步任务" health={data.sync_24h} />
+              <SyncCard title="近 7d 同步任务" health={data.sync_7d} />
+            </section>
+          </div>
 
-          <AnalyticsLeaderboard />
+          <div id="leaderboard" className="scroll-mt-28">
+            <AnalyticsLeaderboard />
+          </div>
 
-          <AlertDryRunPanel />
+          <div id="alert-dry-run" className="scroll-mt-28">
+            <AlertDryRunPanel />
+          </div>
 
-          <BatchStressCompare />
+          <div id="batch-stress" className="scroll-mt-28">
+            <BatchStressCompare />
+          </div>
 
-          <DataQualityAuditPanel />
+          <div id="data-quality" className="scroll-mt-28">
+            <DataQualityAuditPanel />
+          </div>
 
+          <div id="jobs-events" className="scroll-mt-28">
           <section className="mb-4 rounded-xl border border-slate-200 p-3 dark:border-white/10">
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <h2 className="text-sm font-medium">近期异常事件</h2>
@@ -379,6 +421,7 @@ export default function DiagnosticsPage() {
               </div>
             )}
           </section>
+          </div>
 
           {data.notice && <p className="text-[11px] text-slate-500">{data.notice}</p>}
         </>
