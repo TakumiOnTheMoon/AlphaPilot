@@ -1,0 +1,225 @@
+"""Phase Y Stage 2: system diagnostics API (self-contained observability, no external stack).
+
+Endpoints (all behind ``require_auth``):
+- ``GET  /system/diagnostics/summary`` — DB latency, alembic revision, whitelisted table row
+  counts, sync success rates, cooldown backend state and recent warning/error events.
+- ``POST /system/diagnostics/cleanup`` — one-shot cleanup of expired cooldowns + old events.
+"""
+
+from __future__ import annotations
+
+import time
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select, text
+from sqlalchemy.orm import Session
+
+from app.api.deps import CurrentUser, get_db, require_auth
+from app.core.config import get_settings
+from app.db.models import (
+    AlertCooldown,
+    SyncJobRun,
+    SystemRuntimeEvent,
+)
+
+router = APIRouter(tags=["system"])
+
+DIAGNOSTICS_NOTE = (
+    "轻量自闭环运维诊断（数据全部来自本地 PostgreSQL）；"
+    "仅用于运行排查研究辅助，不构成投资建议，不写账本。"
+)
+
+# Whitelist of tables whose row counts are safely reported (never arbitrary SQL).
+WHITELIST_TABLES: tuple[str, ...] = (
+    "symbol_analytics_snapshots",
+    "alert_cooldowns",
+    "sync_job_runs",
+    "system_runtime_events",
+    "backtest_runs",
+    "auth_audit_logs",
+)
+
+
+class TableCountOut(BaseModel):
+    table: str
+    row_count: int
+
+
+class SyncHealthOut(BaseModel):
+    window: str
+    total_runs: int = 0
+    success_runs: int = 0
+    success_rate_pct: float | None = None
+    avg_duration_ms: float | None = None
+    last_failure_message: str | None = None
+    last_failure_at: datetime | None = None
+
+
+class RuntimeEventOut(BaseModel):
+    id: int
+    event_type: str
+    severity: str
+    source: str
+    message: str
+    payload: dict[str, Any] = Field(default_factory=dict)
+    created_at: datetime | None = None
+
+
+class DiagnosticsSummaryResponse(BaseModel):
+    alembic_revision: str | None = None
+    db_latency_ms: float | None = None
+    db_reachable: bool = True
+    table_counts: list[TableCountOut] = Field(default_factory=list)
+    sync_24h: SyncHealthOut
+    sync_7d: SyncHealthOut
+    cooldown_backend: str = "memory"
+    active_cooldown_keys: int = 0
+    recent_events: list[RuntimeEventOut] = Field(default_factory=list)
+    recent_event_count: int = 0
+    notice: str = DIAGNOSTICS_NOTE
+
+
+class CleanupResponse(BaseModel):
+    expired_cooldowns_removed: int = 0
+    old_events_removed: int = 0
+    retention_days: int = 30
+    notice: str = DIAGNOSTICS_NOTE
+
+
+def _alembic_revision(db: Session) -> str | None:
+    try:
+        rev = db.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar()
+        return str(rev) if rev else None
+    except Exception:  # noqa: BLE001 - alembic_version may not exist in alt schemas
+        return None
+
+
+def _safe_table_count(db: Session, table: str) -> int:
+    if table not in WHITELIST_TABLES:
+        return 0
+    try:
+        # Table name is from a fixed whitelist (not user input) -> safe to interpolate.
+        return int(db.execute(text(f'SELECT count(*) FROM "{table}"')).scalar() or 0)
+    except Exception:  # noqa: BLE001 - table may be absent
+        return 0
+
+
+def _sync_health(db: Session, *, hours: int, window: str, now: datetime) -> SyncHealthOut:
+    since = now - timedelta(hours=hours)
+    rows = (
+        db.execute(
+            select(SyncJobRun)
+            .where(SyncJobRun.started_at >= since)
+            .order_by(SyncJobRun.started_at.desc())
+        )
+        .scalars()
+        .all()
+    )
+    if not rows:
+        return SyncHealthOut(window=window)
+    total = len(rows)
+    success = sum(1 for r in rows if r.status == "success")
+    durations = [float(r.duration_ms) for r in rows if r.duration_ms is not None]
+    failures = [r for r in rows if r.status == "failed"]
+    last_fail = failures[0] if failures else None
+    return SyncHealthOut(
+        window=window,
+        total_runs=total,
+        success_runs=success,
+        success_rate_pct=round(success / total * 100, 2),
+        avg_duration_ms=round(sum(durations) / len(durations), 2) if durations else None,
+        last_failure_message=last_fail.error_message if last_fail else None,
+        last_failure_at=last_fail.started_at if last_fail else None,
+    )
+
+
+@router.get("/system/diagnostics/summary", response_model=DiagnosticsSummaryResponse)
+def diagnostics_summary(
+    severity: str | None = Query(default=None, description="filter: info|warning|error|critical"),
+    source: str | None = Query(default=None, description="filter: event source"),
+    limit: int = Query(default=20, ge=1, le=200),
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> DiagnosticsSummaryResponse:
+    """Aggregate self-contained runtime diagnostics (auth required)."""
+    now = datetime.now(UTC)
+    # DB round-trip latency.
+    latency_ms: float | None = None
+    db_reachable = True
+    try:
+        t0 = time.perf_counter()
+        db.execute(text("SELECT 1")).scalar()
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+    except Exception:  # noqa: BLE001
+        db_reachable = False
+
+    table_counts = [
+        TableCountOut(table=name, row_count=_safe_table_count(db, name))
+        for name in WHITELIST_TABLES
+    ]
+
+    event_stmt = select(SystemRuntimeEvent).order_by(SystemRuntimeEvent.id.desc())
+    if severity:
+        event_stmt = event_stmt.where(SystemRuntimeEvent.severity == severity.strip().lower())
+    if source:
+        event_stmt = event_stmt.where(SystemRuntimeEvent.source == source.strip())
+    events = list(db.execute(event_stmt.limit(limit)).scalars().all())
+
+    active_cooldowns = int(
+        db.execute(
+            select(func.count()).select_from(AlertCooldown).where(AlertCooldown.expires_at > now)
+        ).scalar()
+        or 0
+    )
+
+    return DiagnosticsSummaryResponse(
+        alembic_revision=_alembic_revision(db),
+        db_latency_ms=latency_ms,
+        db_reachable=db_reachable,
+        table_counts=table_counts,
+        sync_24h=_sync_health(db, hours=24, window="24h", now=now),
+        sync_7d=_sync_health(db, hours=24 * 7, window="7d", now=now),
+        cooldown_backend=get_settings().alert_cooldown_backend,
+        active_cooldown_keys=active_cooldowns,
+        recent_events=[
+            RuntimeEventOut(
+                id=e.id,
+                event_type=e.event_type,
+                severity=e.severity,
+                source=e.source,
+                message=e.message,
+                payload=e.payload or {},
+                created_at=e.created_at,
+            )
+            for e in events
+        ],
+        recent_event_count=len(events),
+        notice=DIAGNOSTICS_NOTE,
+    )
+
+
+@router.post("/system/diagnostics/cleanup", response_model=CleanupResponse)
+def diagnostics_cleanup(
+    retention_days: int = Query(default=30, ge=1, le=3650),
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> CleanupResponse:
+    """One-shot cleanup of expired alert cooldowns + old runtime events (auth required)."""
+    from sqlalchemy import delete
+
+    now = datetime.now(UTC)
+    cutoff = now - timedelta(days=retention_days)
+    cooldown_res = db.execute(delete(AlertCooldown).where(AlertCooldown.expires_at <= now))
+    events_res = db.execute(
+        delete(SystemRuntimeEvent).where(SystemRuntimeEvent.created_at < cutoff)
+    )
+    db.commit()
+    return CleanupResponse(
+        expired_cooldowns_removed=int(getattr(cooldown_res, "rowcount", 0) or 0),
+        old_events_removed=int(getattr(events_res, "rowcount", 0) or 0),
+        retention_days=retention_days,
+        notice=DIAGNOSTICS_NOTE,
+    )

@@ -76,6 +76,9 @@ class Settings(BaseSettings):
     # Phase X: alert cooldown store backend (memory default; db = PostgreSQL-persisted).
     alert_cooldown_backend: Literal["memory", "db"] = "memory"
 
+    # Phase Y: slow request logging threshold in ms (0 = disabled, zero overhead).
+    request_log_slow_ms: int = Field(default=0, ge=0, le=600000)
+
     # Phase L: risk-adjusted backtest ratio annual risk-free rate (default 2.0%).
     backtest_risk_free_rate: float = Field(default=0.02, ge=0, le=0.2)
 

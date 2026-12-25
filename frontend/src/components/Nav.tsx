@@ -58,6 +58,7 @@ export const NAV_GROUPS: NavGroup[] = [
     emoji: "⚙️",
     items: [
       { href: "/system", label: "系统状态", icon: "system" },
+      { href: "/diagnostics", label: "运维诊断", icon: "system" },
       { href: "/settings/security", label: "安全设置", icon: "security" },
     ],
   },

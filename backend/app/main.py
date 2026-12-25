@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -30,6 +31,7 @@ from app.api.reconciliation import router as reconciliation_router
 from app.api.research import router as research_router
 from app.api.routes import router as system_router
 from app.api.screener import router as screener_router
+from app.api.system_diagnostics import router as system_diagnostics_router
 from app.api.system_health import router as system_health_router
 from app.api.system_sync import router as sync_router
 from app.core.config import get_settings
@@ -103,6 +105,22 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
+    @app.middleware("http")
+    async def _slow_request_middleware(request: Request, call_next: Any) -> Any:
+        # Phase Y: optional slow-request logging (disabled by default = zero overhead).
+        import time as _time
+
+        start = _time.perf_counter()
+        response = await call_next(request)
+        threshold = int(get_settings().request_log_slow_ms)
+        if threshold > 0:
+            duration_ms = (_time.perf_counter() - start) * 1000.0
+            if duration_ms >= threshold:
+                from app.services.diagnostics import record_slow_request
+
+                record_slow_request(request.url.path, request.method, duration_ms)
+        return response
+
     app.include_router(system_router)
     app.include_router(system_router, prefix=settings.api_prefix)
     app.include_router(auth_router, prefix=settings.api_prefix)
@@ -126,6 +144,7 @@ def create_app() -> FastAPI:
     app.include_router(backtest_router, prefix=settings.api_prefix)
     app.include_router(sync_router, prefix=settings.api_prefix)
     app.include_router(system_health_router, prefix=settings.api_prefix)
+    app.include_router(system_diagnostics_router, prefix=settings.api_prefix)
     app.include_router(quotes_router, prefix=settings.api_prefix)
 
     @app.exception_handler(AppError)

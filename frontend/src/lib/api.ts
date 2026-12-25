@@ -2829,3 +2829,74 @@ export async function exportExecutionFillsCsv(
   URL.revokeObjectURL(url);
 }
 
+
+// ---- Phase Y Stage 2: system diagnostics ----
+
+export interface TableCount {
+  table: string;
+  row_count: number;
+}
+
+export interface SyncHealth {
+  window: string;
+  total_runs: number;
+  success_runs: number;
+  success_rate_pct: number | null;
+  avg_duration_ms: number | null;
+  last_failure_message: string | null;
+  last_failure_at: string | null;
+}
+
+export interface RuntimeEvent {
+  id: number;
+  event_type: string;
+  severity: string;
+  source: string;
+  message: string;
+  payload: Record<string, unknown>;
+  created_at: string | null;
+}
+
+export interface DiagnosticsSummary {
+  alembic_revision: string | null;
+  db_latency_ms: number | null;
+  db_reachable: boolean;
+  table_counts: TableCount[];
+  sync_24h: SyncHealth;
+  sync_7d: SyncHealth;
+  cooldown_backend: string;
+  active_cooldown_keys: number;
+  recent_events: RuntimeEvent[];
+  recent_event_count: number;
+  notice: string;
+}
+
+export interface DiagnosticsCleanupResponse {
+  expired_cooldowns_removed: number;
+  old_events_removed: number;
+  retention_days: number;
+  notice: string;
+}
+
+export function fetchDiagnosticsSummary(params?: {
+  severity?: string;
+  source?: string;
+  limit?: number;
+}): Promise<DiagnosticsSummary> {
+  const query = new URLSearchParams();
+  if (params?.severity) query.set("severity", params.severity);
+  if (params?.source) query.set("source", params.source);
+  if (params?.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return getJson<DiagnosticsSummary>(
+    `/api/v1/system/diagnostics/summary${qs ? `?${qs}` : ""}`,
+  );
+}
+
+export function cleanupDiagnostics(retentionDays = 30): Promise<DiagnosticsCleanupResponse> {
+  return postJson<DiagnosticsCleanupResponse>(
+    `/api/v1/system/diagnostics/cleanup?retention_days=${retentionDays}`,
+    {},
+  );
+}
+

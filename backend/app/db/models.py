@@ -620,3 +620,24 @@ class AlertCooldown(Base):
     )
 
     __table_args__ = (Index("ix_alert_cooldowns_expires_at", "expires_at"),)
+
+
+class SystemRuntimeEvent(Base):
+    """Phase Y: lightweight runtime/diagnostics event log (never blocks business requests)."""
+
+    __tablename__ = "system_runtime_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    event_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    severity: Mapped[str] = mapped_column(String(16), nullable=False, default="info")
+    source: Mapped[str] = mapped_column(String(64), nullable=False, default="app")
+    message: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    payload: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        Index("ix_system_runtime_events_event_type_created_at", "event_type", "created_at"),
+        Index("ix_system_runtime_events_severity_created_at", "severity", "created_at"),
+    )
