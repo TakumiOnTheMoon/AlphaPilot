@@ -14,6 +14,11 @@ from typing import Any
 
 from app.core.config import get_settings
 from app.core.logging import get_logger
+from app.services.quote_abstractions import (
+    InMemoryQuoteBroadcaster,
+    QuoteBroadcaster,
+    get_alert_cooldown_store,
+)
 from app.services.quote_sources import (
     HTTP_TIMEOUT_SECONDS,
     ParsedQuote,
@@ -24,13 +29,11 @@ from app.services.quote_sources import (
 
 logger = get_logger(__name__)
 
-_REALTIME_ALERT_LOCK = threading.Lock()
-_REALTIME_ALERT_LAST: dict[tuple[int, str], datetime] = {}
-
 
 def reset_realtime_alert_cooldown() -> None:
-    with _REALTIME_ALERT_LOCK:
-        _REALTIME_ALERT_LAST.clear()
+    from app.services.quote_abstractions import get_alert_cooldown_store
+
+    get_alert_cooldown_store().clear()
 
 
 @dataclass(frozen=True)
@@ -71,13 +74,6 @@ class LatestQuote:
             timestamp=quote.timestamp or datetime.now(UTC).isoformat(),
             source=quote.source,
         )
-
-
-@dataclass
-class _Subscription:
-    loop: asyncio.AbstractEventLoop
-    queue: asyncio.Queue[LatestQuote]
-    symbols: set[str] | None = None
 
 
 def _finite_number(value: Any, field_name: str) -> float:
@@ -142,23 +138,19 @@ def _normalize_symbol_parts(symbol: str) -> tuple[str, str]:
     return code, exchange
 
 
-def _offer_queue(queue: asyncio.Queue[LatestQuote], quote: LatestQuote) -> None:
-    if queue.full():
-        try:
-            queue.get_nowait()
-        except asyncio.QueueEmpty:
-            pass
-    queue.put_nowait(quote)
-
-
 class LatestQuoteStore:
-    """Thread-safe in-memory quote cache + asyncio subscriber fan-out (no DB writes)."""
+    """Thread-safe in-memory quote cache + asyncio subscriber fan-out (no DB writes).
 
-    def __init__(self) -> None:
+    Subscriber management / broadcast are delegated to a pluggable ``QuoteBroadcaster``
+    (default: in-memory fan-out). The cache itself stays in-process.
+    """
+
+    def __init__(self, broadcaster: QuoteBroadcaster | None = None) -> None:
         self._lock = threading.RLock()
         self._quotes: dict[str, LatestQuote] = {}
-        self._subscribers: dict[int, _Subscription] = {}
-        self._next_sub_id = 0
+        self._broadcaster: QuoteBroadcaster = broadcaster or InMemoryQuoteBroadcaster(
+            canonicalize=canonical_symbol
+        )
 
     def update_many(self, quotes: Iterable[LatestQuote | Mapping[str, Any]]) -> list[LatestQuote]:
         normalized = [normalize_quote_payload(q) for q in quotes]
@@ -166,7 +158,7 @@ class LatestQuoteStore:
             for quote in normalized:
                 self._quotes[quote.symbol] = quote
         for quote in normalized:
-            self._broadcast(quote)
+            self._broadcaster.broadcast(quote)
         return normalized
 
     def get(self, symbol: str) -> LatestQuote | None:
@@ -195,50 +187,18 @@ class LatestQuoteStore:
             return out
 
     def subscribe(self, symbols: Sequence[str] | None = None) -> asyncio.Queue[LatestQuote]:
-        loop = asyncio.get_running_loop()
-        queue: asyncio.Queue[LatestQuote] = asyncio.Queue(maxsize=200)
-        filter_symbols: set[str] | None = None
-        if symbols:
-            filter_symbols = set()
-            for raw in symbols:
-                try:
-                    filter_symbols.add(canonical_symbol(raw))
-                except ValueError:
-                    continue
-        with self._lock:
-            self._next_sub_id += 1
-            sub_id = self._next_sub_id
-            self._subscribers[sub_id] = _Subscription(
-                loop=loop, queue=queue, symbols=filter_symbols
-            )
-        return queue
+        return self._broadcaster.subscribe(symbols)
 
     def unsubscribe(self, queue: asyncio.Queue[LatestQuote]) -> None:
-        with self._lock:
-            for sub_id, sub in list(self._subscribers.items()):
-                if sub.queue is queue:
-                    self._subscribers.pop(sub_id, None)
+        self._broadcaster.unsubscribe(queue)
 
     @property
     def subscriber_count(self) -> int:
-        with self._lock:
-            return len(self._subscribers)
+        return self._broadcaster.subscriber_count
 
     def clear(self) -> None:
         with self._lock:
             self._quotes.clear()
-
-    def _broadcast(self, quote: LatestQuote) -> None:
-        with self._lock:
-            subscribers = list(self._subscribers.values())
-        for sub in subscribers:
-            if sub.symbols is not None and quote.symbol not in sub.symbols:
-                continue
-            try:
-                sub.loop.call_soon_threadsafe(_offer_queue, sub.queue, quote)
-            except RuntimeError:
-                # Event loop already closed (client disconnected) -> drop silently.
-                continue
 
 
 def format_sse(event: str, payload: Any) -> str:
@@ -312,7 +272,9 @@ def get_quote_store() -> LatestQuoteStore:
     global _STORE
     with _STORE_LOCK:
         if _STORE is None:
-            _STORE = LatestQuoteStore()
+            from app.services.quote_abstractions import get_quote_broadcaster
+
+            _STORE = LatestQuoteStore(broadcaster=get_quote_broadcaster())
         return _STORE
 
 
@@ -320,7 +282,9 @@ def reset_quote_store() -> LatestQuoteStore:
     """Replace the singleton store (used by tests to isolate state)."""
     global _STORE
     with _STORE_LOCK:
-        _STORE = LatestQuoteStore()
+        from app.services.quote_abstractions import get_quote_broadcaster
+
+        _STORE = LatestQuoteStore(broadcaster=get_quote_broadcaster())
         return _STORE
 
 
@@ -382,6 +346,7 @@ def evaluate_realtime_quote_alerts(
     moment = now or datetime.now(UTC)
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=UTC)
+    cooldown_store = get_alert_cooldown_store()
 
     from sqlalchemy import select
 
@@ -428,14 +393,8 @@ def evaluate_realtime_quote_alerts(
                 if quote.code != sec.code or quote.exchange != sec.exchange:
                     continue
                 key = (int(rule.id), quote.symbol)
-                with _REALTIME_ALERT_LOCK:
-                    last = _REALTIME_ALERT_LAST.get(key)
-                    if (
-                        last is not None
-                        and rule.cooldown_minutes > 0
-                        and (moment - last).total_seconds() < int(rule.cooldown_minutes) * 60
-                    ):
-                        continue
+                if cooldown_store.is_cooling_down(key, moment, int(rule.cooldown_minutes) * 60):
+                    continue
                 hit = _quote_alert_message(rule.rule_type, params, quote)
                 if hit is None:
                     continue
@@ -485,8 +444,7 @@ def evaluate_realtime_quote_alerts(
             )
             rule.last_triggered_at = moment
             existing_keys.add(idem)
-            with _REALTIME_ALERT_LOCK:
-                _REALTIME_ALERT_LAST[(int(rule.id), quote.symbol)] = moment
+            cooldown_store.mark((int(rule.id), quote.symbol), moment)
             created.append((rule, quote))
         if not created:
             return 0
