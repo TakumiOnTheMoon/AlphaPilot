@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import AuthRequiredNotice from "@/components/AuthRequiredNotice";
+import DataQualityAuditPanel from "@/components/DataQualityAuditPanel";
 import { ErrorState, LoadingState } from "@/components/StateViews";
 import {
   ApiError,
@@ -124,6 +125,8 @@ export default function DiagnosticsPage() {
             <SyncCard title="近 24h 同步任务" health={data.sync_24h} />
             <SyncCard title="近 7d 同步任务" health={data.sync_7d} />
           </section>
+
+          <DataQualityAuditPanel />
 
           <section className="mb-4 rounded-xl border border-slate-200 p-3 dark:border-white/10">
             <div className="mb-2 flex flex-wrap items-center gap-2">

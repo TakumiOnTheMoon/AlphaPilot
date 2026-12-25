@@ -29,6 +29,7 @@ from app.api.portfolio_risk import router as portfolio_risk_router
 from app.api.quotes import router as quotes_router
 from app.api.reconciliation import router as reconciliation_router
 from app.api.research import router as research_router
+from app.api.research_quality import router as research_quality_router
 from app.api.research_risk import router as research_risk_router
 from app.api.routes import router as system_router
 from app.api.screener import router as screener_router
@@ -130,6 +131,7 @@ def create_app() -> FastAPI:
     app.include_router(auth_sessions_router, prefix=settings.api_prefix)
     app.include_router(research_router, prefix=settings.api_prefix)
     app.include_router(research_risk_router, prefix=settings.api_prefix)
+    app.include_router(research_quality_router, prefix=settings.api_prefix)
     app.include_router(chart_router, prefix=settings.api_prefix)
     app.include_router(digest_router, prefix=settings.api_prefix)
     app.include_router(export_router, prefix=settings.api_prefix)

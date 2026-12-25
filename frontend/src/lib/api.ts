@@ -2954,3 +2954,49 @@ export function runRiskStressTest(payload: {
   return postJson<StressTestResponse>("/api/v1/research/risk/stress-test", payload);
 }
 
+
+// ---- Phase Y Stage 4: data-quality audit ----
+
+export interface DataQualityIssue {
+  code: string;
+  severity: string;
+  trade_date: string;
+  message: string;
+  fix_code: string;
+  detail: Record<string, unknown>;
+}
+
+export interface DataQualityReport {
+  symbol: string;
+  security_id: number | null;
+  code: string | null;
+  name: string | null;
+  bar_count: number;
+  issue_count: number;
+  issues: DataQualityIssue[];
+  by_severity: Record<string, number>;
+  by_code: Record<string, number>;
+}
+
+export interface DataQualityAuditResponse {
+  audited_symbols: number;
+  total_issues: number;
+  by_severity: Record<string, number>;
+  by_code: Record<string, number>;
+  reports: DataQualityReport[];
+  generated_at: string | null;
+  notice: string;
+}
+
+export function runDataQualityAudit(payload: {
+  security_ids?: number[];
+  limit?: number;
+  persist?: boolean;
+}): Promise<DataQualityAuditResponse> {
+  return postJson<DataQualityAuditResponse>("/api/v1/research/data-quality/audit", payload);
+}
+
+export function fetchLatestDataQualityAudit(): Promise<DataQualityAuditResponse> {
+  return getJson<DataQualityAuditResponse>("/api/v1/research/data-quality/audit/latest");
+}
+
