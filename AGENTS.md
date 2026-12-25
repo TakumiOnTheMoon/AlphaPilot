@@ -15,8 +15,12 @@
 > **Phase O（可选 TOTP 2FA + Passkey 登录 + 交易日志统计 + 扩展告警规则 + 选股器）**、
 > **Phase P（选股→回测→自选串联 + 策略预设 + 组合风险体检/月度热力图 + 账本对账 + 研究笔记联动）**、
 > **Phase Q（多账户账本 + 个股 chart-data/KlineChart + 每日简报）**、
-> **Phase R（多因子横截面评分 + 筛选方案持久化 + 组合定期再平衡/回测诊断 + 相关性矩阵 + 数据健康度升级）** 与
-> **Phase S（PRD/UI 规格补齐 + 自适应深浅色金融终端 UI + Walk-Forward/蒙特卡洛稳健性检验 + 回测横向对比 + ⌘K 命令面板 + 自选标签/备注）**；
+> **Phase R（多因子横截面评分 + 筛选方案持久化 + 组合定期再平衡/回测诊断 + 相关性矩阵 + 数据健康度升级）**、
+> **Phase S（PRD/UI 规格补齐 + 自适应深浅色金融终端 UI + Walk-Forward/蒙特卡洛稳健性检验 + 回测横向对比 + ⌘K 命令面板 + 自选标签/备注）**、
+> **Phase T（盘后自动同步流水线 + 双模式实时报价 Direct/Ingest + SSE）**、
+> **Phase U（权限收口 + Telegram 实时告警 + 会话安全中心 + 组合策略权重回测/参数热力图 + 安全 CSV 导出）**、
+> **Phase V（FIFO 交易复盘盈亏归因 + 选股自定义因子权重 + 系统数据健康体检）** 与
+> **Phase W（策略库扩展 bollinger/turtle/rsi + 单标的 Analytics 快照持久化 0019 + 告警冷却/实时报价广播 Protocol 抽象层）**；
 > 当前代码默认单用户 Mock 基线，线上实例已由用户授权启用 AKShare（仅限个人研究/非商用）。规范与红线持续有效。
 
 ---
@@ -143,6 +147,7 @@
 
 | 日期 | 记录 |
 |------|------|
+| 2026-12-25 | **Phase W 完成（策略库扩展 + 单标的 Analytics 快照持久化 + 告警冷却/实时报价广播抽象层，本地待验收）**：Stage 1 `domain/backtest.py` 新增 `bollinger_reversion`/`turtle_breakout`/`rsi_reversion`（`generate_signal` 支持可选 `visible_highs/lows`、参数跨字段校验、`DEFAULT_PARAM_GRIDS`、`StrategyOut.label`），`backtest_robustness.run_walk_forward` 白名单改 `STRATEGY_SCHEMAS` 成员；前端 `BacktestStrategy` 扩展、`backtest-form.ts` 5 策略校验/载荷/网格映射、`/backtest` 参数表单与 `ParameterHeatmapPanel` 支持新策略；Stage 2 可逆迁移 `0019_symbol_analytics_snapshots`（`symbol_analytics_snapshots` 唯一约束 `(symbol,as_of_date)`）、纯函数 `domain/analytics.py`（波动率/Beta/夏普/回撤/均线排列/RSI/布林位置/趋势评分）、`POST/GET /research/{symbol}/analytics/snapshot|history`（`require_auth`）、`SymbolAnalyticsCard` 接入个股详情；Stage 3 `services/quote_abstractions.py`（`AlertCooldownStore`/`QuoteBroadcaster` Protocol + `InMemory*` 默认实现 + 替换钩子），`realtime_quotes` 改为委托 Protocol、行为性能不变。本地门禁（全新 PG17 临时 schema）：ruff/format 174 文件、mypy 100 源文件、Alembic `0018↔0019` 往返通过、`pytest -p no:warnings` **426 passed / 0 skipped / 0 failed**、`tsc` + Vitest **43 文件 / 158 项** + build 13 路由通过；**仅本地 commit（`66b9296`/`94313db`/`c4363eb` + 文档提交），未 push、未打 deploy tag**。详见 `docs/reports/PHASE_W_COMPLETION_REPORT.md`。 |
 | 2026-12-25 | **Phase V 完成（FIFO 交易复盘盈亏归因 + 选股自定义因子权重 + 系统数据健康体检，本地待验收）**：Stage 1 纯函数 `domain/trade_review.py`（按月盈亏/胜率/笔数、持仓天数分桶、连胜/连亏、盈亏比与极值）+ `GET /portfolio/trade-review`（`require_auth`）+ `/portfolio`「交易复盘」Tab（KPI、原生 SVG 月度盈亏柱状图、持仓分桶表）；Stage 2 `GET /market/screener` 可选自定义因子权重 JSON（归一化 0~100 重算）+ `/screener` 滑块/数字权重、归一化百分比、350ms 防抖自动重算、得分变化与预设联动；Stage 3 纯函数 `domain/data_health.py` + `GET /system/data-health`（`require_auth`，本地库规模/日期覆盖/近期缺失交易日/近 7 天同步成功率与告警命中）+ `/system`「数据健康体检」卡片与一键刷新。无新迁移（head `0018_auth_sessions_audit`）；本地门禁（全新 PG16 临时 schema）：ruff/format 168 文件、mypy 98 源文件、Alembic `0017↔0018` 往返通过、`pytest -p no:warnings` **407 passed / 0 skipped / 0 failed**、`tsc` + Vitest **41 文件 / 152 项** + build 13 路由通过；**仅本地 commit（`ca27958`/`62e97a0`/`4a2c057` + 门禁修复/文档提交），未 push、未打 deploy tag**。详见 `docs/reports/PHASE_V_COMPLETION_REPORT.md`。 |
 
 | 2026-12-24 | **Phase U 完成（权限收口 + Telegram 实时告警 + 会话安全中心 + 组合策略回测/参数热力图 + 安全 CSV 导出，本地待验收）**：Stage 1 全量 97 路由权限审计，白名单外业务统一 `require_auth`（`AUTH_REQUIRED=false` 放行语义不变），`test_auth_coverage.py` 参数化校验 401，前端 `AuthGate` 未登录重定向 `/login?next=`（防开放重定向）并禁用未登录 ⌘K/搜索；Stage 2 `services/notifications.py` 标准库 Telegram（可注入 transport、默认关闭零外网、脱敏状态）、自动同步摘要、实时报价价格类告警内存冷却 + 站内 `alert_events` + 可选推送、`/system/notification-status|test` 与 `NotificationStatusCard`；Stage 3 可逆迁移 `0018_auth_sessions_audit`（`auth_sessions` + `auth_audit_logs`）、服务端会话 `sid`/吊销/一键退出/审计（不记密码令牌）、`/auth/sessions*` 与 `/auth/audit-logs`、`/settings/security` 会话管理与审计时间线；Stage 4 `portfolio_strategy_backtest.py` 2~5 条组合权重合成（共同交易日/相关性矩阵）+ 双参数 ≤6×6 热力图（高原/尖峰）与 `POST /backtest/portfolio-combine|param-heatmap`、`/backtest` 组合合成/参数热力图 Tab 与 SVG `ParameterHeatmap`；Stage 5 `api/export.py` 安全 CSV 导出（`/export/ledger.csv|watchlist.csv|backtest/{id}.csv`，字符串公式前缀 `= + - @` 前缀 `'` 转义）与三页导出按钮。本地门禁（全新 PG16 临时 schema）：ruff/format 161 文件、mypy 95 源文件、Alembic `0017↔0018` 往返通过、`pytest -p no:warnings` **390 passed / 0 skipped / 0 failed**、`tsc` + Vitest **39 文件 / 146 项** + build 13 路由通过；**仅本地 commit（`b4bb8b2`/`7478be0`/`466e1f9`/`7965476`/`0a848b5` + 文档提交），未 push、未打 deploy tag**。详见 `docs/reports/PHASE_U_COMPLETION_REPORT.md`。 |

@@ -1,7 +1,7 @@
 # AlphaPilot 文档地图
 
 > 规范优先级：**AGENTS.md > README.md > docs/**。文档与实现同步；只改代码不更新文档视为缺陷。
-> 当前已完成 **Phase A / Phase B / Phase C / Phase D / Phase E / Phase F / Phase G / Phase H / Phase J / Phase K / Phase L / Phase M / Phase N / Phase O / Phase P / Phase Q / Phase R / Phase S / Phase T / Phase U / Phase V**（Phase V 本地实现、待验收；Phase U 已推送 `main`，未打 deploy tag；默认 Mock 数据，AKShare 仅可选个人研究/非商用）；文档与实现同步更新。
+> 当前已完成 **Phase A / Phase B / Phase C / Phase D / Phase E / Phase F / Phase G / Phase H / Phase J / Phase K / Phase L / Phase M / Phase N / Phase O / Phase P / Phase Q / Phase R / Phase S / Phase T / Phase U / Phase V / Phase W**（Phase W 本地实现、待验收；默认 Mock 数据，AKShare 仅可选个人研究/非商用）；文档与实现同步更新。
 
 ## 文档索引
 
@@ -79,6 +79,7 @@
 | [reports/PHASE_T_COMPLETION_REPORT.md](reports/PHASE_T_COMPLETION_REPORT.md) | **Phase T 完成报告（盘后自动同步流水线 + 双模式实时报价 Direct/Ingest + SSE + 独立推送脚本 + 前端实时闪烁与系统卡片）** |
 | [reports/PHASE_U_COMPLETION_REPORT.md](reports/PHASE_U_COMPLETION_REPORT.md) | **Phase U 完成报告（权限收口 + Telegram 实时告警 + 会话安全中心 + 组合策略权重回测/参数热力图 + 安全 CSV 导出）** |
 | [reports/PHASE_V_COMPLETION_REPORT.md](reports/PHASE_V_COMPLETION_REPORT.md) | **Phase V 完成报告（FIFO 交易复盘盈亏归因 + 选股自定义因子权重 + 系统数据健康体检）** |
+| [reports/PHASE_W_COMPLETION_REPORT.md](reports/PHASE_W_COMPLETION_REPORT.md) | **Phase W 完成报告（策略库扩展 + 单标的 Analytics 快照持久化 + 告警冷却/实时报价广播抽象层）** |
 | [HANDOFF_CONTEXT.md](HANDOFF_CONTEXT.md) | **开发交接上下文（给下一个开发 Agent 的现状快照/接手步骤）** |
 
 ### Phase A 工程文档（新增）
