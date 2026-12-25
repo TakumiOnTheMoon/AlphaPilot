@@ -141,3 +141,61 @@ def test_screener_custom_weights_and_preset_roundtrip():
     saved = preset.json()["weights_json"]
     assert saved["momentum"] == pytest.approx(0.7)
     assert saved["low_volatility"] == 0.0
+
+
+def test_system_data_health_endpoint():
+    from datetime import UTC, datetime
+
+    from fastapi.testclient import TestClient
+
+    from app.db.models import AlertEvent, SyncJobRun
+    from app.db.session import session_scope
+    from app.main import app
+    from app.worker.seed_mock import seed_mock_data
+
+    seed_mock_data()
+    now = datetime.now(UTC)
+    with session_scope() as db:
+        db.add(
+            SyncJobRun(
+                job_name="daily_sync_pipeline",
+                trigger_type="manual",
+                status="success",
+                started_at=now,
+                finished_at=now,
+                duration_ms=10,
+            )
+        )
+        db.add(
+            SyncJobRun(
+                job_name="daily_sync_pipeline",
+                trigger_type="manual",
+                status="failed",
+                started_at=now,
+                finished_at=now,
+                duration_ms=10,
+                error_message="synthetic",
+            )
+        )
+        db.add(
+            AlertEvent(
+                rule_name="行情同步异常",
+                triggered_at=now,
+                idempotency_key=f"phase-v-health-{now.timestamp()}",
+                message="synthetic alert",
+                evidence_refs=[],
+            )
+        )
+    client = TestClient(app)
+    resp = client.get("/api/v1/system/data-health")
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["stock_count"] >= 15
+    assert body["bar_count"] > 1000
+    assert body["earliest_trade_date"] and body["latest_trade_date"]
+    assert body["missing_trading_days"] == 0
+    assert body["sync_success_rate_7d"] == pytest.approx(50.0)
+    assert body["sync_success_count_7d"] == 1 and body["sync_failed_count_7d"] == 1
+    assert body["alert_hits_7d"] >= 1
+    assert body["status"] == "attention"  # 50% < 80%
+    assert "同步成功率低于 80%" in " ".join(body["reasons"])

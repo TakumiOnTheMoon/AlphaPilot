@@ -30,6 +30,7 @@ from app.api.reconciliation import router as reconciliation_router
 from app.api.research import router as research_router
 from app.api.routes import router as system_router
 from app.api.screener import router as screener_router
+from app.api.system_health import router as system_health_router
 from app.api.system_sync import router as sync_router
 from app.core.config import get_settings
 from app.core.errors import AppError
@@ -118,6 +119,7 @@ def create_app() -> FastAPI:
     app.include_router(alerts_router, prefix=settings.api_prefix)
     app.include_router(backtest_router, prefix=settings.api_prefix)
     app.include_router(sync_router, prefix=settings.api_prefix)
+    app.include_router(system_health_router, prefix=settings.api_prefix)
     app.include_router(quotes_router, prefix=settings.api_prefix)
 
     @app.exception_handler(AppError)

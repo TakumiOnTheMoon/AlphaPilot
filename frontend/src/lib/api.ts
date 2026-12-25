@@ -2377,6 +2377,31 @@ export function fetchAuthAuditLogs(limit = 30): Promise<AuthAuditLogListResponse
   return getJson<AuthAuditLogListResponse>(`/api/v1/auth/audit-logs?limit=${limit}`);
 }
 
+// ---- Phase V Stage 3: local database health check ----
+
+export interface SystemDataHealthResponse {
+  status: "healthy" | "attention" | string;
+  stock_count: number;
+  bar_count: number;
+  earliest_trade_date: string | null;
+  latest_trade_date: string | null;
+  recent_window_days: number;
+  missing_trading_days: number;
+  missing_dates: string[];
+  sync_success_rate_7d: number | null;
+  sync_success_count_7d: number;
+  sync_failed_count_7d: number;
+  sync_skipped_count_7d: number;
+  alert_hits_7d: number;
+  reasons: string[];
+  as_of: string;
+  note: string;
+}
+
+export function fetchSystemDataHealth(): Promise<SystemDataHealthResponse> {
+  return getJson<SystemDataHealthResponse>("/api/v1/system/data-health");
+}
+
 // ---- Phase U Stage 4: combine saved runs + parameter sensitivity heatmap ----
 
 export interface CombineRunItem {
