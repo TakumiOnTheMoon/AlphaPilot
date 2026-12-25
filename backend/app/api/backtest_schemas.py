@@ -402,16 +402,42 @@ class CompareStrategyConfig(BaseModel):
 
 
 class CompareStrategiesRequest(BaseModel):
-    security_id: int = Field(ge=1)
+    security_id: int | None = Field(default=None, ge=1)
+    # F08 alias: `symbol` is equivalent to `security_id`.
+    symbol: int | None = Field(default=None, ge=1)
     strategies: list[CompareStrategyConfig] | None = None
     start_date: date | None = None
     end_date: date | None = None
     initial_cash: float = Field(default=100000.0, gt=0, le=100000000.0)
+    # F08 aliases: initial_capital / fee_bps (1 bp = 0.01%).
+    initial_capital: float | None = Field(default=None, gt=0, le=100000000.0)
     fee_rate: float = Field(default=0.0003, ge=0, le=0.05)
+    fee_bps: float | None = Field(default=None, ge=0, le=500)
     slippage_bps: float = Field(default=5.0, ge=0, le=500)
     risk_free_rate: float | None = Field(default=None, ge=0, le=0.2)
+    # F08: defaults to existing stateless_target_weight for zero regression.
+    execution_mode: str = Field(
+        default="stateless_target_weight",
+        pattern="^(stateless_target_weight|stateful_event|stateless|stateful)$",
+    )
     market_rules: dict[str, Any] = Field(default_factory=dict)
     fee_model: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _normalize(self) -> CompareStrategiesRequest:
+        if self.security_id is None:
+            self.security_id = self.symbol
+        if self.security_id is None:
+            raise ValueError("必须提供 symbol 或 security_id")
+        if self.initial_capital is not None:
+            self.initial_cash = self.initial_capital
+        if self.fee_bps is not None:
+            self.fee_rate = self.fee_bps / 10000.0
+        if self.execution_mode == "stateless":
+            self.execution_mode = "stateless_target_weight"
+        elif self.execution_mode == "stateful":
+            self.execution_mode = "stateful_event"
+        return self
 
 
 class CompareStrategyRowOut(BaseModel):
@@ -420,6 +446,7 @@ class CompareStrategyRowOut(BaseModel):
     params: dict[str, Any] = Field(default_factory=dict)
     execution_model: str
     caveat: str
+    status: str = "ok"
     metrics: dict[str, Any] = Field(default_factory=dict)
     equity_curve: list[dict[str, Any]] = Field(default_factory=list)
     trades: list[dict[str, Any]] = Field(default_factory=list)
@@ -432,6 +459,8 @@ class CompareStrategiesResponse(BaseModel):
     rows: list[CompareStrategyRowOut] = Field(default_factory=list)
     best_sharpe: str | None = None
     lowest_drawdown: str | None = None
+    best_sharpe_strategy: str | None = None
+    lowest_drawdown_strategy: str | None = None
     execution_model: str
     risk_free_rate: float = DEFAULT_RISK_FREE_RATE
     notice: str

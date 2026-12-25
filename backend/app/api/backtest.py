@@ -69,7 +69,7 @@ from app.domain.portfolio_strategy_backtest import (
     build_parameter_heatmap,
     combine_strategy_runs,
 )
-from app.domain.strategy_compare import StrategyConfig, compare_strategies_on_symbol
+from app.domain.strategy_compare import StrategyConfig, compare_strategies_pure
 from app.services.batch_guards import enforce_compute_limit
 from app.services.csv_export import safe_csv_response
 
@@ -1010,12 +1010,14 @@ def param_heatmap(
 
 def _compare_strategies(payload: CompareStrategiesRequest, db: Session) -> tuple[Any, Any]:
     """Shared compute for the JSON + CSV compare-strategies endpoints."""
-    sec = db.get(SecurityMaster, payload.security_id)
+    sid = payload.security_id or payload.symbol
+    assert sid is not None
+    sec = db.get(SecurityMaster, sid)
     if sec is None:
-        raise _error(404, "not_found", f"security {payload.security_id} not found")
+        raise _error(404, "not_found", f"security {sid} not found")
     if payload.start_date and payload.end_date and payload.start_date > payload.end_date:
         raise _error(422, "validation_error", "start_date 不能晚于 end_date")
-    bars = _load_bars(db, payload.security_id, payload.start_date, payload.end_date)
+    bars = _load_bars(db, sid, payload.start_date, payload.end_date)
     configs: list[StrategyConfig] | None = None
     if payload.strategies:
         configs = []
@@ -1027,10 +1029,10 @@ def _compare_strategies(payload: CompareStrategiesRequest, db: Session) -> tuple
             configs.append(StrategyConfig(strategy=item.strategy.value, params=params))
     risk_free_rate = _resolve_risk_free_rate(payload.risk_free_rate)
     try:
-        result = compare_strategies_on_symbol(
+        result = compare_strategies_pure(
             bars,
             configs=configs,
-            security_id=payload.security_id,
+            security_id=sid,
             code=sec.code,
             name=sec.name,
             start=payload.start_date,
@@ -1042,6 +1044,9 @@ def _compare_strategies(payload: CompareStrategiesRequest, db: Session) -> tuple
             data_source=get_settings().market_data_provider,
             market_rules=payload.market_rules,
             fee_model=payload.fee_model,
+            execution_model=payload.execution_mode,
+            tolerate_insufficient_data=True,
+            sort_by_sharpe=True,
         )
     except ValueError as exc:
         raise _error(422, "validation_error", str(exc)) from exc
@@ -1060,6 +1065,7 @@ def _compare_response(result: Any, risk_free_rate: float) -> CompareStrategiesRe
                 params=r.params,
                 execution_model=r.execution_model,
                 caveat=r.caveat,
+                status=r.status,
                 metrics=r.metrics,
                 equity_curve=r.equity_curve,
                 trades=r.trades,
@@ -1068,6 +1074,8 @@ def _compare_response(result: Any, risk_free_rate: float) -> CompareStrategiesRe
         ],
         best_sharpe=result.best_sharpe,
         lowest_drawdown=result.lowest_drawdown,
+        best_sharpe_strategy=result.best_sharpe_strategy,
+        lowest_drawdown_strategy=result.lowest_drawdown_strategy,
         execution_model=result.execution_model,
         risk_free_rate=risk_free_rate,
         notice=result.note,
@@ -1108,6 +1116,7 @@ def compare_strategies_export_csv(
         "bar_count",
         "params",
         "caveat",
+        "status",
     ]
     rows = []
     for r in result.rows:
@@ -1128,6 +1137,7 @@ def compare_strategies_export_csv(
                 m.get("bar_count"),
                 json.dumps(r.params, ensure_ascii=False, sort_keys=True),
                 r.caveat,
+                r.status,
             ]
         )
     return safe_csv_response(f"compare_strategies_{sec.code}.csv", headers, rows)
