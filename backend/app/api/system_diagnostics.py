@@ -387,3 +387,35 @@ def diagnostics_events(
         source=source,
         event_type=event_type,
     )
+
+
+# ---- A04: strictly whitelisted, redacted runtime config self-check ----
+
+
+class SafeRuntimeConfigOut(BaseModel):
+    app_version: str
+    auth_required: bool
+    auto_sync_enabled: bool
+    auto_sync_quality_audit_enabled: bool
+    realtime_quotes_mode: str
+    alert_cooldown_backend: str
+    request_log_slow_ms: int
+    rate_limit_enabled: bool
+
+
+@router.get("/system/diagnostics/config", response_model=SafeRuntimeConfigOut)
+def diagnostics_config(
+    _auth: CurrentUser = Depends(require_auth),
+) -> SafeRuntimeConfigOut:
+    """Return only non-sensitive, explicitly whitelisted runtime switches (no secrets/DSN)."""
+    settings = get_settings()
+    return SafeRuntimeConfigOut(
+        app_version=settings.app_version,
+        auth_required=settings.auth_required,
+        auto_sync_enabled=settings.auto_sync_enabled,
+        auto_sync_quality_audit_enabled=settings.auto_sync_quality_audit_enabled,
+        realtime_quotes_mode=settings.realtime_quotes_mode,
+        alert_cooldown_backend=settings.alert_cooldown_backend,
+        request_log_slow_ms=settings.request_log_slow_ms,
+        rate_limit_enabled=settings.rate_limit_enabled,
+    )

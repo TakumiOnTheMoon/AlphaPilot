@@ -72,6 +72,9 @@ class Settings(BaseSettings):
     # F01: optional post-sync lightweight data-quality audit hook (only when auto_sync_enabled).
     auto_sync_quality_audit_enabled: bool = False
 
+    # A04: optional in-process rate limiter for heavy endpoints (default off = zero overhead).
+    rate_limit_enabled: bool = False
+
     # Phase T: dual-mode realtime quotes (disabled by default for CI / local Mock baseline).
     realtime_quotes_mode: Literal["disabled", "direct", "ingest"] = "disabled"
     realtime_poll_interval_seconds: int = Field(default=5, ge=1, le=300)

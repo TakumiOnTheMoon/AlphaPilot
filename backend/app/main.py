@@ -110,6 +110,20 @@ def create_app() -> FastAPI:
 
     @app.middleware("http")
     async def _slow_request_middleware(request: Request, call_next: Any) -> Any:
+        # A04: optional in-process rate limiting for heavy endpoints (default off).
+        from fastapi import HTTPException
+        from starlette.responses import JSONResponse
+
+        from app.services.rate_limit import check_rate_limit
+
+        try:
+            check_rate_limit(request)
+        except HTTPException as exc:
+            return JSONResponse(
+                status_code=exc.status_code,
+                content=exc.detail,
+                headers=exc.headers,
+            )
         # Phase Y: optional slow-request logging (disabled by default = zero overhead).
         import time as _time
 
