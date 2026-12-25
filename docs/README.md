@@ -107,6 +107,10 @@
 | [reports/F06_LEADERBOARD_EXPORT_AND_LATEST_SIGNALS.md](reports/F06_LEADERBOARD_EXPORT_AND_LATEST_SIGNALS.md) | **F06 交付报告（Analytics 排行榜 CSV 导出 + 单标的多策略最新信号速览）** |
 | [reports/A06_CACHE_HEADERS_AND_BATCH_GUARDS.md](reports/A06_CACHE_HEADERS_AND_BATCH_GUARDS.md) | **A06 交付报告（只读接口缓存头规范 + 批量/计算接口 422 上限守卫）** |
 | [reports/U06_HEALTH_DOT_AND_EMPTY_CTAS.md](reports/U06_HEALTH_DOT_AND_EMPTY_CTAS.md) | **U06 交付报告（顶栏健康微点 + 空态一键行动引导）** |
+| [reports/F07_MULTI_SYMBOL_SIGNAL_MATRIX.md](reports/F07_MULTI_SYMBOL_SIGNAL_MATRIX.md) | **F07 交付报告（多标的 5 策略信号矩阵 + CSV 导出）** |
+| [reports/F08_MULTI_STRATEGY_COMPARE.md](reports/F08_MULTI_STRATEGY_COMPARE.md) | **F08 交付报告（单标的五策略同台回测对决）** |
+| [reports/A07_SIGNAL_CACHE_AND_MODE_ALIGNMENT.md](reports/A07_SIGNAL_CACHE_AND_MODE_ALIGNMENT.md) | **A07 交付报告（信号 TTL 缓存 + execution_mode 与缓存头对齐）** |
+| [reports/U07_SIGNAL_MATRIX_AND_STRATEGY_PK_UI.md](reports/U07_SIGNAL_MATRIX_AND_STRATEGY_PK_UI.md) | **U07 交付报告（信号矩阵面板 + 五策略 PK 视图）** |
 | [HANDOFF_CONTEXT.md](HANDOFF_CONTEXT.md) | **开发交接上下文（给下一个开发 Agent 的现状快照/接手步骤）** |
 
 ### Phase A 工程文档（新增）
