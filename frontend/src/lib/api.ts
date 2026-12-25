@@ -758,6 +758,58 @@ export function fetchJournalStats(params?: {
   return getJson<JournalStatsResponse>(`/api/v1/portfolio/journal-stats${qs}`);
 }
 
+// ---- Phase V Stage 1: FIFO trade review ----
+
+export interface TradeReviewRow {
+  trade_count: number;
+  win_count: number;
+  loss_count: number;
+  win_rate_pct: number | null;
+  net_pnl: number;
+  avg_pnl: number;
+  avg_win: number;
+  avg_loss: number;
+  profit_loss_ratio: number | null;
+  max_win: number;
+  max_loss: number;
+  avg_holding_days: number | null;
+}
+
+export interface TradeReviewMonth extends TradeReviewRow {
+  month: string;
+}
+
+export interface TradeReviewBucket extends TradeReviewRow {
+  label: string;
+  min_days: number;
+  max_days: number | null;
+}
+
+export interface TradeReviewResponse {
+  data_source: string;
+  cost_basis_method: string;
+  account_id: number | null;
+  closed_trade_count: number;
+  realized_pnl: number;
+  win_rate_pct: number | null;
+  avg_holding_days: number | null;
+  max_consecutive_wins: number;
+  max_consecutive_losses: number;
+  avg_win: number;
+  avg_loss: number;
+  profit_loss_ratio: number | null;
+  max_win: number;
+  max_loss: number;
+  monthly: TradeReviewMonth[];
+  holding_buckets: TradeReviewBucket[];
+  note: string;
+}
+
+export function fetchTradeReview(accountId?: number): Promise<TradeReviewResponse> {
+  const qs = accountId !== undefined ? `?account_id=${accountId}` : "";
+  return getJson<TradeReviewResponse>(`/api/v1/portfolio/trade-review${qs}`);
+}
+
 // ---- Phase P: portfolio risk check (monthly return matrix + concentration + drawdown) ----
 
 export interface RiskPosition {

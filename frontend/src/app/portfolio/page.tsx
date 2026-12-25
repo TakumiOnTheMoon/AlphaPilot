@@ -14,6 +14,7 @@ import IndustryWeightChart from "@/components/IndustryWeightChart";
 import JournalStatsCard from "@/components/JournalStatsCard";
 import PortfolioRiskCard from "@/components/PortfolioRiskCard";
 import ReconciliationCard from "@/components/ReconciliationCard";
+import TradeReviewPanel from "@/components/TradeReviewPanel";
 import {
   ApiError,
   createLedgerTransaction,
@@ -106,6 +107,7 @@ export default function PortfolioPage() {
   const [busy, setBusy] = useState(false);
   const [auth, setAuth] = useState<AuthMe | null>(null);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const [portfolioTab, setPortfolioTab] = useState<"overview" | "review">("overview");
 
   const isAll = accountScope === "ALL";
   // Ledger-backed panels only make sense for one concrete account (or its default).
@@ -365,6 +367,43 @@ export default function PortfolioPage() {
         />
       )}
 
+      {!locked && (
+        <div role="tablist" aria-label="组合视图" className="mb-4 flex gap-2">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={portfolioTab === "overview"}
+            data-testid="portfolio-tab-overview"
+            onClick={() => setPortfolioTab("overview")}
+            className={`rounded px-3 py-1.5 text-sm ${
+              portfolioTab === "overview"
+                ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                : "border border-slate-300 dark:border-white/10"
+            }`}
+          >
+            总览与账本
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={portfolioTab === "review"}
+            data-testid="portfolio-tab-review"
+            onClick={() => setPortfolioTab("review")}
+            className={`rounded px-3 py-1.5 text-sm ${
+              portfolioTab === "review"
+                ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                : "border border-slate-300 dark:border-white/10"
+            }`}
+          >
+            交易复盘
+          </button>
+        </div>
+      )}
+
+      {portfolioTab === "review" ? (
+        !locked && <TradeReviewPanel accountId={ledgerAccountId} />
+      ) : (
+        <>
       {state === "loading" && <LoadingState />}
       {state === "error" && (
         <ErrorState
@@ -775,6 +814,8 @@ export default function PortfolioPage() {
               </table>
             </div>
           )}
+        </>
+        )}
         </>
       )}
     </main>

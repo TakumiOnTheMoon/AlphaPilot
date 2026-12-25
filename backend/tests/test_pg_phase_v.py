@@ -1,0 +1,94 @@
+"""Phase V PostgreSQL integration: trade-review, custom screener weights and data-health."""
+
+from __future__ import annotations
+
+import os
+from uuid import uuid4
+
+import pytest
+
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
+IS_PG = DATABASE_URL.startswith("postgresql")
+
+
+def _pg_available() -> bool:
+    if not IS_PG:
+        return False
+    try:
+        from sqlalchemy import create_engine
+
+        with create_engine(DATABASE_URL).connect() as conn:
+            conn.exec_driver_sql("SELECT 1")
+        return True
+    except Exception:
+        return False
+
+
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.skipif(not _pg_available(), reason="PostgreSQL not available"),
+]
+
+
+@pytest.fixture(autouse=True)
+def _clear_settings_cache():
+    from app.core.config import get_settings
+
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+def test_trade_review_api_monthly_buckets_and_streaks():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.worker.seed_mock import seed_mock_data
+
+    seed_mock_data()
+    client = TestClient(app)
+    items = client.get("/api/v1/securities", params={"limit": 10}).json()["items"]
+    sec_id = items[0]["security_id"]
+    account = client.post(
+        "/api/v1/accounts",
+        json={"name": f"review-{uuid4().hex[:8]}", "currency": "CNY"},
+    )
+    assert account.status_code == 201, account.text
+    account_id = account.json()["id"]
+
+    def _tx(tx_type: str, qty: float, price: float, at: str, note: str = "") -> None:
+        r = client.post(
+            "/api/v1/ledger/transactions",
+            json={
+                "account_id": account_id,
+                "security_id": sec_id,
+                "tx_type": tx_type,
+                "quantity": qty,
+                "price": price,
+                "business_time": at,
+                "note": note,
+            },
+        )
+        assert r.status_code == 201, r.text
+
+    _tx("BUY", 100, 10.0, "2025-01-05T09:30:00+00:00")
+    _tx("SELL", 100, 12.0, "2025-01-20T09:30:00+00:00")
+    _tx("BUY", 100, 10.0, "2025-02-01T09:30:00+00:00")
+    _tx("SELL", 100, 9.0, "2025-02-03T09:30:00+00:00")
+
+    resp = client.get("/api/v1/portfolio/trade-review", params={"account_id": account_id})
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["cost_basis_method"] == "fifo"
+    assert body["closed_trade_count"] == 2
+    assert body["max_consecutive_wins"] == 1 and body["max_consecutive_losses"] == 1
+    assert body["max_win"] == pytest.approx(200.0, abs=1.0)
+    assert body["max_loss"] == pytest.approx(-100.0, abs=1.0)
+    assert body["profit_loss_ratio"] == pytest.approx(2.0, abs=0.1)
+    assert [m["month"] for m in body["monthly"]] == ["2025-01", "2025-02"]
+    assert body["monthly"][0]["trade_count"] == 1
+    assert body["monthly"][1]["net_pnl"] == pytest.approx(-100.0, abs=1.0)
+    buckets = {b["label"]: b for b in body["holding_buckets"]}
+    assert buckets["11~30天"]["trade_count"] == 1
+    assert buckets["1~3天"]["trade_count"] == 1
+    assert "不构成投资建议" in body["note"]

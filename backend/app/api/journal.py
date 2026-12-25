@@ -14,6 +14,7 @@ from app.api.ledger import _to_event
 from app.db.models import Account, LedgerTransaction, SecurityMaster
 from app.domain.journal import JOURNAL_NOTE, MODE_LABELS, compute_journal_stats, range_start
 from app.domain.ledger import LedgerValidationError
+from app.domain.trade_review import TRADE_REVIEW_NOTE, compute_trade_review
 
 router = APIRouter(tags=["portfolio"])
 
@@ -154,4 +155,91 @@ def portfolio_journal_stats(
             )
             for t in trades
         ],
+    )
+
+
+# ---- Phase V Stage 1: deep trade review (FIFO closed trades, read-only) ----
+
+
+class TradeReviewRowOut(BaseModel):
+    trade_count: int = 0
+    win_count: int = 0
+    loss_count: int = 0
+    win_rate_pct: float | None = None
+    net_pnl: float = 0.0
+    avg_pnl: float = 0.0
+    avg_win: float = 0.0
+    avg_loss: float = 0.0
+    profit_loss_ratio: float | None = None
+    max_win: float = 0.0
+    max_loss: float = 0.0
+    avg_holding_days: float | None = None
+
+
+class TradeReviewMonthOut(TradeReviewRowOut):
+    month: str
+
+
+class TradeReviewBucketOut(TradeReviewRowOut):
+    label: str
+    min_days: int
+    max_days: int | None = None
+
+
+class TradeReviewResponse(BaseModel):
+    data_source: str = "mock"
+    cost_basis_method: str = "fifo"
+    account_id: int | None = None
+    closed_trade_count: int = 0
+    realized_pnl: float = 0.0
+    win_rate_pct: float | None = None
+    avg_holding_days: float | None = None
+    max_consecutive_wins: int = 0
+    max_consecutive_losses: int = 0
+    avg_win: float = 0.0
+    avg_loss: float = 0.0
+    profit_loss_ratio: float | None = None
+    max_win: float = 0.0
+    max_loss: float = 0.0
+    monthly: list[TradeReviewMonthOut] = []
+    holding_buckets: list[TradeReviewBucketOut] = []
+    note: str = TRADE_REVIEW_NOTE
+
+
+@router.get("/portfolio/trade-review", response_model=TradeReviewResponse)
+def portfolio_trade_review(
+    account_id: int | None = Query(default=None, ge=1),
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> TradeReviewResponse:
+    """Deep PnL review grouped by month and holding-day bucket (read-only)."""
+    if account_id is not None and db.get(Account, account_id) is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"error": {"code": "not_found", "message": f"account {account_id} not found"}},
+        )
+    stmt = select(LedgerTransaction)
+    if account_id is not None:
+        stmt = stmt.where(LedgerTransaction.account_id == account_id)
+    txs = (
+        db.execute(stmt.order_by(LedgerTransaction.business_time, LedgerTransaction.id))
+        .scalars()
+        .all()
+    )
+    try:
+        stats = compute_journal_stats(_to_event(tx) for tx in txs)
+    except LedgerValidationError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"error": {"code": "ledger_invalid", "message": str(exc)}},
+        ) from exc
+    review = compute_trade_review(stats.trades)
+    monthly = [TradeReviewMonthOut(**row) for row in review["monthly"]]
+    buckets = [TradeReviewBucketOut(**row) for row in review["holding_buckets"]]
+    scalar_fields = {k: v for k, v in review.items() if k not in {"monthly", "holding_buckets"}}
+    return TradeReviewResponse(
+        account_id=account_id,
+        **scalar_fields,
+        monthly=monthly,
+        holding_buckets=buckets,
     )

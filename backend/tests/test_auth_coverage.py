@@ -57,6 +57,7 @@ PROTECTED_EXPECTED = [
     ("GET", "/api/v1/export/ledger.csv"),
     ("GET", "/api/v1/export/watchlist.csv"),
     ("GET", "/api/v1/export/backtest/1.csv"),
+    ("GET", "/api/v1/portfolio/trade-review"),
     ("GET", "/api/v1/mcp/tools"),
     ("POST", "/api/v1/mcp/rpc"),
     ("POST", "/api/v1/ai/brief"),

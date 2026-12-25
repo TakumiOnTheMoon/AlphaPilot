@@ -164,6 +164,17 @@ function stubFetch(reverseSpy: ReturnType<typeof vi.fn>, createAccountSpy?: Retu
       if (url.includes("/api/v1/portfolio/positions")) return jsonResponse(positions);
       if (url.includes("/api/v1/portfolio/attribution")) return jsonResponse(attribution);
       if (url.includes("/api/v1/portfolio/journal-stats")) return jsonResponse(journalStats);
+      if (url.includes("/api/v1/portfolio/trade-review")) {
+        return jsonResponse({
+          data_source: "mock", cost_basis_method: "fifo", account_id: null,
+          closed_trade_count: 2, realized_pnl: 120, win_rate_pct: 50,
+          avg_holding_days: 5, max_consecutive_wins: 1, max_consecutive_losses: 1,
+          avg_win: 150, avg_loss: -30, profit_loss_ratio: 5, max_win: 150, max_loss: -30,
+          monthly: [{ month: "2026-01", trade_count: 2, win_count: 1, loss_count: 1, win_rate_pct: 50, net_pnl: 120, avg_pnl: 60, avg_win: 150, avg_loss: -30, profit_loss_ratio: 5, max_win: 150, max_loss: -30, avg_holding_days: 5 }],
+          holding_buckets: [{ label: "1~3天", min_days: 1, max_days: 3, trade_count: 2, win_count: 1, loss_count: 1, win_rate_pct: 50, net_pnl: 120, avg_pnl: 60, avg_win: 150, avg_loss: -30, profit_loss_ratio: 5, max_win: 150, max_loss: -30, avg_holding_days: 2 }],
+          note: "仅个人复盘统计，不构成投资建议。",
+        });
+      }
       if (url.includes("/api/v1/portfolio/risk-report")) return jsonResponse(riskReport);
       if (url.includes("/api/v1/portfolio/reconciliation-report")) return jsonResponse(reconciliation);
       if (url.includes("/reverse")) {
@@ -427,5 +438,16 @@ describe("PortfolioPage", () => {
     fireEvent.click(screen.getByTestId("recon-toggle"));
     expect(screen.getByTestId("recon-positions")).toBeInTheDocument();
     expect(screen.getByTestId("recon-pos-1")).toHaveTextContent("600000");
+  });
+
+  it("switches to the trade-review tab with monthly bars and buckets", async () => {
+    stubFetch(vi.fn());
+    render(<PortfolioPage />);
+    await waitFor(() => expect(screen.getByTestId("portfolio-tab-review")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("portfolio-tab-review"));
+    await waitFor(() => expect(screen.getByTestId("trade-review-panel")).toBeInTheDocument());
+    expect(screen.getByTestId("review-max-win-streak")).toHaveTextContent("1 笔");
+    expect(screen.getByTestId("trade-review-bar-2026-01")).toBeInTheDocument();
+    expect(screen.getByTestId("review-bucket-1~3天")).toBeInTheDocument();
   });
 });
