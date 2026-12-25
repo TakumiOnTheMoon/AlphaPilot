@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { EvidenceBriefCard } from "@/components/EvidenceBriefCard";
 import { KlineChart } from "@/components/KlineChart";
+import LatestSignalsStrip from "@/components/LatestSignalsStrip";
 import ResearchNotesPanel from "@/components/ResearchNotesPanel";
 import RiskStressPanel from "@/components/RiskStressPanel";
 import SymbolAnalyticsCard from "@/components/SymbolAnalyticsCard";
@@ -157,6 +158,8 @@ export default function SecurityDetailPage({ params }: { params: { securityId: s
             <Stat label="行业" value={detail.industry ?? "--"} />
             <Stat label="类型 / 状态" value={`${detail.security_type} / ${detail.listing_status}`} />
           </section>
+
+          <LatestSignalsStrip securityId={sid} />
 
           <h2 className="mb-2 text-lg font-medium">K 线 / 均线与个人买卖点</h2>
           <div className="mb-6 rounded-xl border border-slate-200 p-2 dark:border-white/10">

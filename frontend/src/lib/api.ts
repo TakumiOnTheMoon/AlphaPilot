@@ -3313,3 +3313,51 @@ export function runAlertDryRun(payload: {
   return postJson<AlertDryRunResponse>("/api/v1/research/alerts/dry-run", payload);
 }
 
+
+
+// ---- F06: leaderboard CSV export + latest 5-strategy signal summary ----
+
+export function exportAnalyticsLeaderboardCsv(params?: {
+  sort_by?: string;
+  order?: "asc" | "desc";
+  tag?: string;
+  limit?: number;
+}): Promise<void> {
+  const query = new URLSearchParams();
+  if (params?.sort_by) query.set("sort_by", params.sort_by);
+  if (params?.order) query.set("order", params.order);
+  if (params?.tag) query.set("tag", params.tag);
+  if (params?.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return downloadCsv(
+    `/api/v1/research/analytics/leaderboard/export.csv${qs ? `?${qs}` : ""}`,
+    "analytics_leaderboard.csv",
+  );
+}
+
+export interface StrategySignalItem {
+  strategy: BacktestStrategy;
+  label: string;
+  status: "long" | "flat" | "insufficient_data";
+  target_exposure: number | null;
+  description: string;
+  required_bars: number;
+  available_bars: number;
+}
+
+export interface LatestSignalsResponse {
+  symbol: string;
+  code: string | null;
+  name: string | null;
+  as_of_date: string | null;
+  data_source: string | null;
+  items: StrategySignalItem[];
+  notice: string;
+}
+
+export function fetchLatestSignals(symbol: string | number): Promise<LatestSignalsResponse> {
+  return getJson<LatestSignalsResponse>(
+    `/api/v1/research/${encodeURIComponent(String(symbol))}/signals/latest`,
+  );
+}
+

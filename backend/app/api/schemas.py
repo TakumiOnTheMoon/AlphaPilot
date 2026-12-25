@@ -295,3 +295,26 @@ class SnapshotBatchStatusResponse(BaseModel):
     error_message: str | None = None
     details: dict[str, Any] = Field(default_factory=dict)
     notice: str | None = None
+
+
+# ---- F06: latest 5-strategy signal summary ----
+
+
+class StrategySignalOut(BaseModel):
+    strategy: str
+    label: str
+    status: str  # long | flat | insufficient_data
+    target_exposure: int | None = None
+    description: str
+    required_bars: int
+    available_bars: int
+
+
+class LatestSignalsResponse(BaseModel):
+    symbol: str
+    code: str | None = None
+    name: str | None = None
+    as_of_date: str | None = None
+    data_source: str | None = None
+    items: list[StrategySignalOut] = Field(default_factory=list)
+    notice: str

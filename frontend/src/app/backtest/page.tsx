@@ -174,6 +174,18 @@ export default function BacktestPage() {
       setTab("single");
       setForm((prev) => ({ ...prev, security_id: symbolParam }));
     }
+    // F06: deep-link from latest signal capsules (`?symbol=1&strategy=MA_CROSS`).
+    const strategyParam = params.get("strategy");
+    const strategyWhitelist: BacktestStrategy[] = [
+      "MA_CROSS",
+      "MOMENTUM",
+      "bollinger_reversion",
+      "turtle_breakout",
+      "rsi_reversion",
+    ];
+    if (strategyParam && strategyWhitelist.includes(strategyParam as BacktestStrategy)) {
+      setForm((prev) => ({ ...prev, strategy: strategyParam as BacktestStrategy }));
+    }
   }, []);
 
   function currentPresetPayload(): {

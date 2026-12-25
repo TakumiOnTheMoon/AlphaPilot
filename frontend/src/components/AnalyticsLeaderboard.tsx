@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ApiError,
+  exportAnalyticsLeaderboardCsv,
   fetchAnalyticsLeaderboard,
   type AnalyticsLeaderboardResponse,
 } from "@/lib/api";
@@ -39,6 +40,8 @@ export default function AnalyticsLeaderboard() {
   const [tag, setTag] = useState("");
   const [data, setData] = useState<AnalyticsLeaderboardResponse | null>(null);
   const [busy, setBusy] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -62,6 +65,25 @@ export default function AnalyticsLeaderboard() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  async function onExport() {
+    setExportBusy(true);
+    setExportNotice(null);
+    setError(null);
+    try {
+      await exportAnalyticsLeaderboardCsv({
+        sort_by: sortBy,
+        order,
+        tag: tag.trim() || undefined,
+        limit: 50,
+      });
+      setExportNotice("榜单 CSV 已导出。");
+    } catch (err) {
+      setError(errText(err));
+    } finally {
+      setExportBusy(false);
+    }
+  }
 
   return (
     <section
@@ -107,11 +129,27 @@ export default function AnalyticsLeaderboard() {
           aria-label="刷新排行榜"
           onClick={() => void load()}
           disabled={busy}
-          className="ml-auto rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06]"
+          className="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06]"
         >
           {busy ? "加载中…" : "刷新"}
         </button>
+        <button
+          type="button"
+          data-testid="leaderboard-export-csv"
+          aria-label="导出榜单 CSV"
+          onClick={() => void onExport()}
+          disabled={exportBusy}
+          className="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06]"
+        >
+          {exportBusy ? "导出中…" : "导出榜单 CSV"}
+        </button>
       </div>
+
+      {exportNotice && (
+        <p data-testid="leaderboard-export-notice" className="mb-2 text-xs text-emerald-600 dark:text-emerald-400">
+          {exportNotice}
+        </p>
+      )}
 
       {error && (
         <p data-testid="leaderboard-error" className="mb-2 text-xs text-red-600 dark:text-red-400">

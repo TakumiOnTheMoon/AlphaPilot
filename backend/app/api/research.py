@@ -9,6 +9,7 @@ import dataclasses
 from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import Response
 from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session
 
@@ -21,6 +22,7 @@ from app.api.schemas import (
     BarsResponse,
     DataHealthResponse,
     JobRunOut,
+    LatestSignalsResponse,
     MarketOverview,
     MarketSearchItem,
     MarketSearchResponse,
@@ -32,6 +34,7 @@ from app.api.schemas import (
     SnapshotBatchRequest,
     SnapshotBatchResponse,
     SnapshotBatchStatusResponse,
+    StrategySignalOut,
     SymbolAnalyticsHistoryResponse,
     SymbolAnalyticsSnapshotOut,
     SymbolAnalyticsSnapshotRequest,
@@ -51,6 +54,11 @@ from app.db.models import (
     WatchlistItem,
 )
 from app.domain.analytics import ANALYTICS_NOTE, AnalyticsBar, compute_symbol_analytics
+from app.domain.latest_signals import (
+    LATEST_SIGNALS_NOTICE,
+    SignalBar,
+    compute_latest_signals,
+)
 from app.domain.watchlist_tags import (
     append_tags,
     normalize_note,
@@ -58,6 +66,7 @@ from app.domain.watchlist_tags import (
     remove_tag,
 )
 from app.providers.factory import get_market_data_provider
+from app.services.csv_export import safe_csv_response
 
 router = APIRouter(tags=["research"])
 
@@ -970,19 +979,15 @@ LEADERBOARD_SORT_FIELDS: dict[str, str] = {
 }
 
 
-@router.get("/research/analytics/leaderboard", response_model=AnalyticsLeaderboardResponse)
-def analytics_leaderboard(
-    sort_by: str = Query(
-        default="trend_score",
-        description="trend_score|sharpe|annualized_volatility|max_drawdown|beta",
-    ),
-    order: str = Query(default="desc", pattern="^(asc|desc)$"),
-    tag: str | None = Query(default=None, description="optional watchlist tag filter"),
-    limit: int = Query(default=50, ge=1, le=200),
-    db: Session = Depends(get_db),
-    _auth: CurrentUser = Depends(require_auth),
+def _leaderboard_response(
+    *,
+    sort_by: str,
+    order: str,
+    tag: str | None,
+    limit: int,
+    db: Session,
 ) -> AnalyticsLeaderboardResponse:
-    """Aggregate each symbol's latest snapshot into a sortable leaderboard (auth required)."""
+    """Shared leaderboard query/filter used by both JSON and CSV export (F06)."""
     if sort_by not in LEADERBOARD_SORT_FIELDS:
         raise HTTPException(
             status_code=422,
@@ -1114,4 +1119,106 @@ def symbol_analytics_diff(
         before=before_metrics,
         after=after_metrics,
         delta=compute_snapshot_diff(before_metrics, after_metrics),
+    )
+
+
+@router.get("/research/analytics/leaderboard", response_model=AnalyticsLeaderboardResponse)
+def analytics_leaderboard(
+    sort_by: str = Query(
+        default="trend_score",
+        description="trend_score|sharpe|annualized_volatility|max_drawdown|beta",
+    ),
+    order: str = Query(default="desc", pattern="^(asc|desc)$"),
+    tag: str | None = Query(default=None, description="optional watchlist tag filter"),
+    limit: int = Query(default=50, ge=1, le=200),
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> AnalyticsLeaderboardResponse:
+    """Aggregate each symbol's latest snapshot into a sortable leaderboard (auth required)."""
+    return _leaderboard_response(sort_by=sort_by, order=order, tag=tag, limit=limit, db=db)
+
+
+# ---- F06: leaderboard CSV export + latest 5-strategy signal summary ----
+
+
+@router.get("/research/analytics/leaderboard/export.csv")
+def analytics_leaderboard_export_csv(
+    sort_by: str = Query(
+        default="trend_score",
+        description="trend_score|sharpe|annualized_volatility|max_drawdown|beta",
+    ),
+    order: str = Query(default="desc", pattern="^(asc|desc)$"),
+    tag: str | None = Query(default=None, description="optional watchlist tag filter"),
+    limit: int = Query(default=50, ge=1, le=200),
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> Response:
+    """Export the current leaderboard view as a formula-safe UTF-8 (BOM) CSV."""
+    result = _leaderboard_response(sort_by=sort_by, order=order, tag=tag, limit=limit, db=db)
+    headers = [
+        "symbol",
+        "security_id",
+        "code",
+        "name",
+        "as_of_date",
+        "trend_score",
+        "sharpe_ratio",
+        "annualized_volatility_pct",
+        "max_drawdown_pct",
+        "beta",
+        "alpha_annualized",
+        "correlation_to_benchmark",
+        "benchmark_symbol",
+        "data_source",
+    ]
+    rows = [
+        [
+            r.symbol,
+            r.security_id,
+            r.code,
+            r.name,
+            r.as_of_date,
+            r.trend_score,
+            r.sharpe_ratio,
+            r.annualized_volatility_pct,
+            r.max_drawdown_pct,
+            r.beta,
+            r.alpha_annualized,
+            r.correlation_to_benchmark,
+            r.benchmark_symbol,
+            r.data_source,
+        ]
+        for r in result.items
+    ]
+    return safe_csv_response("analytics_leaderboard.csv", headers, rows)
+
+
+@router.get("/research/{symbol}/signals/latest", response_model=LatestSignalsResponse)
+def symbol_latest_signals(
+    symbol: str,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> LatestSignalsResponse:
+    """Latest default-parameter target status across all 5 strategies (read-only)."""
+    security_id = _analytics_symbol(symbol)
+    sec = _expect(security_id, db)
+    bars = _trusted_analytics_bars(db, security_id)
+    signal_bars = [
+        SignalBar(
+            trade_date=b.trade_date.isoformat(),
+            close=float(b.close),
+            high=float(b.high),
+            low=float(b.low),
+        )
+        for b in bars
+    ]
+    outcome = compute_latest_signals(str(security_id), signal_bars)
+    return LatestSignalsResponse(
+        symbol=outcome.symbol,
+        code=sec.code,
+        name=sec.name,
+        as_of_date=outcome.as_of_date,
+        data_source=bars[-1].source if bars else None,
+        items=[StrategySignalOut(**item.__dict__) for item in outcome.items],
+        notice=LATEST_SIGNALS_NOTICE,
     )
