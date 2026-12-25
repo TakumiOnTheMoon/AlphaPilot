@@ -127,9 +127,9 @@ def test_event_bounds_and_auth():
         assert len(row.message) == MAX_EVENT_MESSAGE_CHARS
         assert row.payload.get("truncated") is True
 
-    from fastapi.testclient import TestClient
-
     import os
+
+    from fastapi.testclient import TestClient
 
     os.environ["AUTH_REQUIRED"] = "true"
     get_settings.cache_clear()
