@@ -115,6 +115,24 @@
 | API 路径 | RESTful，资源复数 | `/api/v1/watchlists/{id}` |
 | 数据表 | 小写下划线复数 | `alert_rules`、`daily_bars` |
 
+### 6.1 迭代与 Patch 命名规范（自 Phase Z 收官后生效）
+
+历史阶段（Phase A–Y）保留原样不回改；后续**新任务**统一采用「类型字母 + 递增数字」编号：
+
+| 前缀 | 含义 | 适用范围 |
+|------|------|----------|
+| `Fxx`（Feature） | 功能性 | 新业务功能、策略、接口、报表、分析指标 |
+| `Axx`（Architecture） | 架构性 | 重构、Protocol 抽象、性能、持久化后端、CI/CD 与可观测性 |
+| `Uxx`（UI/UX） | 美工性 | 视觉样式、交互体验、图表、空态与布局优化 |
+| `Bxx`（Bugfix） | 缺陷修复 | Bug 修复、边界兼容、数据质量修复与安全补丁 |
+
+规则：
+1. 各前缀独立从 `01` 递增；子任务可用 `F01.1` 形式。
+2. Git Commit 格式：`<conventional-type>(<编号>): <summary>`（如 `feat(F01): ...`、`fix(B01): ...`）。
+3. 交付报告命名：`docs/reports/<编号>_<SHORT_SLUG>.md`（如 `docs/reports/F01_portfolio_attribution.md`）。
+4. 业务代码与测试文件按业务域命名，**不再追加阶段后缀**（如 `_y` / `_f01`）。
+5. 线上发版继续使用 `deploy-v0.x.y`，在 Release Notes 中映射本次包含的 `F/A/U/B` 编号。
+
 ---
 
 ## 7. 每次任务的执行规范
