@@ -98,6 +98,9 @@
 | [reports/F03_BATCH_STRESS_AND_QUALITY_EXPORT.md](reports/F03_BATCH_STRESS_AND_QUALITY_EXPORT.md) | **F03 交付报告（多标的压力测试对比 + 数据质量巡检 CSV 导出）** |
 | [reports/A03_CSV_EXPORT_CONSOLIDATION.md](reports/A03_CSV_EXPORT_CONSOLIDATION.md) | **A03 交付报告（CSV 安全导出工具收敛 + 诊断运行时元信息）** |
 | [reports/U03_LEADERBOARD_AND_A11Y_POLISH.md](reports/U03_LEADERBOARD_AND_A11Y_POLISH.md) | **U03 交付报告（排行榜空态与对齐 + 全局键盘可访问性打磨）** |
+| [reports/F04_BACKTEST_BOOKMARKS_AND_ALERT_DRYRUN.md](reports/F04_BACKTEST_BOOKMARKS_AND_ALERT_DRYRUN.md) | **F04 交付报告（本地回测书签 + 告警规则 Dry-Run 预览）** |
+| [reports/A04_RATE_LIMIT_AND_SAFE_CONFIG_CHECK.md](reports/A04_RATE_LIMIT_AND_SAFE_CONFIG_CHECK.md) | **A04 交付报告（进程内限流 + 脱敏运行时配置自检）** |
+| [reports/U04_SHORTCUT_HELP_AND_CONFIG_CARD.md](reports/U04_SHORTCUT_HELP_AND_CONFIG_CARD.md) | **U04 交付报告（快捷键速查弹窗 + 诊断配置卡与移动端打磨）** |
 | [HANDOFF_CONTEXT.md](HANDOFF_CONTEXT.md) | **开发交接上下文（给下一个开发 Agent 的现状快照/接手步骤）** |
 
 ### Phase A 工程文档（新增）
