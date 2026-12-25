@@ -318,3 +318,33 @@ class LatestSignalsResponse(BaseModel):
     data_source: str | None = None
     items: list[StrategySignalOut] = Field(default_factory=list)
     notice: str
+
+
+# ---- F07: multi-symbol 5-strategy signal matrix ----
+
+
+class SignalMatrixRequest(BaseModel):
+    symbols: list[int] = Field(default_factory=list, max_length=100)
+    tag: str | None = Field(default=None, max_length=64)
+    execution_mode: str = Field(default="stateless", pattern="^(stateless|stateful_event)$")
+
+
+class SignalMatrixRowOut(BaseModel):
+    symbol: str
+    code: str | None = None
+    name: str | None = None
+    as_of_date: str | None = None
+    signals: list[StrategySignalOut] = Field(default_factory=list)
+    long_count: int = 0
+    flat_count: int = 0
+    insufficient_count: int = 0
+
+
+class SignalMatrixResponse(BaseModel):
+    execution_mode: str = "stateless"
+    items: list[SignalMatrixRowOut] = Field(default_factory=list)
+    total_symbols: int = 0
+    total_long: int = 0
+    total_flat: int = 0
+    total_insufficient: int = 0
+    notice: str

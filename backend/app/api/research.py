@@ -30,6 +30,9 @@ from app.api.schemas import (
     SecurityDetail,
     SecurityListResponse,
     SecuritySummary,
+    SignalMatrixRequest,
+    SignalMatrixResponse,
+    SignalMatrixRowOut,
     SnapshotBatchError,
     SnapshotBatchRequest,
     SnapshotBatchResponse,
@@ -56,8 +59,11 @@ from app.db.models import (
 from app.domain.analytics import ANALYTICS_NOTE, AnalyticsBar, compute_symbol_analytics
 from app.domain.latest_signals import (
     LATEST_SIGNALS_NOTICE,
+    SIGNAL_ORDER,
     SignalBar,
+    SignalMatrixInput,
     compute_latest_signals,
+    compute_signal_matrix,
 )
 from app.domain.watchlist_tags import (
     append_tags,
@@ -1225,3 +1231,112 @@ def symbol_latest_signals(
         items=[StrategySignalOut(**item.__dict__) for item in outcome.items],
         notice=LATEST_SIGNALS_NOTICE,
     )
+
+
+# ---- F07: multi-symbol 5-strategy signal matrix ----
+
+
+def _signal_bars(db: Session, security_id: int) -> list[SignalBar]:
+    return [
+        SignalBar(
+            trade_date=b.trade_date.isoformat(),
+            close=float(b.close),
+            high=float(b.high),
+            low=float(b.low),
+        )
+        for b in _trusted_analytics_bars(db, security_id)
+    ]
+
+
+def _signal_matrix_response(payload: SignalMatrixRequest, db: Session) -> SignalMatrixResponse:
+    """Shared matrix computation for JSON + CSV endpoints (bounded by batch_guards)."""
+    from app.services.batch_guards import enforce_batch_limit
+
+    ids = list(dict.fromkeys(payload.symbols))
+    if not ids:
+        if payload.tag:
+            norm = payload.tag.strip().lstrip("#").lower()
+            items = db.execute(select(WatchlistItem)).scalars().all()
+            ids = [
+                int(item.security_id)
+                for item in items
+                if norm in [str(t).lower() for t in (item.tags_json or [])]
+            ]
+        else:
+            ids = list(
+                db.execute(select(SecurityMaster.security_id).order_by(SecurityMaster.security_id))
+                .scalars()
+                .all()
+            )
+    selected = enforce_batch_limit(ids, name="symbols", max_items=30)
+    secs = {
+        s.security_id: s
+        for s in db.execute(select(SecurityMaster).where(SecurityMaster.security_id.in_(selected)))
+        .scalars()
+        .all()
+    }
+    entries = [
+        SignalMatrixInput(
+            symbol=str(sid),
+            bars=_signal_bars(db, sid),
+            code=secs[sid].code,
+            name=secs[sid].name,
+        )
+        for sid in selected
+        if sid in secs
+    ]
+    result = compute_signal_matrix(entries, execution_mode=payload.execution_mode)
+    return SignalMatrixResponse(
+        execution_mode=result.execution_mode,
+        items=[
+            SignalMatrixRowOut(
+                symbol=r.symbol,
+                code=r.code,
+                name=r.name,
+                as_of_date=r.as_of_date,
+                signals=[StrategySignalOut(**s.__dict__) for s in r.signals],
+                long_count=r.long_count,
+                flat_count=r.flat_count,
+                insufficient_count=r.insufficient_count,
+            )
+            for r in result.items
+        ],
+        total_symbols=result.total_symbols,
+        total_long=result.total_long,
+        total_flat=result.total_flat,
+        total_insufficient=result.total_insufficient,
+        notice=result.notice,
+    )
+
+
+@router.post("/research/signals/matrix", response_model=SignalMatrixResponse)
+def signal_matrix(
+    payload: SignalMatrixRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> SignalMatrixResponse:
+    """Multi-symbol 5-strategy signal matrix with long-resonance ranking (read-only)."""
+    return _signal_matrix_response(payload, db)
+
+
+@router.post("/research/signals/matrix/export.csv")
+def signal_matrix_export_csv(
+    payload: SignalMatrixRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> Response:
+    """Export the signal matrix as a formula-safe UTF-8 (BOM) CSV."""
+    result = _signal_matrix_response(payload, db)
+    headers = ["symbol", "long_count", *SIGNAL_ORDER]
+    rows = [
+        [
+            r.symbol,
+            r.long_count,
+            *[
+                next((s.status for s in r.signals if s.strategy == strategy), "insufficient_data")
+                for strategy in SIGNAL_ORDER
+            ],
+        ]
+        for r in result.items
+    ]
+    return safe_csv_response("signal_matrix.csv", headers, rows)

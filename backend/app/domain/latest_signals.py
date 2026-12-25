@@ -7,6 +7,7 @@ returns ``insufficient_data`` when a strategy cannot be computed from available 
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from app.domain.backtest import (
@@ -17,6 +18,7 @@ from app.domain.backtest import (
     _rsi_series,
     generate_signal,
 )
+from app.domain.backtest_stateful import _stateful_signal
 
 SIGNAL_ORDER: tuple[str, ...] = tuple(name.value for name in StrategyName)
 
@@ -77,6 +79,7 @@ class LatestSignalsOut:
     as_of_date: str | None
     data_source: str | None
     items: list[StrategySignalOut]
+    execution_mode: str = "stateless"
     notice: str = LATEST_SIGNALS_NOTICE
 
 
@@ -140,8 +143,39 @@ def _describe(
     return f"默认参数当前目标：{status_word}"
 
 
-def compute_latest_signals(symbol: str, bars: list[SignalBar]) -> LatestSignalsOut:
+def _stateful_final_position(
+    strategy: str,
+    params: dict[str, float | int],
+    closes: list[float],
+    highs: list[float],
+    lows: list[float],
+) -> bool:
+    """Replay the strict per-bar state machine and return the final carried position."""
+    in_position = False
+    for idx in range(len(closes)):
+        action = _stateful_signal(
+            strategy,
+            params,
+            closes[: idx + 1],
+            highs[: idx + 1],
+            lows[: idx + 1],
+            in_position,
+        )
+        if action is None:
+            continue
+        if action[0] == "ENTRY":
+            in_position = True
+        elif action[0] == "EXIT":
+            in_position = False
+    return in_position
+
+
+def compute_latest_signals(
+    symbol: str, bars: list[SignalBar], *, execution_mode: str = "stateless"
+) -> LatestSignalsOut:
     """Compute all 5 default-parameter strategy signals from ascending trusted bars."""
+    if execution_mode not in ("stateless", "stateful_event"):
+        raise ValueError(f"不支持的 execution_mode: {execution_mode}")
     closes = [float(b.close) for b in bars]
     highs = [float(b.high) for b in bars]
     lows = [float(b.low) for b in bars]
@@ -164,9 +198,12 @@ def compute_latest_signals(symbol: str, bars: list[SignalBar]) -> LatestSignalsO
                 )
             )
             continue
-        target = int(
-            generate_signal(strategy, params, closes, visible_highs=highs, visible_lows=lows)
-        )
+        if execution_mode == "stateful_event":
+            target = 1 if _stateful_final_position(strategy, params, closes, highs, lows) else 0
+        else:
+            target = int(
+                generate_signal(strategy, params, closes, visible_highs=highs, visible_lows=lows)
+            )
         items.append(
             StrategySignalOut(
                 strategy=strategy,
@@ -183,4 +220,71 @@ def compute_latest_signals(symbol: str, bars: list[SignalBar]) -> LatestSignalsO
         as_of_date=bars[-1].trade_date if bars else None,
         data_source=None,
         items=items,
+        execution_mode=execution_mode,
+    )
+
+
+@dataclass(frozen=True)
+class SignalMatrixInput:
+    symbol: str
+    bars: list[SignalBar]
+    code: str | None = None
+    name: str | None = None
+
+
+@dataclass(frozen=True)
+class SignalMatrixRow:
+    symbol: str
+    code: str | None
+    name: str | None
+    as_of_date: str | None
+    signals: list[StrategySignalOut]
+    long_count: int
+    flat_count: int
+    insufficient_count: int
+
+
+@dataclass(frozen=True)
+class SignalMatrixResult:
+    execution_mode: str
+    items: list[SignalMatrixRow]
+    total_symbols: int
+    total_long: int
+    total_flat: int
+    total_insufficient: int
+    notice: str = LATEST_SIGNALS_NOTICE
+
+
+def compute_signal_matrix(
+    entries: Sequence[SignalMatrixInput], *, execution_mode: str = "stateless"
+) -> SignalMatrixResult:
+    """Aggregate 5-strategy latest signals across symbols, ranked by long resonance."""
+    rows: list[SignalMatrixRow] = []
+    for entry in entries:
+        signals = compute_latest_signals(
+            entry.symbol, entry.bars, execution_mode=execution_mode
+        ).items
+        long_count = sum(1 for s in signals if s.status == "long")
+        flat_count = sum(1 for s in signals if s.status == "flat")
+        insufficient_count = sum(1 for s in signals if s.status == "insufficient_data")
+        rows.append(
+            SignalMatrixRow(
+                symbol=entry.symbol,
+                code=entry.code,
+                name=entry.name,
+                as_of_date=entry.bars[-1].trade_date if entry.bars else None,
+                signals=signals,
+                long_count=long_count,
+                flat_count=flat_count,
+                insufficient_count=insufficient_count,
+            )
+        )
+    rows.sort(key=lambda r: (-r.long_count, r.symbol))
+    return SignalMatrixResult(
+        execution_mode=execution_mode,
+        items=rows,
+        total_symbols=len(rows),
+        total_long=sum(r.long_count for r in rows),
+        total_flat=sum(r.flat_count for r in rows),
+        total_insufficient=sum(r.insufficient_count for r in rows),
     )
