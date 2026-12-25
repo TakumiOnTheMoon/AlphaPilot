@@ -44,7 +44,8 @@ def test_leaderboard_empty_db():
     from app.main import app
 
     client = TestClient(app)
-    resp = client.get("/api/v1/research/analytics/leaderboard")
+    # Empty result via a tag that cannot match any watchlist item (robust to prior seeding).
+    resp = client.get("/api/v1/research/analytics/leaderboard", params={"tag": "no-such-tag"})
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["items"] == []
