@@ -77,6 +77,8 @@ def test_diagnostics_summary_and_cleanup():
     assert summary.status_code == 200, summary.text
     body = summary.json()
     assert body["alembic_revision"] is not None
+    assert body["alembic_head"] == body["alembic_revision"]
+    assert body["app_version"]
     assert body["db_reachable"] is True
     assert body["db_latency_ms"] is not None
     tables = {t["table"] for t in body["table_counts"]}

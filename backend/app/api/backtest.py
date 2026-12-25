@@ -64,13 +64,13 @@ from app.domain.backtest import (
 from app.domain.backtest_analytics import build_backtest_analytics, equity_returns_pct
 from app.domain.backtest_compare import CompareRunInput, build_backtest_comparison
 from app.domain.backtest_robustness import run_monte_carlo, run_walk_forward
-from app.domain.export import render_csv
 from app.domain.portfolio_strategy_backtest import (
     CombineRunInput,
     build_parameter_heatmap,
     combine_strategy_runs,
 )
 from app.domain.strategy_compare import StrategyConfig, compare_strategies_on_symbol
+from app.services.csv_export import safe_csv_response
 
 router = APIRouter(tags=["backtest"])
 
@@ -1121,18 +1121,7 @@ def compare_strategies_export_csv(
                 r.caveat,
             ]
         )
-    csv_body = render_csv(headers, rows)
-    # UTF-8 BOM helps spreadsheet apps detect the encoding (content already formula-safe).
-    content = "\ufeff" + csv_body
-    return Response(
-        content=content,
-        media_type="text/csv; charset=utf-8",
-        headers={
-            "Content-Disposition": f'attachment; filename="compare_strategies_{sec.code}.csv"',
-            "X-Content-Type-Options": "nosniff",
-            "Cache-Control": "no-store",
-        },
-    )
+    return safe_csv_response(f"compare_strategies_{sec.code}.csv", headers, rows)
 
 
 # ---- Phase X Stage 5: multi-strategy weight mixer + correlation matrix ----
@@ -1239,16 +1228,7 @@ def portfolio_mix_export_csv(
         for col_label in result.correlation_labels:
             corr_value = result.correlation_matrix.get(row_label, {}).get(col_label)
             rows.append(["correlation", f"{row_label}|{col_label}", corr_value, ""])
-    content = "\ufeff" + render_csv(headers, rows)
-    return Response(
-        content=content,
-        media_type="text/csv; charset=utf-8",
-        headers={
-            "Content-Disposition": 'attachment; filename="portfolio_mix_report.csv"',
-            "X-Content-Type-Options": "nosniff",
-            "Cache-Control": "no-store",
-        },
-    )
+    return safe_csv_response("portfolio_mix_report.csv", headers, rows)
 
 
 # ---- Phase Y: full simulated fills CSV export (stateful_event) ----
@@ -1298,14 +1278,4 @@ def export_execution_fills_csv(
         ]
         for f in getattr(result, "simulated_fills", []) or []
     ]
-    csv_body = render_csv(headers, rows)
-    content = "\ufeff" + csv_body
-    return Response(
-        content=content,
-        media_type="text/csv; charset=utf-8",
-        headers={
-            "Content-Disposition": f'attachment; filename="execution_fills_{sec.code}.csv"',
-            "X-Content-Type-Options": "nosniff",
-            "Cache-Control": "no-store",
-        },
-    )
+    return safe_csv_response(f"execution_fills_{sec.code}.csv", headers, rows)

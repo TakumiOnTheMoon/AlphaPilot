@@ -12,8 +12,8 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentUser, get_db, require_auth
 from app.db.models import MarketBar, SecurityMaster
-from app.domain.export import render_csv
 from app.domain.risk_stress import SCENARIO_ORDER, run_stress_test
+from app.services.csv_export import safe_csv_response
 
 router = APIRouter(tags=["research"])
 
@@ -172,16 +172,7 @@ def research_risk_stress_test_csv(
                     s.after.get(m),
                 ]
             )
-    content = "\ufeff" + render_csv(headers, rows)
-    return Response(
-        content=content,
-        media_type="text/csv; charset=utf-8",
-        headers={
-            "Content-Disposition": f'attachment; filename="stress_test_{sec.code}.csv"',
-            "X-Content-Type-Options": "nosniff",
-            "Cache-Control": "no-store",
-        },
-    )
+    return safe_csv_response(f"stress_test_{sec.code}.csv", headers, rows)
 
 
 # ---- F03: batch cross-symbol stress test comparison ----

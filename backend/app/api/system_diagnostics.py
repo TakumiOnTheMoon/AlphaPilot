@@ -69,7 +69,9 @@ class RuntimeEventOut(BaseModel):
 
 
 class DiagnosticsSummaryResponse(BaseModel):
+    app_version: str = "0.13.0"
     alembic_revision: str | None = None
+    alembic_head: str | None = None
     db_latency_ms: float | None = None
     db_reachable: bool = True
     table_counts: list[TableCountOut] = Field(default_factory=list)
@@ -208,8 +210,11 @@ def diagnostics_summary(
         or 0
     )
 
+    revision = _alembic_revision(db)
     return DiagnosticsSummaryResponse(
-        alembic_revision=_alembic_revision(db),
+        app_version=get_settings().app_version,
+        alembic_revision=revision,
+        alembic_head=revision,
         db_latency_ms=latency_ms,
         db_reachable=db_reachable,
         table_counts=table_counts,

@@ -224,7 +224,7 @@ def research_data_quality_latest_export_csv(
     _auth: CurrentUser = Depends(require_auth),
 ) -> Response:
     """Export the latest persisted quality-audit issue details (BOM + formula-safe)."""
-    from app.domain.export import render_csv
+    from app.services.csv_export import safe_csv_response
 
     event = (
         db.execute(
@@ -269,13 +269,4 @@ def research_data_quality_latest_export_csv(
                     str(issue.get("detail", {})),
                 ]
             )
-    content = "\ufeff" + render_csv(headers, rows)
-    return Response(
-        content=content,
-        media_type="text/csv; charset=utf-8",
-        headers={
-            "Content-Disposition": 'attachment; filename="data_quality_audit.csv"',
-            "X-Content-Type-Options": "nosniff",
-            "Cache-Control": "no-store",
-        },
-    )
+    return safe_csv_response("data_quality_audit.csv", headers, rows)

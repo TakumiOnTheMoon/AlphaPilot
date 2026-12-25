@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "AlphaPilot"
+    app_version: str = "0.13.0"
     environment: str = Field(default="development")
     api_prefix: str = "/api/v1"
 
