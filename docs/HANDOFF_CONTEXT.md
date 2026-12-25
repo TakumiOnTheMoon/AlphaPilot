@@ -1,7 +1,7 @@
 # AlphaPilot 开发交接上下文（Handoff Context）
 
 > **给下一个开发 Agent 的快速接手文档。** 规范优先级仍是：`AGENTS.md > README.md > docs/`；本文件只是导航与现况快照，**不替代**上述规范。
-> 最后更新：2026-12-24；对应 Git：`main` 基于 `ba2787a`（Phase T 已发布 `deploy-v0.11.0`，迁移 `0017_sync_job_runs`）；当前 **Phase U 本地完成、待验收**（权限收口、Telegram 通知与实时报价告警、会话安全中心/审计、组合策略权重回测/参数热力图、安全 CSV 导出，迁移 `0018_auth_sessions_audit`）。**Phase U 仅本地 commit，未 push、未打 deploy tag**。
+> 最后更新：2026-12-25；对应 Git：`origin/main` = `d76eabe`（Phase U 已推送，CI `51612579211` 成功；线上最新 `deploy-v0.11.0` / 迁移 `0017_sync_job_runs`）；当前 **Phase V 本地完成、待验收**（FIFO 交易复盘盈亏归因、选股自定义因子权重与预设联动、系统数据健康体检；无新迁移，head 仍 `0018_auth_sessions_audit`）。**Phase V 仅本地 commit，未 push、未打 deploy tag**。
 
 ## 0. 一句话现状
 
@@ -10,7 +10,7 @@
 AlphaPilot（面向个人 A 股投资者的研究/行情分析/风险提示/交易记录平台，**不接券商交易接口**）已完成 **Phase A–O** 全部阶段：
 数据基础（Provider 契约 / Mock / 迁移 / 调度 / 质量）→ MVP 研究工作台 → 策略 / 回测 / AI 证据链与 MCP / 提醒 / 账本 → 容器化部署（GitHub Actions 标签触发上线）→ AKShare 合规启用与每日行情同步 → 受控历史回填与风险调整回测（Phase L）→ 券商 CSV 导入与收益归因（Phase M）→ Phase N（CSV 分红/送转 + 行业/基准归因、BaoStock opt-in 双源兜底、ST ±5% 与多标的等权组合回测、可选登录认证 `AUTH_REQUIRED`）→ **Phase O（可选 TOTP 两步验证、可选 Passkey / WebAuthn 登录与安全设置页、账本 FIFO 交易日志统计 + 区间切换 + CSV 导出、`MA_CROSS`/`VOLUME_SPIKE` 告警规则、只读选股器 `/screener`）** → **Phase P（选股器多选一键带入组合回测与单行一键回测/新建告警/相关笔记深链、策略预设 `strategy_presets` 保存/加载/删除、组合风险体检 CR1/CR3/CR5/HHI/回撤 + 月度收益热力图、账本会计恒等式对账 + CSV/JSON 导出、研究笔记按 symbol 筛选与回测结果沉淀为笔记草稿）** → **Phase Q（多账户账本注册表 `portfolio_accounts` 与账户切换/ALL 汇总、个股 `chart-data`（OHLCV + MA5/10/20/60 + 个人 B/S 标记）与原生 SVG `KlineChart.tsx`、确定性每日简报 `daily_digests`（`/digest` 页面 + `/api/v1/digest/*`））** → **Phase R（多因子横截面评分 `factor_score.py` + 筛选方案 `screener_presets`（0015）与 `/screener` 权重/评分/方案 UI、组合定期再平衡 `rebalance_freq` + 回测诊断（收益分布/VaR、滚动 60 日指标、Top 3 回撤）与 SVG 组件、组合/自选相关性矩阵（共同有效交易日对齐）与数据健康度分析就绪度升级）**。
 
-- 最新阶段报告：`docs/reports/PHASE_U_COMPLETION_REPORT.md`（Phase A–U 报告见 `docs/reports/`）；产品/设计规格见 `docs/specs/`
+- 最新阶段报告：`docs/reports/PHASE_V_COMPLETION_REPORT.md`（Phase A–V 报告见 `docs/reports/`）；产品/设计规格见 `docs/specs/`
 - 架构决策：`docs/adr/README.md`（ADR-0001～0009 均 **Approved**，但"批准 ADR ≠ 批准实现全部能力"）
 - 路线图：`docs/roadmap.md`；待用户决策：`docs/research/OPEN_QUESTIONS.md`
 
@@ -68,7 +68,7 @@ npm ci                                                     # 用 package-lock.js
   `components/JournalStatsCard.tsx`（**交易日志统计 + 区间切换 + CSV 导出**）、`components/AuthRequiredNotice.tsx`、`components/StateViews.tsx`、
   **`components/ReturnDistributionChart.tsx`（SVG 收益分布 + VaR 标线）、`components/TopDrawdownsTable.tsx`（Top 3 回撤区间）、`components/CorrelationMatrixChart.tsx`（SVG 红/蓝/灰相关性热力图 + 高相关高亮）、`components/CorrelationCard.tsx`（60/120/250 日窗口切换）**。
 - 工具：`lib/api.ts`（后端 `NEXT_PUBLIC_API_BASE`，默认 `http://localhost:8000`）、`lib/format.ts`、`lib/backfill-form.ts`、`lib/backtest-form.ts`、`lib/alert-form.ts`、`lib/ledger-form.ts`、`lib/data-source.ts`、`lib/webauthn-browser.ts`（Passkey 浏览器封装）。
-- 测试：`src/test/` 共 **39 个文件 / 146 用例**（Vitest + Testing Library；Phase U 新增 `auth-coverage.test.tsx`、`notification-card.test.tsx`、`session-security.test.tsx`、`phase-u-backtest.test.tsx`、`export-csv.test.ts`）。
+- 测试：`src/test/` 共 **41 个文件 / 152 用例**（Vitest + Testing Library；Phase V 新增 `trade-review.test.tsx`、`data-health-check.test.tsx`，并扩展 `portfolio.test.tsx`/`screener.test.tsx`）。
 
 ---
 
@@ -105,12 +105,12 @@ npm run test                    # vitest
 npm run build
 ```
 
-**最近一次本地验证结果（Phase U，全新 PG16 临时 schema）**：
-- Ruff lint/format 通过（161 files formatted）、Mypy 通过（95 source files）
-- Alembic：单一 head `0018_auth_sessions_audit`；`upgrade head → downgrade -1 → upgrade head`（`0018↔0017`）往返通过
-- 后端 `pytest -p no:warnings`：**390 passed / 0 skipped / 0 failed**（19.05s）
-- 前端 typecheck 通过、Vitest **39 文件 / 146 项通过**、build 成功（13 路由 / 14 页面）
-- CI 配置在 `.github/workflows/ci.yml`（postgres:16-alpine service，自动 `alembic upgrade head` + `pytest -q`，任何 skipped 即失败）；Phase U 未 push，CI 待验收后验证
+**最近一次本地验证结果（Phase V，全新 PG16 临时 schema）**：
+- Ruff lint/format 通过（168 files formatted）、Mypy 通过（98 source files）
+- Alembic：单一 head `0018_auth_sessions_audit`（Phase V 无新迁移）；`upgrade head → downgrade -1 → upgrade head`（`0018↔0017`）往返通过
+- 后端 `pytest -p no:warnings`：**407 passed / 0 skipped / 0 failed**（20.08s）
+- 前端 typecheck 通过、Vitest **41 文件 / 152 项通过**、build 成功（13 路由 / 14 页面）
+- CI 配置在 `.github/workflows/ci.yml`（postgres:16-alpine service，自动 `alembic upgrade head` + `pytest -q`，任何 skipped 即失败）；Phase V 未 push，CI 待验收后验证
 
 ---
 
@@ -133,7 +133,7 @@ npm run build
 - **部署方式**：`.github/workflows/deploy.yml`（**`Deploy (AlphaPilot)`**）—— **tag 触发**（`deploy-v*`，推荐）或手动 `workflow_dispatch`；在服务器上用原生 Docker Compose 构建（无 GHCR），SSH 使用 pinned host key + 专用 deploy key；隔离在 `/opt/alphapilot/AlphaPilot` 与 Compose 项目 `alphapilot`，不改动服务器现有 Nginx/Caddy/其他容器/防火墙。
 - **所需 Secrets**：`SERVER_HOST`、`SERVER_KNOWN_HOSTS`、`SSH_PRIVATE_KEY`；可选 vars：`SERVER_USER`、`SERVER_SSH_PORT`、`ALPHAPILOT_REMOTE_DIR`、`BACKEND_BIND_PORT`、`FRONTEND_BIND_PORT`、`NEXT_PUBLIC_API_BASE_URL`。
 - **部署步骤**：checkout → 预检（compose YAML / smoke_test 语法）→ 打包 tarball → SSH 上传解包 → 确保 `.env.production`（不覆盖）→ `docker compose up -d --build` → `alembic upgrade head` → `seed_mock`（幂等）→ smoke test 与容器健康 → 部署隔离校验（PG 不发布端口）。
-- **已发布 tag**：`deploy-v0.1.0` … `deploy-v0.11.0`；`origin/main` 当前为 `ba2787a`（Phase T 已上线，迁移 `0017_sync_job_runs`）；**Phase U 仅在本地 commit**（含迁移 `0018_auth_sessions_audit`，待用户验收后 push / 打发布 tag；部署会自动 `alembic upgrade head` 应用 `0018`）。
+- **已发布 tag**：`deploy-v0.1.0` … `deploy-v0.11.0`；`origin/main` 当前为 `d76eabe`（Phase U 已推送并通过 CI，未打 `deploy-v0.12.0`，迁移 `0018_auth_sessions_audit` 尚未上线）；**Phase V 仅在本地 commit**（无新迁移，待用户验收后 push / 打发布 tag）。
 - 首次部署/升级/备份/回滚/Nginx 反代片段见 `docs/deployment-guide.md`。
 
 ---
