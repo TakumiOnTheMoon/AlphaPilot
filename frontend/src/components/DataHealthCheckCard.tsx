@@ -73,17 +73,21 @@ export default function DataHealthCheckCard() {
             </span>
           </div>
           <div className="mb-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-5">
-            <Metric label="股票总数" value={String(data.stock_count)} testId="data-health-stocks" />
-            <Metric label="日 K 总条数" value={String(data.bar_count)} testId="data-health-bars" />
+            <Metric label="股票总数" value={String(data.stock_count ?? 0)} testId="data-health-stocks" />
+            <Metric label="日 K 总条数" value={String(data.bar_count ?? 0)} testId="data-health-bars" />
             <Metric
               label="近 7 天同步成功率"
-              value={data.sync_success_rate_7d === null ? "--" : `${data.sync_success_rate_7d.toFixed(1)}%`}
+              value={
+                data.sync_success_rate_7d === null || data.sync_success_rate_7d === undefined
+                  ? "--"
+                  : `${data.sync_success_rate_7d.toFixed(1)}%`
+              }
               testId="data-health-sync-rate"
             />
-            <Metric label="近 7 天告警命中" value={String(data.alert_hits_7d)} testId="data-health-alert-hits" />
+            <Metric label="近 7 天告警命中" value={String(data.alert_hits_7d ?? 0)} testId="data-health-alert-hits" />
             <Metric
-              label={`近期缺失交易日 (${data.recent_window_days})`}
-              value={String(data.missing_trading_days)}
+              label={`近期缺失交易日 (${data.recent_window_days ?? 10})`}
+              value={String(data.missing_trading_days ?? 0)}
               testId="data-health-missing"
             />
           </div>
@@ -94,12 +98,12 @@ export default function DataHealthCheckCard() {
               {data.sync_skipped_count_7d}
             </span>
           </div>
-          {data.missing_dates.length > 0 && (
+          {data.missing_dates?.length > 0 && (
             <p data-testid="data-health-missing-dates" className="mt-2 text-xs text-amber-700 dark:text-amber-400">
               缺失日期：{data.missing_dates.join(", ")}
             </p>
           )}
-          {data.reasons.length > 0 && (
+          {data.reasons?.length > 0 && (
             <ul data-testid="data-health-reasons" className="mt-2 list-disc pl-5 text-xs text-amber-700 dark:text-amber-400">
               {data.reasons.map((reason) => (
                 <li key={reason}>{reason}</li>

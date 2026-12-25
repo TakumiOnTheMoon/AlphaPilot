@@ -144,9 +144,10 @@ def test_screener_custom_weights_and_preset_roundtrip():
 
 
 def test_system_data_health_endpoint():
-    from datetime import UTC, datetime
+    from datetime import UTC, datetime, timedelta
 
     from fastapi.testclient import TestClient
+    from sqlalchemy import func, select
 
     from app.db.models import AlertEvent, SyncJobRun
     from app.db.session import session_scope
@@ -155,6 +156,23 @@ def test_system_data_health_endpoint():
 
     seed_mock_data()
     now = datetime.now(UTC)
+    since = now - timedelta(days=7)
+    with session_scope() as db:
+        baseline_statuses = list(
+            db.execute(select(SyncJobRun.status).where(SyncJobRun.started_at >= since))
+            .scalars()
+            .all()
+        )
+        baseline_alerts = (
+            db.execute(
+                select(func.count()).select_from(AlertEvent).where(AlertEvent.triggered_at >= since)
+            ).scalar()
+            or 0
+        )
+    statuses = [*baseline_statuses, "success", "failed"]
+    success = statuses.count("success")
+    failed = statuses.count("failed")
+    expected_rate = round(success / (success + failed) * 100.0, 2)
     with session_scope() as db:
         db.add(
             SyncJobRun(
@@ -194,8 +212,10 @@ def test_system_data_health_endpoint():
     assert body["bar_count"] > 1000
     assert body["earliest_trade_date"] and body["latest_trade_date"]
     assert body["missing_trading_days"] == 0
-    assert body["sync_success_rate_7d"] == pytest.approx(50.0)
-    assert body["sync_success_count_7d"] == 1 and body["sync_failed_count_7d"] == 1
-    assert body["alert_hits_7d"] >= 1
-    assert body["status"] == "attention"  # 50% < 80%
-    assert "同步成功率低于 80%" in " ".join(body["reasons"])
+    assert body["sync_success_rate_7d"] == pytest.approx(expected_rate)
+    assert body["sync_success_count_7d"] == success
+    assert body["sync_failed_count_7d"] == failed
+    assert body["alert_hits_7d"] == baseline_alerts + 1
+    assert body["status"] == ("healthy" if expected_rate >= 80 else "attention")
+    if expected_rate < 80:
+        assert "同步成功率低于 80%" in " ".join(body["reasons"])
