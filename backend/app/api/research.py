@@ -25,6 +25,8 @@ from app.api.schemas import (
     SecurityDetail,
     SecurityListResponse,
     SecuritySummary,
+    SymbolAnalyticsHistoryResponse,
+    SymbolAnalyticsSnapshotOut,
     WatchlistItemCreate,
     WatchlistItemOut,
     WatchlistItemUpdate,
@@ -36,9 +38,11 @@ from app.db.models import (
     JobRun,
     MarketBar,
     SecurityMaster,
+    SymbolAnalyticsSnapshot,
     Watchlist,
     WatchlistItem,
 )
+from app.domain.analytics import ANALYTICS_NOTE, AnalyticsBar, compute_symbol_analytics
 from app.domain.watchlist_tags import (
     append_tags,
     normalize_note,
@@ -649,4 +653,140 @@ def data_health(
         ),
         analysis_ready_symbols=analysis_ready_symbols,
         latest_trade_date=latest_trade_date,
+    )
+
+
+# ---------- Phase W: per-symbol analytics snapshots ----------
+
+
+def _analytics_symbol(symbol: str) -> int:
+    """Parse the `{symbol}` path segment as a security_id (numeric)."""
+    try:
+        return int(symbol)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(
+            status_code=404,
+            detail={"error": {"code": "not_found", "message": f"symbol {symbol} not found"}},
+        ) from exc
+
+
+def _trusted_analytics_bars(db: Session, security_id: int) -> list[MarketBar]:
+    """Trusted daily bars for a security (quality ok, not conflict, disclosed), ascending."""
+    stmt = (
+        select(MarketBar)
+        .where(
+            MarketBar.security_id == security_id,
+            MarketBar.adjust_type == "none",
+            MarketBar.is_conflict.is_(False),
+            MarketBar.disclosed_at.is_not(None),
+            MarketBar.quality_status == "ok",
+        )
+        .order_by(MarketBar.trade_date)
+    )
+    return list(db.execute(stmt).scalars().all())
+
+
+def _snapshot_out(
+    snap: SymbolAnalyticsSnapshot,
+) -> SymbolAnalyticsSnapshotOut:
+    return SymbolAnalyticsSnapshotOut(
+        id=snap.id,
+        symbol=snap.symbol,
+        as_of_date=snap.as_of_date,
+        metrics_json=snap.metrics_json or {},
+        data_source=snap.data_source,
+        created_at=snap.created_at,
+        updated_at=snap.updated_at,
+        notice=ANALYTICS_NOTE,
+    )
+
+
+@router.post(
+    "/research/{symbol}/analytics/snapshot",
+    response_model=SymbolAnalyticsSnapshotOut,
+    status_code=201,
+)
+def create_symbol_analytics_snapshot(
+    symbol: str,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> SymbolAnalyticsSnapshotOut:
+    """Compute and persist today's analytics snapshot for a symbol (idempotent upsert)."""
+    security_id = _analytics_symbol(symbol)
+    _expect(security_id, db)
+    bars = _trusted_analytics_bars(db, security_id)
+    if not bars:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": {
+                    "code": "no_market_data",
+                    "message": f"security {security_id} has no trusted daily bars",
+                }
+            },
+        )
+    analytics_bars = [
+        AnalyticsBar(
+            trade_date=b.trade_date.isoformat(), close=float(b.close), volume=float(b.volume or 0)
+        )
+        for b in bars
+    ]
+    analytics = compute_symbol_analytics(str(security_id), analytics_bars)
+    as_of = bars[-1].trade_date
+    metrics = analytics.to_metrics_json()
+
+    existing = db.execute(
+        select(SymbolAnalyticsSnapshot).where(
+            SymbolAnalyticsSnapshot.symbol == str(security_id),
+            SymbolAnalyticsSnapshot.as_of_date == as_of,
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        existing.metrics_json = metrics
+        existing.data_source = bars[-1].source or "mock"
+        db.flush()
+        snap = existing
+    else:
+        snap = SymbolAnalyticsSnapshot(
+            symbol=str(security_id),
+            as_of_date=as_of,
+            metrics_json=metrics,
+            data_source=bars[-1].source or "mock",
+        )
+        db.add(snap)
+        db.flush()
+    db.commit()
+    db.refresh(snap)
+    return _snapshot_out(snap)
+
+
+@router.get(
+    "/research/{symbol}/analytics/history",
+    response_model=SymbolAnalyticsHistoryResponse,
+)
+def get_symbol_analytics_history(
+    symbol: str,
+    limit: int = Query(default=30, ge=1, le=200),
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> SymbolAnalyticsHistoryResponse:
+    """Return the persisted analytics snapshot history for a symbol (newest first)."""
+    security_id = _analytics_symbol(symbol)
+    _expect(security_id, db)
+    rows = list(
+        db.execute(
+            select(SymbolAnalyticsSnapshot)
+            .where(SymbolAnalyticsSnapshot.symbol == str(security_id))
+            .order_by(SymbolAnalyticsSnapshot.as_of_date.desc())
+            .limit(limit)
+        )
+        .scalars()
+        .all()
+    )
+    return SymbolAnalyticsHistoryResponse(
+        symbol=str(security_id),
+        items=[_snapshot_out(r) for r in rows],
+        total=len(rows),
+        limit=limit,
+        notice=ANALYTICS_NOTE,
     )

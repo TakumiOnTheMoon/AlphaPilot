@@ -2591,5 +2591,63 @@ export function exportBacktestCsv(runId: number): Promise<void> {
   );
 }
 
+// ---- Phase W: per-symbol analytics snapshots ----
+
+export interface SymbolAnalyticsMetrics {
+  symbol: string;
+  as_of_date: string | null;
+  bar_count: number;
+  last_close: number | null;
+  annualized_volatility_pct: number | null;
+  beta: number | null;
+  sharpe_ratio: number | null;
+  max_drawdown_pct: number | null;
+  ma_alignment: string | null;
+  ma5: number | null;
+  ma10: number | null;
+  ma20: number | null;
+  ma60: number | null;
+  rsi_14: number | null;
+  bollinger_position: number | null;
+  trend_score: number | null;
+}
+
+export interface SymbolAnalyticsSnapshot {
+  id: number;
+  symbol: string;
+  as_of_date: string;
+  metrics_json: SymbolAnalyticsMetrics;
+  data_source: string;
+  created_at?: string | null;
+  updated_at?: string | null;
+  notice?: string | null;
+}
+
+export interface SymbolAnalyticsHistoryResponse {
+  symbol: string;
+  items: SymbolAnalyticsSnapshot[];
+  total: number;
+  limit: number;
+  notice?: string | null;
+}
+
+export function saveSymbolAnalyticsSnapshot(
+  symbol: string | number,
+): Promise<SymbolAnalyticsSnapshot> {
+  return postJson<SymbolAnalyticsSnapshot>(
+    `/api/v1/research/${encodeURIComponent(String(symbol))}/analytics/snapshot`,
+    {},
+  );
+}
+
+export function fetchSymbolAnalyticsHistory(
+  symbol: string | number,
+  limit = 30,
+): Promise<SymbolAnalyticsHistoryResponse> {
+  return getJson<SymbolAnalyticsHistoryResponse>(
+    `/api/v1/research/${encodeURIComponent(String(symbol))}/analytics/history?limit=${limit}`,
+  );
+}
+
 
 

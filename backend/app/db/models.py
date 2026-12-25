@@ -576,3 +576,24 @@ class AuthAuditLog(Base):
         Index("ix_auth_audit_logs_created_at", "created_at"),
         Index("ix_auth_audit_logs_user_id", "user_id"),
     )
+
+
+class SymbolAnalyticsSnapshot(Base, TimestampMixin):
+    """Phase W: persisted per-symbol analytics snapshot (idempotent by symbol + as_of_date).
+
+    Stores only derived research metrics (volatility/beta/sharpe/drawdown/MA alignment/RSI/
+    bollinger position/trend score). Never writes the ledger or places orders.
+    """
+
+    __tablename__ = "symbol_analytics_snapshots"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    symbol: Mapped[str] = mapped_column(String(32), nullable=False)
+    as_of_date: Mapped[date] = mapped_column(Date, nullable=False)
+    metrics_json: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    data_source: Mapped[str] = mapped_column(String(32), nullable=False, default="mock")
+
+    __table_args__ = (
+        UniqueConstraint("symbol", "as_of_date", name="uq_symbol_analytics_snapshots_symbol_date"),
+        Index("ix_symbol_analytics_snapshots_symbol_date", "symbol", "as_of_date"),
+    )

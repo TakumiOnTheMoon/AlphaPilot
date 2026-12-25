@@ -180,3 +180,25 @@ class DataHealthResponse(BaseModel):
     quality_ok_pct: float | None = None
     analysis_ready_symbols: int = 0
     latest_trade_date: date | None = None
+
+
+# ---- Phase W: per-symbol analytics snapshots ----
+
+
+class SymbolAnalyticsSnapshotOut(BaseModel):
+    id: int
+    symbol: str
+    as_of_date: date
+    metrics_json: dict[str, Any] = Field(default_factory=dict)
+    data_source: str = "mock"
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+    notice: str | None = None
+
+
+class SymbolAnalyticsHistoryResponse(BaseModel):
+    symbol: str
+    items: list[SymbolAnalyticsSnapshotOut]
+    total: int
+    limit: int = 30
+    notice: str | None = None

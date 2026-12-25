@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { EvidenceBriefCard } from "@/components/EvidenceBriefCard";
 import { KlineChart } from "@/components/KlineChart";
 import ResearchNotesPanel from "@/components/ResearchNotesPanel";
+import SymbolAnalyticsCard from "@/components/SymbolAnalyticsCard";
 import { ErrorState, LoadingState, QualityBadge } from "@/components/StateViews";
 import { quoteKey, useRealtimeQuotes } from "@/hooks/useRealtimeQuotes";
 import {
@@ -196,6 +197,7 @@ export default function SecurityDetailPage({ params }: { params: { securityId: s
             <p className="text-sm text-slate-500">暂无溯源数据</p>
           )}
           <EvidenceBriefCard securityId={sid} />
+          <SymbolAnalyticsCard securityId={sid} />
           <ResearchNotesPanel securityId={sid} />
         </>
       )}
