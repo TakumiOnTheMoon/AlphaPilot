@@ -5,6 +5,13 @@
 
 ## 文档索引
 
+### 验收与长期维护三件套（Phase W → Y 增量收口）
+| 文档 | 内容 |
+|------|------|
+| [PRODUCT_MANUAL.md](PRODUCT_MANUAL.md) | **产品说明书（使用与运维视角）**：页面导航、回测策略/执行模式/成交明细、Analytics 快照指标口径、压力测试 4 情景、数据质量 5 类巡检、/diagnostics 诊断、配置开关速查、已知限制 |
+| [PROTOTYPES_AND_IA.md](PROTOTYPES_AND_IA.md) | **原型图与信息架构图**：全局 Sitemap/Nav 流转、回测/标的详情/诊断页低保真原型、stateful_event 状态机与告警冷却时序（Mermaid） |
+| [reports/INCREMENTAL_TEST_CASES_W_TO_Y.md](reports/INCREMENTAL_TEST_CASES_W_TO_Y.md) | **增量测试用例矩阵与验收报告（0018→0022）**：按模块编号的自动/人工用例、边界与异常专项、最新门禁实测数据、发版后人工抽查签核表 |
+
 ### 唯一规格源（Specs）
 | 文档 | 内容 |
 |------|------|
