@@ -907,6 +907,7 @@ def batch_analytics_snapshots(
     _auth: CurrentUser = Depends(require_auth),
 ) -> SnapshotBatchResponse:
     """Batch compute+upsert analytics snapshots (advisory-lock guarded, per-symbol tolerant)."""
+    from app.services.batch_guards import enforce_batch_limit
     from app.services.snapshot_batch import run_snapshot_batch
 
     body = payload or SnapshotBatchRequest()
@@ -915,6 +916,8 @@ def batch_analytics_snapshots(
         sym_list = [int(s) for s in symbols.split(",") if s.strip().isdigit()]
     if body.symbols:
         sym_list = list(body.symbols)
+    if sym_list is not None:
+        sym_list = enforce_batch_limit(sym_list, name="symbols", max_items=20)
     eff_tag = tag or body.tag
     eff_benchmark = benchmark_symbol or body.benchmark_symbol
     eff_dry_run = bool(dry_run or body.dry_run)

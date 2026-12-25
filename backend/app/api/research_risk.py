@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import CurrentUser, get_db, require_auth
 from app.db.models import MarketBar, SecurityMaster
 from app.domain.risk_stress import SCENARIO_ORDER, run_stress_test
+from app.services.batch_guards import enforce_batch_limit
 from app.services.csv_export import safe_csv_response
 
 router = APIRouter(tags=["research"])
@@ -181,7 +182,7 @@ MAX_BATCH_STRESS_SYMBOLS = 20
 
 
 class BatchStressTestRequest(BaseModel):
-    symbols: list[int] = Field(min_length=1, max_length=MAX_BATCH_STRESS_SYMBOLS)
+    symbols: list[int] = Field(min_length=1, max_length=100)
     scenario: list[str] | None = None
     window: int = Field(default=60, ge=2, le=250)
     risk_free_rate: float | None = Field(default=None, ge=0, le=0.2)
@@ -195,11 +196,14 @@ def research_risk_stress_test_batch(
     _auth: CurrentUser = Depends(require_auth),
 ) -> dict[str, Any]:
     """Run stress scenarios across up to 20 symbols with per-symbol fault tolerance."""
+    symbols = enforce_batch_limit(
+        payload.symbols, name="symbols", max_items=MAX_BATCH_STRESS_SYMBOLS
+    )
     scenarios = payload.scenario or list(SCENARIO_ORDER)
     risk_free_rate = payload.risk_free_rate if payload.risk_free_rate is not None else 0.02
     rows: list[dict[str, Any]] = []
     errors: list[dict[str, Any]] = []
-    for sid in dict.fromkeys(payload.symbols):
+    for sid in dict.fromkeys(symbols):
         try:
             sec = db.get(SecurityMaster, sid)
             if sec is None:
@@ -235,7 +239,7 @@ def research_risk_stress_test_batch(
         except Exception as exc:  # noqa: BLE001 - per-symbol fault tolerance
             errors.append({"security_id": sid, "error": f"{type(exc).__name__}: {exc}"})
     return {
-        "requested": len(list(dict.fromkeys(payload.symbols))),
+        "requested": len(list(dict.fromkeys(symbols))),
         "succeeded": len(rows),
         "failed": len(errors),
         "rows": rows,

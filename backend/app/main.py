@@ -129,6 +129,9 @@ def create_app() -> FastAPI:
 
         start = _time.perf_counter()
         response = await call_next(request)
+        from app.services.cache_headers import apply_cache_headers
+
+        apply_cache_headers(response, method=request.method, path=request.url.path)
         threshold = int(get_settings().request_log_slow_ms)
         if threshold > 0:
             duration_ms = (_time.perf_counter() - start) * 1000.0

@@ -70,6 +70,7 @@ from app.domain.portfolio_strategy_backtest import (
     combine_strategy_runs,
 )
 from app.domain.strategy_compare import StrategyConfig, compare_strategies_on_symbol
+from app.services.batch_guards import enforce_compute_limit
 from app.services.csv_export import safe_csv_response
 
 router = APIRouter(tags=["backtest"])
@@ -414,6 +415,11 @@ def grid_search(
 
     bars = _load_bars(db, payload.security_id, payload.start_date, payload.end_date)
     risk_free_rate = _resolve_risk_free_rate(payload.risk_free_rate)
+    if payload.param_grid:
+        combinations = 1
+        for values in payload.param_grid.values():
+            combinations *= max(1, len(values or []))
+        enforce_compute_limit(combinations, name="param_grid", max_items=25)
     try:
         result = run_parameter_grid(
             bars,
@@ -959,6 +965,9 @@ def param_heatmap(
     _auth: CurrentUser = Depends(require_auth),
 ) -> ParamHeatmapResponse:
     """Two-parameter grid (2~6 each, <=36 cells) for plateau vs spike diagnosis."""
+    enforce_compute_limit(
+        len(payload.x_values) * len(payload.y_values), name="heatmap_cells", max_items=36
+    )
     sec = db.get(SecurityMaster, payload.security_id)
     if sec is None:
         raise _error(404, "not_found", f"security {payload.security_id} not found")

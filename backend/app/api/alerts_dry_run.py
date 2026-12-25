@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import CurrentUser, get_db, require_auth
 from app.db.models import AlertEvent, AlertRule, MarketBar, SecurityMaster, WatchlistItem
 from app.domain.alerts import AlertBarInput, AlertRuleInput, evaluate_rules
+from app.services.batch_guards import enforce_batch_limit
 
 router = APIRouter(tags=["alerts"])
 
@@ -24,7 +25,7 @@ DRY_RUN_NOTICE = (
 
 
 class AlertDryRunRequest(BaseModel):
-    symbols: list[int] | None = Field(default=None, max_length=50)
+    symbols: list[int] | None = Field(default=None, max_length=100)
     tag: str | None = Field(default=None, max_length=64)
     limit: int = Field(default=20, ge=1, le=50)
 
@@ -39,7 +40,7 @@ def alerts_dry_run(
     now = datetime.now(UTC)
     selected_ids: list[int] | None = None
     if payload.symbols:
-        selected_ids = list(dict.fromkeys(payload.symbols))[: payload.limit]
+        selected_ids = enforce_batch_limit(payload.symbols, name="symbols", max_items=payload.limit)
     elif payload.tag:
         norm = payload.tag.strip().lstrip("#").lower()
         items = db.execute(select(WatchlistItem)).scalars().all()
