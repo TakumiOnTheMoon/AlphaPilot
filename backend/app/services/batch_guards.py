@@ -13,12 +13,13 @@ from fastapi import HTTPException
 
 
 def _limit_error(name: str, *, min_items: int, max_items: int, received: int) -> HTTPException:
+    reason = "超过上限" if received > max_items else "低于下限"
     return HTTPException(
         status_code=422,
         detail={
             "error": {
                 "code": "batch_limit_exceeded",
-                "message": f"{name} 数量必须在 {min_items}~{max_items} 之间（当前 {received}）",
+                "message": f"{name} 数量必须在 {min_items}~{max_items} 之间（当前 {received}，{reason}）",
                 "detail": {
                     "name": name,
                     "min_items": min_items,

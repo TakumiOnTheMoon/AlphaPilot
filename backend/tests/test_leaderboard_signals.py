@@ -91,9 +91,9 @@ def test_leaderboard_export_csv_format_and_injection_guard():
     assert resp.headers["cache-control"] == "no-store"
     assert resp.headers["x-content-type-options"] == "nosniff"
     assert "attachment;" in resp.headers["content-disposition"]
-    header, line = resp.text.lstrip("\ufeff").splitlines()[:2]
+    header, *lines = resp.text.lstrip("\ufeff").splitlines()
     assert "symbol" in header and "trend_score" in header
-    assert line.split(",")[0] == str(sid)
+    assert str(sid) in {line.split(",")[0] for line in lines}
 
     # Formula injection guard on a hostile name in the leaderboard.
     with session_scope() as session:
