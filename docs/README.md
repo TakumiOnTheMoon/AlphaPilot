@@ -92,6 +92,9 @@
 | [reports/F01_STATEFUL_ALL_AND_QUALITY_HOOK.md](reports/F01_STATEFUL_ALL_AND_QUALITY_HOOK.md) | **F01 交付报告（stateful_event 全 5 策略扩展 + 同步后置巡检钩子 + summary_counts）** |
 | [reports/A01_DIAGNOSTICS_CACHE_AND_MAINTENANCE.md](reports/A01_DIAGNOSTICS_CACHE_AND_MAINTENANCE.md) | **A01 交付报告（诊断表行数 TTL 缓存 + advisory lock/节流低频清理 + dry_run）** |
 | [reports/U01_PANELS_UX_AND_EMPTY_STATES.md](reports/U01_PANELS_UX_AND_EMPTY_STATES.md) | **U01 交付报告（回测/分析/压力测试/诊断面板视觉与空态打磨）** |
+| [reports/F02_ANALYTICS_LEADERBOARD_AND_MIX_EXPORT.md](reports/F02_ANALYTICS_LEADERBOARD_AND_MIX_EXPORT.md) | **F02 交付报告（跨标的 Analytics 评分榜 + 组合微调 CSV 导出）** |
+| [reports/A02_DIAGNOSTICS_PAGINATION_AND_BOUNDS.md](reports/A02_DIAGNOSTICS_PAGINATION_AND_BOUNDS.md) | **A02 交付报告（分页 jobs/events API + 诊断时间跨度与 payload 边界）** |
+| [reports/U02_COMMAND_PALETTE_AND_DIAGNOSTICS_FILTERS.md](reports/U02_COMMAND_PALETTE_AND_DIAGNOSTICS_FILTERS.md) | **U02 交付报告（⌘K 快速跳转 + 诊断事件流筛选与加载更多）** |
 | [HANDOFF_CONTEXT.md](HANDOFF_CONTEXT.md) | **开发交接上下文（给下一个开发 Agent 的现状快照/接手步骤）** |
 
 ### Phase A 工程文档（新增）
