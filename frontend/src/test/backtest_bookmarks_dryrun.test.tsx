@@ -9,8 +9,8 @@ function jsonResponse(body: unknown, status = 200) {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  window.localStorage?.clear();
   vi.unstubAllGlobals();
-  window.localStorage.clear();
 });
 
 describe("F04 backtest bookmarks", () => {

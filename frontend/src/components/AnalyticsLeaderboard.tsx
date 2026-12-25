@@ -160,7 +160,7 @@ export default function AnalyticsLeaderboard() {
       {data && data.items.length === 0 ? (
         <div data-testid="leaderboard-empty" className="rounded-lg border border-dashed border-slate-200 p-3 text-xs text-slate-500 dark:border-white/10">
           <p>{tag.trim() ? "当前标签筛选下暂无分析快照。" : "暂无分析快照；可在标的详情页生成快照后再查看榜单。"}</p>
-          {tag.trim() && (
+          {tag.trim() ? (
             <button
               type="button"
               data-testid="leaderboard-reset-tag"
@@ -169,6 +169,14 @@ export default function AnalyticsLeaderboard() {
             >
               清空标签筛选
             </button>
+          ) : (
+            <Link
+              data-testid="leaderboard-empty-cta"
+              href="/securities"
+              className="mt-2 inline-block rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-white/10 dark:hover:bg-white/[0.06]"
+            >
+              前往标的详情生成快照
+            </Link>
           )}
         </div>
       ) : data && (

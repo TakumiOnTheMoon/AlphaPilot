@@ -1912,6 +1912,10 @@ export interface AuthMe {
   totp_enabled?: boolean;
 }
 
+export function fetchHealthLive(): Promise<{ status: string; app?: string }> {
+  return getJson<{ status: string; app?: string }>("/health/live");
+}
+
 export function fetchAuthMe(): Promise<AuthMe> {
   return getJson<AuthMe>("/api/v1/auth/me");
 }

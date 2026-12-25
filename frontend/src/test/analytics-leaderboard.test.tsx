@@ -189,4 +189,16 @@ describe("U03 leaderboard empty state & a11y", () => {
       expect(screen.getByTestId("leaderboard-tag")).toHaveValue(""),
     );
   });
+
+  it("offers a one-click CTA in the empty state", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({ sort_by: "trend_score", order: "desc", tag: null, limit: 50, total: 0, items: [] }),
+      ),
+    );
+    render(<AnalyticsLeaderboard />);
+    await waitFor(() => expect(screen.getByTestId("leaderboard-empty-cta")).toBeInTheDocument());
+    expect(screen.getByTestId("leaderboard-empty-cta")).toHaveAttribute("href", "/securities");
+  });
 });

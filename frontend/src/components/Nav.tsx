@@ -7,6 +7,7 @@ import {
   fetchAlertEvents,
   fetchAuthMe,
   fetchDataSource,
+  fetchHealthLive,
   fetchLatestQuotes,
   logoutAuth,
   type AuthMe,
@@ -203,6 +204,64 @@ function ThemeToggle() {
   );
 }
 
+/** U06: subtle backend liveness dot, low-frequency polling, links to /diagnostics on failure. */
+function HealthIndicator() {
+  const [health, setHealth] = useState<"checking" | "ok" | "error">("checking");
+
+  useEffect(() => {
+    let active = true;
+    const check = () => {
+      fetchHealthLive()
+        .then((res) => {
+          if (active) setHealth(res?.status === "ok" ? "ok" : "error");
+        })
+        .catch(() => {
+          if (active) setHealth("error");
+        });
+    };
+    check();
+    const timer = window.setInterval(check, 60_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  const label =
+    health === "ok"
+      ? "后端存活正常 · 点击查看运维诊断"
+      : health === "error"
+        ? "后端连接异常 · 点击查看运维诊断"
+        : "正在检查后端状态 · 点击查看运维诊断";
+  const dotClass =
+    health === "ok"
+      ? "bg-emerald-500/80"
+      : health === "error"
+        ? "bg-amber-500"
+        : "bg-slate-400";
+
+  return (
+    <Link
+      href="/diagnostics"
+      data-testid="nav-health-indicator"
+      data-health={health}
+      title={label}
+      aria-label={label}
+      className="flex h-8 items-center gap-1.5 rounded-lg px-1.5 text-slate-500 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-slate-400 dark:hover:bg-white/[0.06]"
+    >
+      <span
+        data-testid="nav-health-dot"
+        className={`inline-block h-1.5 w-1.5 rounded-full ${dotClass}`}
+      />
+      {health === "error" && (
+        <span className="hidden text-[11px] text-amber-600 dark:text-amber-400 sm:inline">
+          后端异常
+        </span>
+      )}
+    </Link>
+  );
+}
+
 export function Nav() {
   const pathname = usePathname();
   const [unread, setUnread] = useState(0);
@@ -360,6 +419,7 @@ export function Nav() {
           </button>
 
           <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+            <HealthIndicator />
             <span
               data-testid="realtime-status-dot"
               title={`实时报价：${realtimeLabel}（${realtimeMode}）`}

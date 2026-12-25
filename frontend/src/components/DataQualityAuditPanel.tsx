@@ -127,6 +127,24 @@ export default function DataQualityAuditPanel() {
         </p>
       )}
 
+      {!data && (
+        <div
+          data-testid="dq-initial-empty"
+          className="rounded-lg border border-dashed border-slate-200 p-3 text-xs text-slate-500 dark:border-white/10"
+        >
+          <p>尚无巡检报告；可立即执行首次数据质量巡检，了解当前行情完整性。</p>
+          <button
+            type="button"
+            data-testid="dq-empty-cta"
+            onClick={() => void onRun()}
+            disabled={busy}
+            className="mt-2 rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06]"
+          >
+            立即执行首次巡检
+          </button>
+        </div>
+      )}
+
       {data && (
         <>
           <div data-testid="dq-summary" className="mb-2 flex flex-wrap items-center gap-2 text-xs">
@@ -161,9 +179,18 @@ export default function DataQualityAuditPanel() {
           </div>
 
           {flatIssues.length === 0 ? (
-            <p data-testid="dq-empty" className="text-xs text-slate-500">
-              无匹配问题。
-            </p>
+            <div data-testid="dq-empty" className="text-xs text-slate-500">
+              <p>无匹配问题。</p>
+              <button
+                type="button"
+                data-testid="dq-empty-rerun"
+                onClick={() => void onRun()}
+                disabled={busy}
+                className="mt-2 rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06]"
+              >
+                立即执行首次巡检
+              </button>
+            </div>
           ) : (
             <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-white/10">
               <table data-testid="dq-issues-table" className="w-full text-xs">

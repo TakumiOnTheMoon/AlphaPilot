@@ -77,4 +77,21 @@ describe("Phase Y DataQualityAuditPanel", () => {
     );
     expect(screen.getByTestId("dq-issues-table")).not.toHaveTextContent("abnormal_jump");
   });
+
+  it("shows an actionable first-audit CTA before any report exists", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes("/research/data-quality/audit") && init?.method === "POST") {
+        return jsonResponse({ ...auditResponse, total_issues: 0, by_code: {}, reports: [] });
+      }
+      return jsonResponse({});
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<DataQualityAuditPanel />);
+    const cta = screen.getByTestId("dq-empty-cta");
+    expect(cta).toHaveTextContent("立即执行首次巡检");
+    fireEvent.click(cta);
+    await waitFor(() => expect(screen.getByTestId("dq-empty")).toBeInTheDocument());
+    expect(screen.getByTestId("dq-empty-rerun")).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some((c) => String(c[0]).includes("/research/data-quality/audit"))).toBe(true);
+  });
 });
