@@ -1,7 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { ApiError, runDataQualityAudit, type DataQualityAuditResponse } from "@/lib/api";
+import {
+  ApiError,
+  downloadDataQualityAuditCsv,
+  runDataQualityAudit,
+  type DataQualityAuditResponse,
+} from "@/lib/api";
 
 function errText(err: unknown): string {
   return err instanceof ApiError ? `${err.code}: ${err.message}` : "unknown error";
@@ -54,6 +59,19 @@ export default function DataQualityAuditPanel() {
     setNotice(`已复制修复建议：${fixCode}`);
   }
 
+  async function onExport() {
+    setBusy(true);
+    setError(null);
+    try {
+      await downloadDataQualityAuditCsv();
+      setNotice("巡检 CSV 已导出。");
+    } catch (err) {
+      setError(errText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const flatIssues: FlatIssue[] =
     data?.reports.flatMap((r) =>
       r.issues
@@ -84,6 +102,15 @@ export default function DataQualityAuditPanel() {
           className="ml-auto rounded bg-slate-900 px-3 py-1 text-xs text-white disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900"
         >
           {busy ? "巡检中…" : "运行数据质量巡检"}
+        </button>
+        <button
+          type="button"
+          data-testid="export-data-quality-csv"
+          onClick={() => void onExport()}
+          disabled={busy}
+          className="rounded border border-slate-300 px-3 py-1 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06]"
+        >
+          导出巡检 CSV
         </button>
       </div>
 

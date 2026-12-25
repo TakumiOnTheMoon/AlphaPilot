@@ -182,3 +182,72 @@ def research_risk_stress_test_csv(
             "Cache-Control": "no-store",
         },
     )
+
+
+# ---- F03: batch cross-symbol stress test comparison ----
+
+MAX_BATCH_STRESS_SYMBOLS = 20
+
+
+class BatchStressTestRequest(BaseModel):
+    symbols: list[int] = Field(min_length=1, max_length=MAX_BATCH_STRESS_SYMBOLS)
+    scenario: list[str] | None = None
+    window: int = Field(default=60, ge=2, le=250)
+    risk_free_rate: float | None = Field(default=None, ge=0, le=0.2)
+    seed: int = Field(default=42, ge=0)
+
+
+@router.post("/research/risk/stress-test/batch")
+def research_risk_stress_test_batch(
+    payload: BatchStressTestRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> dict[str, Any]:
+    """Run stress scenarios across up to 20 symbols with per-symbol fault tolerance."""
+    scenarios = payload.scenario or list(SCENARIO_ORDER)
+    risk_free_rate = payload.risk_free_rate if payload.risk_free_rate is not None else 0.02
+    rows: list[dict[str, Any]] = []
+    errors: list[dict[str, Any]] = []
+    for sid in dict.fromkeys(payload.symbols):
+        try:
+            sec = db.get(SecurityMaster, sid)
+            if sec is None:
+                errors.append({"security_id": sid, "error": "not_found"})
+                continue
+            dates, returns = _daily_returns(_trusted_bars(db, sid))
+            if len(returns) < 2:
+                errors.append({"security_id": sid, "error": "no_market_data"})
+                continue
+            result = run_stress_test(
+                returns,
+                dates=dates,
+                scenarios=scenarios,
+                window=payload.window,
+                risk_free_rate=risk_free_rate,
+                seed=payload.seed,
+            )
+            rows.append(
+                {
+                    "security_id": sid,
+                    "code": sec.code,
+                    "name": sec.name,
+                    "scenarios": [
+                        {
+                            "scenario": s.scenario,
+                            "label": s.label,
+                            "after": s.after,
+                        }
+                        for s in result.scenarios
+                    ],
+                }
+            )
+        except Exception as exc:  # noqa: BLE001 - per-symbol fault tolerance
+            errors.append({"security_id": sid, "error": f"{type(exc).__name__}: {exc}"})
+    return {
+        "requested": len(list(dict.fromkeys(payload.symbols))),
+        "succeeded": len(rows),
+        "failed": len(errors),
+        "rows": rows,
+        "errors": errors,
+        "notice": "批量压力测试为纯参数冲击模拟，仅用于研究辅助，不构成投资建议。",
+    }

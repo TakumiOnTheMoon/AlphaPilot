@@ -3073,6 +3073,37 @@ export interface DataQualityAuditResponse {
   notice: string;
 }
 
+export interface BatchStressRow {
+  security_id: number;
+  code: string;
+  name: string;
+  scenarios: Array<{
+    scenario: string;
+    label: string;
+    after: StressMetrics;
+  }>;
+}
+
+export interface BatchStressResponse {
+  requested: number;
+  succeeded: number;
+  failed: number;
+  rows: BatchStressRow[];
+  errors: Array<{ security_id: number; error: string }>;
+  notice: string;
+}
+
+export function runBatchStressTest(payload: {
+  symbols: number[];
+  scenario?: string[];
+}): Promise<BatchStressResponse> {
+  return postJson<BatchStressResponse>("/api/v1/research/risk/stress-test/batch", payload);
+}
+
+export function downloadDataQualityAuditCsv(): Promise<void> {
+  return downloadCsv("/api/v1/research/data-quality/audit/latest/export.csv", "data_quality_audit.csv");
+}
+
 export function runDataQualityAudit(payload: {
   security_ids?: number[];
   limit?: number;

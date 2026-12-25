@@ -5,7 +5,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -214,4 +215,67 @@ def research_data_quality_latest(
         DataQualityAuditResponse(**summary)
         if summary
         else DataQualityAuditResponse(audited_symbols=0, total_issues=0, notice=AUDIT_NOTE)
+    )
+
+
+@router.get("/research/data-quality/audit/latest/export.csv")
+def research_data_quality_latest_export_csv(
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> Response:
+    """Export the latest persisted quality-audit issue details (BOM + formula-safe)."""
+    from app.domain.export import render_csv
+
+    event = (
+        db.execute(
+            select(SystemRuntimeEvent)
+            .where(SystemRuntimeEvent.event_type == AUDIT_EVENT_TYPE)
+            .order_by(SystemRuntimeEvent.id.desc())
+            .limit(1)
+        )
+        .scalars()
+        .first()
+    )
+    if event is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"error": {"code": "no_audit_report", "message": "暂无数据质量巡检报告"}},
+        )
+    summary = (event.payload or {}).get("summary") or {}
+    headers = [
+        "symbol",
+        "code",
+        "name",
+        "trade_date",
+        "issue_code",
+        "severity",
+        "fix_code",
+        "message",
+        "detail",
+    ]
+    rows = []
+    for report in summary.get("reports", []):
+        for issue in report.get("issues", []):
+            rows.append(
+                [
+                    report.get("symbol", ""),
+                    report.get("code", ""),
+                    report.get("name", ""),
+                    issue.get("trade_date", ""),
+                    issue.get("code", ""),
+                    issue.get("severity", ""),
+                    issue.get("fix_code", ""),
+                    issue.get("message", ""),
+                    str(issue.get("detail", {})),
+                ]
+            )
+    content = "\ufeff" + render_csv(headers, rows)
+    return Response(
+        content=content,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": 'attachment; filename="data_quality_audit.csv"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+        },
     )
