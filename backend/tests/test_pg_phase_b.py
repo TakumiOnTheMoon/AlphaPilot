@@ -36,11 +36,22 @@ pytestmark = [
 def test_seed_mock_idempotent():
     from app.worker.seed_mock import seed_mock_data
 
-    first = seed_mock_data()
+    seed_mock_data()  # idempotent: may be a no-op if another test already seeded the schema
     second = seed_mock_data()
-    assert first["securities"] >= 18  # 15 stocks + 3 indices
-    assert second["bars"] == 0  # already seeded -> nothing new
-    assert first["bars"] > 0
+    # Idempotency: second call writes nothing; DB holds the full 15 stocks + 3 indices
+    # regardless of whether another test already seeded the shared schema.
+    assert second["securities"] == 0
+    assert second["bars"] == 0
+    from sqlalchemy import func, select
+
+    from app.db.models import MarketBar, SecurityMaster
+    from app.db.session import session_scope
+
+    with session_scope() as session:
+        n_sec = session.execute(select(func.count()).select_from(SecurityMaster)).scalar() or 0
+        n_bars = session.execute(select(func.count()).select_from(MarketBar)).scalar() or 0
+    assert n_sec >= 18
+    assert n_bars > 0
 
 
 def test_seed_covers_120_plus_trading_days():
