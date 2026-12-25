@@ -1,0 +1,97 @@
+"""Phase X PostgreSQL integration: 0020 benchmark fields + benchmark snapshot persistence."""
+
+from __future__ import annotations
+
+import os
+
+import pytest
+
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
+IS_PG = DATABASE_URL.startswith("postgresql")
+
+
+def _pg_available() -> bool:
+    if not IS_PG:
+        return False
+    try:
+        from sqlalchemy import create_engine
+
+        with create_engine(DATABASE_URL).connect() as conn:
+            conn.exec_driver_sql("SELECT 1")
+        return True
+    except Exception:
+        return False
+
+
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.skipif(not _pg_available(), reason="PostgreSQL not available"),
+]
+
+
+@pytest.fixture(autouse=True)
+def _clear_settings_cache():
+    from app.core.config import get_settings
+
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+def test_migration_0020_columns_present():
+    from sqlalchemy import inspect
+
+    from app.db.session import get_engine
+
+    cols = {c["name"] for c in inspect(get_engine()).get_columns("symbol_analytics_snapshots")}
+    assert {
+        "benchmark_symbol",
+        "alpha_annualized",
+        "correlation_to_benchmark",
+        "benchmark_window_days",
+    } <= cols
+
+
+def test_snapshot_with_benchmark_persists_and_is_idempotent():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.worker.seed_mock import seed_mock_data
+
+    seed_mock_data()
+    client = TestClient(app)
+    items = client.get("/api/v1/securities", params={"limit": 20}).json()["items"]
+    stock = next(i for i in items if i["security_type"] == "stock")
+    sec_id = stock["security_id"]
+
+    created = client.post(
+        f"/api/v1/research/{sec_id}/analytics/snapshot",
+        params={"benchmark_symbol": "000001"},
+    )
+    assert created.status_code == 201, created.text
+    body = created.json()
+    assert body["benchmark_symbol"] == "000001"
+    assert body["benchmark_window_days"] is not None and body["benchmark_window_days"] >= 20
+    assert body["correlation_to_benchmark"] is not None
+    assert body["alpha_annualized"] is not None
+    assert body["metrics_json"]["benchmark_symbol"] == "000001"
+
+    # Idempotent upsert: same symbol + as_of_date updates in place (no duplicate row).
+    again = client.post(
+        f"/api/v1/research/{sec_id}/analytics/snapshot",
+        params={"benchmark_symbol": "000001"},
+    )
+    assert again.status_code == 201, again.text
+    assert again.json()["id"] == body["id"]
+
+    # History supports asc/desc ordering and the new fields.
+    hist = client.get(
+        f"/api/v1/research/{sec_id}/analytics/history",
+        params={"limit": 30, "order": "asc"},
+    )
+    assert hist.status_code == 200, hist.text
+    hbody = hist.json()
+    assert hbody["total"] >= 1
+    item = next(it for it in hbody["items"] if it["id"] == body["id"])
+    assert item["benchmark_symbol"] == "000001"
+    assert item["correlation_to_benchmark"] is not None

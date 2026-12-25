@@ -27,6 +27,7 @@ from app.api.schemas import (
     SecuritySummary,
     SymbolAnalyticsHistoryResponse,
     SymbolAnalyticsSnapshotOut,
+    SymbolAnalyticsSnapshotRequest,
     WatchlistItemCreate,
     WatchlistItemOut,
     WatchlistItemUpdate,
@@ -695,25 +696,24 @@ def _snapshot_out(
         as_of_date=snap.as_of_date,
         metrics_json=snap.metrics_json or {},
         data_source=snap.data_source,
+        benchmark_symbol=snap.benchmark_symbol,
+        alpha_annualized=snap.alpha_annualized,
+        correlation_to_benchmark=snap.correlation_to_benchmark,
+        benchmark_window_days=snap.benchmark_window_days,
         created_at=snap.created_at,
         updated_at=snap.updated_at,
         notice=ANALYTICS_NOTE,
     )
 
 
-@router.post(
-    "/research/{symbol}/analytics/snapshot",
-    response_model=SymbolAnalyticsSnapshotOut,
-    status_code=201,
-)
-def create_symbol_analytics_snapshot(
-    symbol: str,
-    db: Session = Depends(get_db),
-    _auth: CurrentUser = Depends(require_auth),
-) -> SymbolAnalyticsSnapshotOut:
-    """Compute and persist today's analytics snapshot for a symbol (idempotent upsert)."""
-    security_id = _analytics_symbol(symbol)
-    _expect(security_id, db)
+def _compute_and_upsert_snapshot(
+    db: Session,
+    security_id: int,
+    *,
+    benchmark_security_id: int | None = None,
+    benchmark_symbol: str | None = None,
+) -> SymbolAnalyticsSnapshot:
+    """Compute a snapshot for a security and idempotently upsert by (symbol, as_of_date)."""
     bars = _trusted_analytics_bars(db, security_id)
     if not bars:
         raise HTTPException(
@@ -731,10 +731,29 @@ def create_symbol_analytics_snapshot(
         )
         for b in bars
     ]
-    analytics = compute_symbol_analytics(str(security_id), analytics_bars)
+    bench_bars: list[AnalyticsBar] | None = None
+    resolved_benchmark_symbol = benchmark_symbol
+    if benchmark_security_id is not None:
+        bench_rows = _trusted_analytics_bars(db, benchmark_security_id)
+        if bench_rows:
+            bench_bars = [
+                AnalyticsBar(
+                    trade_date=b.trade_date.isoformat(),
+                    close=float(b.close),
+                    volume=float(b.volume or 0),
+                )
+                for b in bench_rows
+            ]
+            resolved_benchmark_symbol = benchmark_symbol or str(benchmark_security_id)
+    analytics = compute_symbol_analytics(
+        str(security_id),
+        analytics_bars,
+        benchmark_bars=bench_bars,
+        benchmark_symbol=resolved_benchmark_symbol,
+    )
     as_of = bars[-1].trade_date
     metrics = analytics.to_metrics_json()
-
+    source = bars[-1].source or "mock"
     existing = db.execute(
         select(SymbolAnalyticsSnapshot).where(
             SymbolAnalyticsSnapshot.symbol == str(security_id),
@@ -743,7 +762,11 @@ def create_symbol_analytics_snapshot(
     ).scalar_one_or_none()
     if existing is not None:
         existing.metrics_json = metrics
-        existing.data_source = bars[-1].source or "mock"
+        existing.data_source = source
+        existing.benchmark_symbol = analytics.benchmark_symbol
+        existing.alpha_annualized = analytics.alpha_annualized
+        existing.correlation_to_benchmark = analytics.correlation_to_benchmark
+        existing.benchmark_window_days = analytics.benchmark_window_days
         db.flush()
         snap = existing
     else:
@@ -751,12 +774,62 @@ def create_symbol_analytics_snapshot(
             symbol=str(security_id),
             as_of_date=as_of,
             metrics_json=metrics,
-            data_source=bars[-1].source or "mock",
+            data_source=source,
+            benchmark_symbol=analytics.benchmark_symbol,
+            alpha_annualized=analytics.alpha_annualized,
+            correlation_to_benchmark=analytics.correlation_to_benchmark,
+            benchmark_window_days=analytics.benchmark_window_days,
         )
         db.add(snap)
         db.flush()
     db.commit()
     db.refresh(snap)
+    return snap
+
+
+def _resolve_benchmark_security_id(db: Session, benchmark_symbol: str | None) -> int | None:
+    """Resolve an optional benchmark symbol to a security_id (numeric id or code match)."""
+    if not benchmark_symbol:
+        return None
+    text = benchmark_symbol.strip()
+    if not text:
+        return None
+    if text.isdigit():
+        return int(text)
+    sec = db.execute(
+        select(SecurityMaster).where(SecurityMaster.code == text.upper()).limit(1)
+    ).scalar_one_or_none()
+    if sec is not None:
+        return sec.security_id
+    sec = db.execute(
+        select(SecurityMaster).where(SecurityMaster.code == text).limit(1)
+    ).scalar_one_or_none()
+    return sec.security_id if sec is not None else None
+
+
+@router.post(
+    "/research/{symbol}/analytics/snapshot",
+    response_model=SymbolAnalyticsSnapshotOut,
+    status_code=201,
+)
+def create_symbol_analytics_snapshot(
+    symbol: str,
+    benchmark_symbol: str | None = Query(default=None, description="optional benchmark code"),
+    body: SymbolAnalyticsSnapshotRequest | None = None,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> SymbolAnalyticsSnapshotOut:
+    """Compute and persist today's analytics snapshot for a symbol (idempotent upsert)."""
+    security_id = _analytics_symbol(symbol)
+    _expect(security_id, db)
+    bench_symbol = benchmark_symbol or (body.benchmark_symbol if body else None)
+    bench_id = _resolve_benchmark_security_id(db, bench_symbol)
+    snap = _compute_and_upsert_snapshot(
+        db,
+        security_id,
+        benchmark_security_id=bench_id,
+        benchmark_symbol=bench_symbol.strip() if bench_symbol else None,
+    )
     return _snapshot_out(snap)
 
 
@@ -766,18 +839,24 @@ def create_symbol_analytics_snapshot(
 )
 def get_symbol_analytics_history(
     symbol: str,
-    limit: int = Query(default=30, ge=1, le=200),
+    limit: int = Query(default=30, ge=1, le=180),
+    order: str = Query(default="desc", pattern="^(asc|desc)$"),
     db: Session = Depends(get_db),
     _auth: CurrentUser = Depends(require_auth),
 ) -> SymbolAnalyticsHistoryResponse:
-    """Return the persisted analytics snapshot history for a symbol (newest first)."""
+    """Return the persisted analytics snapshot history for a symbol."""
     security_id = _analytics_symbol(symbol)
     _expect(security_id, db)
+    order_col = (
+        SymbolAnalyticsSnapshot.as_of_date.asc()
+        if order == "asc"
+        else SymbolAnalyticsSnapshot.as_of_date.desc()
+    )
     rows = list(
         db.execute(
             select(SymbolAnalyticsSnapshot)
             .where(SymbolAnalyticsSnapshot.symbol == str(security_id))
-            .order_by(SymbolAnalyticsSnapshot.as_of_date.desc())
+            .order_by(order_col)
             .limit(limit)
         )
         .scalars()

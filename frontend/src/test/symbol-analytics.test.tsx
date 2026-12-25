@@ -11,6 +11,10 @@ const snapshot = {
   symbol: "1",
   as_of_date: "2026-06-30",
   data_source: "mock",
+  benchmark_symbol: "000001",
+  alpha_annualized: 3.21,
+  correlation_to_benchmark: 0.876,
+  benchmark_window_days: 60,
   notice: "研究辅助，不构成投资建议",
   metrics_json: {
     symbol: "1",
@@ -32,13 +36,31 @@ const snapshot = {
   },
 };
 
+const historyItem = (id: number, date: string, trend: number, sharpe: number, vol: number) => ({
+  id,
+  symbol: "1",
+  as_of_date: date,
+  data_source: "mock",
+  benchmark_symbol: "000001",
+  alpha_annualized: 3.21,
+  correlation_to_benchmark: 0.876,
+  benchmark_window_days: 60,
+  metrics_json: {
+    ...snapshot.metrics_json,
+    as_of_date: date,
+    trend_score: trend,
+    sharpe_ratio: sharpe,
+    annualized_volatility_pct: vol,
+  },
+});
+
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
-describe("Phase W SymbolAnalyticsCard", () => {
-  it("shows empty hint when there is no history", async () => {
+describe("Phase W/X SymbolAnalyticsCard", () => {
+  it("shows empty hint and generate button when there is no history", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
@@ -47,10 +69,16 @@ describe("Phase W SymbolAnalyticsCard", () => {
     );
     render(<SymbolAnalyticsCard securityId={1} />);
     await waitFor(() => expect(screen.getByTestId("analytics-empty")).toBeInTheDocument());
+    expect(screen.getByTestId("generate-analytics-snapshot")).toBeInTheDocument();
   });
 
-  it("renders latest metrics, history and saves a new snapshot", async () => {
+  it("renders benchmark metrics, saves a snapshot and switches trend metric", async () => {
     let saved = false;
+    const items = [
+      historyItem(1, "2026-06-28", 10.0, 0.5, 20.0),
+      historyItem(2, "2026-06-29", 25.0, 0.7, 22.0),
+      historyItem(3, "2026-06-30", 42.5, 0.85, 23.45),
+    ];
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -62,8 +90,8 @@ describe("Phase W SymbolAnalyticsCard", () => {
         if (url.includes("/analytics/history")) {
           return jsonResponse({
             symbol: "1",
-            items: saved ? [snapshot] : [],
-            total: saved ? 1 : 0,
+            items: saved ? items : [],
+            total: saved ? items.length : 0,
             limit: 30,
             notice: null,
           });
@@ -76,7 +104,19 @@ describe("Phase W SymbolAnalyticsCard", () => {
 
     fireEvent.click(screen.getByTestId("save-analytics-snapshot"));
     await waitFor(() => expect(screen.getByTestId("analytics-as-of")).toHaveTextContent("2026-06-30"));
-    expect(screen.getByTestId("symbol-analytics-card")).toHaveTextContent("多头排列");
-    expect(screen.getByTestId("symbol-analytics-card")).toHaveTextContent("23.45%");
+    const card = screen.getByTestId("symbol-analytics-card");
+    expect(card).toHaveTextContent("多头排列");
+    expect(card).toHaveTextContent("23.45%");
+    expect(card).toHaveTextContent("基准 000001");
+    expect(card).toHaveTextContent("0.876"); // correlation
+    expect(card).toHaveTextContent("3.21%"); // alpha
+
+    // Trend chart appears with >=2 snapshots and metric switching works.
+    expect(screen.getByTestId("trend-chart")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("trend-metric-sharpe_ratio"));
+    expect(screen.getByTestId("trend-chart")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("trend-metric-annualized_volatility_pct"));
+    expect(screen.getByTestId("trend-chart")).toBeInTheDocument();
   });
 });
+

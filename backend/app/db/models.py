@@ -592,6 +592,11 @@ class SymbolAnalyticsSnapshot(Base, TimestampMixin):
     as_of_date: Mapped[date] = mapped_column(Date, nullable=False)
     metrics_json: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
     data_source: Mapped[str] = mapped_column(String(32), nullable=False, default="mock")
+    # Phase X: optional benchmark-derived analytics (nullable; compatible with older rows).
+    benchmark_symbol: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    alpha_annualized: Mapped[float | None] = mapped_column(Float, nullable=True)
+    correlation_to_benchmark: Mapped[float | None] = mapped_column(Float, nullable=True)
+    benchmark_window_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     __table_args__ = (
         UniqueConstraint("symbol", "as_of_date", name="uq_symbol_analytics_snapshots_symbol_date"),

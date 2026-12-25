@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ApiError,
   fetchSymbolAnalyticsHistory,
@@ -14,12 +14,12 @@ function errText(err: unknown): string {
 }
 
 function fmt(value: number | null | undefined, digits = 2): string {
-  if (value === null || value === undefined || Number.isNaN(value)) return "--";
+  if (value === null || value === undefined || Number.isNaN(value)) return "—";
   return value.toFixed(digits);
 }
 
 function fmtPct(value: number | null | undefined): string {
-  if (value === null || value === undefined || Number.isNaN(value)) return "--";
+  if (value === null || value === undefined || Number.isNaN(value)) return "—";
   return `${value.toFixed(2)}%`;
 }
 
@@ -29,21 +29,32 @@ const ALIGNMENT_LABEL: Record<string, string> = {
   mixed: "均线纠缠",
 };
 
-/** Phase W: per-symbol analytics snapshot card (latest metrics + save + history). */
+type TrendMetric = "trend_score" | "sharpe_ratio" | "annualized_volatility_pct";
+
+const TREND_METRICS: { key: TrendMetric; label: string }[] = [
+  { key: "trend_score", label: "趋势评分" },
+  { key: "sharpe_ratio", label: "夏普比率" },
+  { key: "annualized_volatility_pct", label: "年化波动率" },
+];
+
+/** Phase W/X: per-symbol analytics snapshot card (latest metrics + save + trend + history). */
 export default function SymbolAnalyticsCard({ securityId }: { securityId: number }) {
   const [history, setHistory] = useState<SymbolAnalyticsHistoryResponse | null>(null);
   const [latest, setLatest] = useState<SymbolAnalyticsSnapshot | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [benchmark, setBenchmark] = useState("");
+  const [trendMetric, setTrendMetric] = useState<TrendMetric>("trend_score");
 
   const loadHistory = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetchSymbolAnalyticsHistory(securityId, 30);
+      const res = await fetchSymbolAnalyticsHistory(securityId, 30, "asc");
       setHistory(res);
-      setLatest(res.items[0] ?? null);
+      const items = res.items ?? [];
+      setLatest(items.length > 0 ? items[items.length - 1] : null);
     } catch (err) {
       setError(errText(err));
     } finally {
@@ -59,7 +70,7 @@ export default function SymbolAnalyticsCard({ securityId }: { securityId: number
     setSaving(true);
     setError(null);
     try {
-      const snap = await saveSymbolAnalyticsSnapshot(securityId);
+      const snap = await saveSymbolAnalyticsSnapshot(securityId, benchmark.trim() || undefined);
       setLatest(snap);
       await loadHistory();
     } catch (err) {
@@ -71,6 +82,15 @@ export default function SymbolAnalyticsCard({ securityId }: { securityId: number
 
   const m = latest?.metrics_json;
   const items = history?.items ?? [];
+  const trendSeries = useMemo(
+    () =>
+      items.map((it) => ({
+        date: it.as_of_date,
+        value: it.metrics_json[trendMetric] as number | null | undefined,
+      })),
+    [items, trendMetric],
+  );
+
 
   return (
     <section
@@ -93,6 +113,23 @@ export default function SymbolAnalyticsCard({ securityId }: { securityId: number
         </button>
       </div>
 
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <label className="text-xs text-slate-500" htmlFor="analytics-benchmark">
+          基准代码（可选）
+        </label>
+        <input
+          id="analytics-benchmark"
+          data-testid="analytics-benchmark"
+          value={benchmark}
+          onChange={(e) => setBenchmark(e.target.value)}
+          placeholder="如 000001 / 510300"
+          className="w-40 rounded border border-slate-300 px-2 py-1 text-xs dark:border-white/10 dark:bg-white/[0.04]"
+        />
+        <span className="text-[11px] text-slate-500">
+          提供基准后计算 Beta / 相关系数 / 年化 Alpha（需 ≥20 个共同交易日）
+        </span>
+      </div>
+
       {error && (
         <p data-testid="analytics-error" className="mb-2 text-xs text-red-600 dark:text-red-400">
           {error}
@@ -109,19 +146,34 @@ export default function SymbolAnalyticsCard({ securityId }: { securityId: number
         <>
           <p data-testid="analytics-as-of" className="mb-2 text-xs text-slate-500">
             截至 {latest?.as_of_date} · {m.bar_count} 个交易日 · 数据源 {latest?.data_source}
+            {latest?.benchmark_symbol ? ` · 基准 ${latest.benchmark_symbol}` : ""}
           </p>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
             <Metric label="年化波动率" value={fmtPct(m.annualized_volatility_pct)} />
-            <Metric label="Beta" value={fmt(m.beta, 3)} />
+            <Metric
+              label="Beta"
+              value={fmt(m.beta, 3)}
+              hint="相对基准的敏感度；未提供基准或重叠不足时显示 —"
+            />
             <Metric label="夏普比率" value={fmt(m.sharpe_ratio)} />
             <Metric label="最大回撤" value={fmtPct(m.max_drawdown_pct)} />
             <Metric
               label="均线排列"
-              value={m.ma_alignment ? (ALIGNMENT_LABEL[m.ma_alignment] ?? m.ma_alignment) : "--"}
+              value={m.ma_alignment ? (ALIGNMENT_LABEL[m.ma_alignment] ?? m.ma_alignment) : "—"}
             />
             <Metric label="RSI(14)" value={fmt(m.rsi_14)} />
             <Metric label="布林位置" value={fmt(m.bollinger_position, 3)} />
             <Metric label="趋势评分" value={fmt(m.trend_score)} />
+            <Metric
+              label="年化 Alpha"
+              value={fmtPct(latest?.alpha_annualized ?? null)}
+              hint="相对基准的简化年化超额收益；需提供基准"
+            />
+            <Metric
+              label="基准相关系数"
+              value={fmt(latest?.correlation_to_benchmark ?? null, 3)}
+              hint="日收益相对基准的皮尔逊相关系数"
+            />
             <Metric label="最新收盘" value={fmt(m.last_close)} />
             <Metric label="MA20" value={fmt(m.ma20)} />
           </div>
@@ -131,10 +183,45 @@ export default function SymbolAnalyticsCard({ securityId }: { securityId: number
         </>
       ) : (
         !loading && (
-          <p data-testid="analytics-empty" className="text-sm text-slate-500">
-            暂无分析快照，点击「保存当前快照」基于本地可信日线生成。
-          </p>
+          <div data-testid="analytics-empty" className="text-sm text-slate-500">
+            <p>暂无分析快照，可输入可选基准后基于本地可信日线生成。</p>
+            <button
+              type="button"
+              data-testid="generate-analytics-snapshot"
+              onClick={() => void onSave()}
+              disabled={saving}
+              className="mt-2 rounded border border-slate-300 px-3 py-1 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06]"
+            >
+              {saving ? "生成中…" : "立即生成快照"}
+            </button>
+          </div>
         )
+      )}
+
+      {items.length > 1 && (
+        <div className="mt-4">
+          <div className="mb-1 flex flex-wrap items-center gap-2">
+            <h3 className="text-sm font-medium">快照趋势</h3>
+            <div className="flex gap-1">
+              {TREND_METRICS.map((tm) => (
+                <button
+                  key={tm.key}
+                  type="button"
+                  data-testid={`trend-metric-${tm.key}`}
+                  onClick={() => setTrendMetric(tm.key)}
+                  className={`rounded px-2 py-0.5 text-xs ${
+                    trendMetric === tm.key
+                      ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                      : "border border-slate-300 dark:border-white/10"
+                  }`}
+                >
+                  {tm.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <TrendChart points={trendSeries} />
+        </div>
       )}
 
       {items.length > 0 && (
@@ -176,11 +263,69 @@ export default function SymbolAnalyticsCard({ securityId }: { securityId: number
   );
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
+function Metric({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="rounded-lg border border-slate-200 p-2 dark:border-white/10">
+    <div
+      className="rounded-lg border border-slate-200 p-2 dark:border-white/10"
+      title={hint}
+      data-hint={hint}
+    >
       <div className="text-xs text-slate-500">{label}</div>
       <div className="mt-0.5 font-semibold tabular-nums">{value}</div>
+    </div>
+  );
+}
+
+function TrendChart({
+  points,
+}: {
+  points: { date: string; value: number | null | undefined }[];
+}) {
+  const valid = points.filter((p) => typeof p.value === "number") as {
+    date: string;
+    value: number;
+  }[];
+  const width = 640;
+  const height = 140;
+  const pad = 24;
+  if (valid.length < 2) {
+    return (
+      <p data-testid="trend-chart-empty" className="text-xs text-slate-500">
+        数据点不足，无法绘制趋势。
+      </p>
+    );
+  }
+  const values = valid.map((p) => p.value);
+  const minV = Math.min(...values);
+  const maxV = Math.max(...values);
+  const span = maxV - minV || 1;
+  const stepX = (width - pad * 2) / (valid.length - 1);
+  const coords = valid.map((p, i) => {
+    const x = pad + i * stepX;
+    const y = height - pad - ((p.value - minV) / span) * (height - pad * 2);
+    return { x, y, ...p };
+  });
+  const path = coords.map((c, i) => `${i === 0 ? "M" : "L"}${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
+  return (
+    <div data-testid="trend-chart" className="rounded-lg border border-slate-200 p-2 dark:border-white/10">
+      <svg viewBox={`0 0 ${width} ${height}`} className="w-full" role="img" aria-label="快照趋势折线图">
+        <line x1={pad} y1={height - pad} x2={width - pad} y2={height - pad} stroke="currentColor" strokeOpacity={0.15} />
+        <line x1={pad} y1={pad} x2={pad} y2={height - pad} stroke="currentColor" strokeOpacity={0.15} />
+        <path d={path} fill="none" stroke="#2563eb" strokeWidth={2} />
+        {coords.map((c) => (
+          <circle key={c.date} cx={c.x} cy={c.y} r={2.5} fill="#2563eb">
+            <title>
+              {c.date}: {c.value.toFixed(3)}
+            </title>
+          </circle>
+        ))}
+        <text x={pad} y={pad - 6} fontSize={10} fill="currentColor" fillOpacity={0.6}>
+          {maxV.toFixed(2)}
+        </text>
+        <text x={pad} y={height - 6} fontSize={10} fill="currentColor" fillOpacity={0.6}>
+          {minV.toFixed(2)}
+        </text>
+      </svg>
     </div>
   );
 }

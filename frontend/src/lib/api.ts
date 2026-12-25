@@ -2618,6 +2618,10 @@ export interface SymbolAnalyticsSnapshot {
   as_of_date: string;
   metrics_json: SymbolAnalyticsMetrics;
   data_source: string;
+  benchmark_symbol?: string | null;
+  alpha_annualized?: number | null;
+  correlation_to_benchmark?: number | null;
+  benchmark_window_days?: number | null;
   created_at?: string | null;
   updated_at?: string | null;
   notice?: string | null;
@@ -2633,9 +2637,11 @@ export interface SymbolAnalyticsHistoryResponse {
 
 export function saveSymbolAnalyticsSnapshot(
   symbol: string | number,
+  benchmarkSymbol?: string,
 ): Promise<SymbolAnalyticsSnapshot> {
+  const qs = benchmarkSymbol ? `?benchmark_symbol=${encodeURIComponent(benchmarkSymbol)}` : "";
   return postJson<SymbolAnalyticsSnapshot>(
-    `/api/v1/research/${encodeURIComponent(String(symbol))}/analytics/snapshot`,
+    `/api/v1/research/${encodeURIComponent(String(symbol))}/analytics/snapshot${qs}`,
     {},
   );
 }
@@ -2643,9 +2649,10 @@ export function saveSymbolAnalyticsSnapshot(
 export function fetchSymbolAnalyticsHistory(
   symbol: string | number,
   limit = 30,
+  order: "asc" | "desc" = "desc",
 ): Promise<SymbolAnalyticsHistoryResponse> {
   return getJson<SymbolAnalyticsHistoryResponse>(
-    `/api/v1/research/${encodeURIComponent(String(symbol))}/analytics/history?limit=${limit}`,
+    `/api/v1/research/${encodeURIComponent(String(symbol))}/analytics/history?limit=${limit}&order=${order}`,
   );
 }
 

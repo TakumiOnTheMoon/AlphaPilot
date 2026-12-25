@@ -191,9 +191,19 @@ class SymbolAnalyticsSnapshotOut(BaseModel):
     as_of_date: date
     metrics_json: dict[str, Any] = Field(default_factory=dict)
     data_source: str = "mock"
+    benchmark_symbol: str | None = None
+    alpha_annualized: float | None = None
+    correlation_to_benchmark: float | None = None
+    benchmark_window_days: int | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
     notice: str | None = None
+
+
+class SymbolAnalyticsSnapshotRequest(BaseModel):
+    """Optional body for POST .../analytics/snapshot (benchmark is optional)."""
+
+    benchmark_symbol: str | None = Field(default=None, max_length=32)
 
 
 class SymbolAnalyticsHistoryResponse(BaseModel):
