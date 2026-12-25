@@ -7,6 +7,8 @@ board type (incl. optional ST), change range, N-day momentum, above MA20.
 
 from __future__ import annotations
 
+import json
+from dataclasses import replace
 from datetime import date, datetime
 from typing import Any
 
@@ -44,6 +46,22 @@ FACTOR_SERIES_LIMIT = 61
 
 def _error(status: int, code: str, message: str) -> HTTPException:
     return HTTPException(status_code=status, detail={"error": {"code": code, "message": message}})
+
+
+def _parse_custom_weights(raw: str | None) -> dict[str, float] | None:
+    """Parse optional `weights` JSON query into normalized factor weights (0~1)."""
+    if raw is None or not raw.strip():
+        return None
+    try:
+        parsed = json.loads(raw)
+    except ValueError as exc:
+        raise _error(422, "validation_error", "weights 必须是合法 JSON 对象") from exc
+    if not isinstance(parsed, dict):
+        raise _error(422, "validation_error", "weights 必须是 JSON 对象")
+    try:
+        return normalize_factor_weights(parsed)
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
 
 
 class ScreenerFilterInput(BaseModel):
@@ -101,6 +119,7 @@ class ScreenerResponse(BaseModel):
     limit: int
     offset: int
     as_of: date | None = None
+    weights: dict[str, float] = Field(default_factory=dict)
     filters: dict[str, object] = {}
     note: str = SCREENER_NOTE
 
@@ -147,10 +166,15 @@ def market_screener(
     order: str = Query(default="desc", description="asc|desc"),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
+    weights: str | None = Query(
+        default=None,
+        description='可选自定义因子权重 JSON，如 {"momentum":40,"trend":30,"volume":20,"low_volatility":10}',
+    ),
     db: Session = Depends(get_db),
     _auth: CurrentUser = Depends(require_auth),
 ) -> ScreenerResponse:
     """Read-only screener over normalized daily bars (no network, deterministic)."""
+    custom_weights = _parse_custom_weights(weights)
     securities = (
         db.execute(select(SecurityMaster).order_by(SecurityMaster.security_id)).scalars().all()
     )
@@ -171,6 +195,22 @@ def market_screener(
         industry=industry,
     )
     items: list[ScreenerCandidate] = [record[0] for record in records]
+    if custom_weights is not None:
+        factor_inputs = [
+            FactorInput(
+                security_id=candidate.security_id,
+                closes=closes,
+                volumes=volumes,
+                code=candidate.code,
+                name=candidate.name,
+            )
+            for candidate, closes, volumes, _ in records
+        ]
+        scores_by_id = {
+            row.security_id: row.total_score
+            for row in score_factor_universe(factor_inputs, custom_weights)
+        }
+        items = [replace(c, score=scores_by_id.get(c.security_id, c.score)) for c in items]
 
     total = len(items)
     reverse = order.lower() != "asc"
@@ -205,6 +245,9 @@ def market_screener(
         limit=limit,
         offset=offset,
         as_of=max((c.latest_trade_date for c in page if c.latest_trade_date), default=None),
+        weights={name: round(value, 6) for name, value in custom_weights.items()}
+        if custom_weights is not None
+        else {},
         filters={
             "board": wanted_board or "ALL",
             "include_st": include_st,

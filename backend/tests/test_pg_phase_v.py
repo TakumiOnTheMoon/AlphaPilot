@@ -92,3 +92,52 @@ def test_trade_review_api_monthly_buckets_and_streaks():
     assert buckets["11~30天"]["trade_count"] == 1
     assert buckets["1~3天"]["trade_count"] == 1
     assert "不构成投资建议" in body["note"]
+
+
+def test_screener_custom_weights_and_preset_roundtrip():
+    import json
+
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.worker.seed_mock import seed_mock_data
+
+    seed_mock_data()
+    client = TestClient(app)
+    default = client.get("/api/v1/market/screener", params={"sort": "score"})
+    assert default.status_code == 200, default.text
+    assert default.json()["weights"] == {}
+
+    custom = client.get(
+        "/api/v1/market/screener",
+        params={
+            "sort": "score",
+            "weights": json.dumps(
+                {"momentum": 60, "trend": 20, "volume": 10, "low_volatility": 10}
+            ),
+        },
+    )
+    assert custom.status_code == 200, custom.text
+    body = custom.json()
+    assert body["weights"]["momentum"] == pytest.approx(0.6)
+    assert body["weights"]["trend"] == pytest.approx(0.2)
+    assert body["items"]
+    for item in body["items"]:
+        assert item["score"] is not None and 0 <= item["score"] <= 100
+
+    invalid = client.get("/api/v1/market/screener", params={"weights": '{"momentum": -1}'})
+    assert invalid.status_code == 422
+    assert invalid.json()["detail"]["error"]["code"] == "validation_error"
+
+    preset = client.post(
+        "/api/v1/market/screener/presets",
+        json={
+            "name": f"custom-{uuid4().hex[:8]}",
+            "filters_json": {"board": "MAIN"},
+            "weights_json": {"momentum": 70, "trend": 20, "volume": 10, "low_volatility": 0},
+        },
+    )
+    assert preset.status_code == 201, preset.text
+    saved = preset.json()["weights_json"]
+    assert saved["momentum"] == pytest.approx(0.7)
+    assert saved["low_volatility"] == 0.0

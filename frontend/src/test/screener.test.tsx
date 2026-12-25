@@ -328,5 +328,46 @@ describe("ScreenerPage", () => {
     );
     expect(saveSpy).not.toHaveBeenCalled();
   });
+
+  it("auto-recalculates custom weights with normalized percentages and score delta", async () => {
+    const scoreBodies: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.endsWith("/api/v1/market/screener/score") && init?.method === "POST") {
+          const body = JSON.parse(String(init.body ?? "{}")) as { weights?: Record<string, number> };
+          scoreBodies.push(body);
+          const momentum = body.weights?.momentum ?? 25;
+          const bonus = momentum >= 80 ? 5 : 0;
+          const items = scoreResponse.items.map((item, idx) => ({
+            ...item,
+            score: item.score + (idx === 0 ? bonus : 0),
+            total_score: item.total_score + (idx === 0 ? bonus : 0),
+          }));
+          return jsonResponse({ ...scoreResponse, items });
+        }
+        if (url.includes("/api/v1/auth/me")) return jsonResponse(admin);
+        if (url.includes("/api/v1/market/screener/presets")) return jsonResponse(presets);
+        return jsonResponse({});
+      }),
+    );
+    render(<ScreenerPage />);
+    await waitFor(() => expect(screen.getByTestId("screener-table")).toBeInTheDocument());
+    expect(scoreBodies.length).toBe(1);
+    expect(screen.getByTestId("factor-weight-pct-momentum")).toHaveTextContent("25.0%");
+
+    fireEvent.change(screen.getByTestId("factor-weight-input-momentum"), {
+      target: { value: "80" },
+    });
+    expect(screen.getByTestId("factor-weight-pct-momentum")).toHaveTextContent("51.6%");
+    await waitFor(() => expect(scoreBodies.length).toBe(2), { timeout: 1500 });
+    expect((scoreBodies[1].weights as Record<string, number>).momentum).toBe(80);
+    expect(screen.getByTestId("score-delta-1")).toHaveTextContent("+5.0");
+
+    fireEvent.click(screen.getByTestId("factor-weights-reset"));
+    expect(screen.getByTestId("factor-weight-pct-momentum")).toHaveTextContent("25.0%");
+    await waitFor(() => expect(scoreBodies.length).toBe(3), { timeout: 1500 });
+    expect((scoreBodies[2].weights as Record<string, number>).momentum).toBe(25);
+  });
 });
 

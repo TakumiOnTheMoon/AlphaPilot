@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { EmptyState, ErrorState, LoadingState, QualityBadge } from "@/components/StateViews";
 import {
   ApiError,
@@ -75,6 +75,11 @@ export default function ScreenerPage() {
   const [presetName, setPresetName] = useState("");
   const [presetNotice, setPresetNotice] = useState<string | null>(null);
   const [presetBusy, setPresetBusy] = useState(false);
+  const [scoreDeltas, setScoreDeltas] = useState<Record<number, number>>({});
+  const scoresRef = useRef<Record<number, number>>({});
+  const autoTimerRef = useRef<number | null>(null);
+  const skipAutoRef = useRef(false);
+  const firstWeightsRef = useRef(true);
 
   function toggleSelected(id: number, checked: boolean) {
     setSelectedIds((prev) => {
@@ -146,7 +151,7 @@ export default function ScreenerPage() {
     };
   }
 
-  const load = useCallback(async (payload: ScreenerScorePayload) => {
+  const load = useCallback(async (payload: ScreenerScorePayload, trackDelta = false) => {
     setState("loading");
     setError(null);
     try {
@@ -154,6 +159,19 @@ export default function ScreenerPage() {
         fetchScreenerScore(payload),
         fetchAuthMe().catch(() => null),
       ]);
+      if (trackDelta) {
+        const deltas: Record<number, number> = {};
+        for (const item of res.items) {
+          const prev = scoresRef.current[item.security_id];
+          if (prev !== undefined) {
+            deltas[item.security_id] = Math.round((item.total_score - prev) * 100) / 100;
+          }
+        }
+        setScoreDeltas(deltas);
+      } else {
+        setScoreDeltas({});
+      }
+      scoresRef.current = Object.fromEntries(res.items.map((i) => [i.security_id, i.total_score]));
       setData(res);
       setAuth(me);
       setState("ok");
@@ -175,12 +193,34 @@ export default function ScreenerPage() {
 
   async function onSearch() {
     setNotice(null);
+    if (autoTimerRef.current !== null) window.clearTimeout(autoTimerRef.current);
     if (FACTOR_NAMES.reduce((sum, name) => sum + weights[name], 0) <= 0) {
       setNotice("因子权重总和必须大于 0");
       return;
     }
-    await load(buildPayload());
+    await load(buildPayload(), true);
   }
+
+  useEffect(() => {
+    if (firstWeightsRef.current) {
+      firstWeightsRef.current = false;
+      return;
+    }
+    if (skipAutoRef.current) {
+      skipAutoRef.current = false;
+      return;
+    }
+    const total = FACTOR_NAMES.reduce((sum, name) => sum + weights[name], 0);
+    if (total <= 0) return;
+    if (autoTimerRef.current !== null) window.clearTimeout(autoTimerRef.current);
+    autoTimerRef.current = window.setTimeout(() => {
+      void load(buildPayload(undefined, weights), true);
+    }, 350);
+    return () => {
+      if (autoTimerRef.current !== null) window.clearTimeout(autoTimerRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [weights]);
 
   async function refreshPresets() {
     setPresets(
@@ -213,10 +253,12 @@ export default function ScreenerPage() {
       return;
     }
     const nextWeights = weightsFromPreset(preset.weights_json);
+    if (autoTimerRef.current !== null) window.clearTimeout(autoTimerRef.current);
+    skipAutoRef.current = true;
     applyPresetFilters(preset.filters_json);
     setWeights(nextWeights);
     setPresetNotice(`已加载方案：${preset.name}`);
-    void load(buildPayload(filtersFromPreset(preset.filters_json), nextWeights));
+    void load(buildPayload(filtersFromPreset(preset.filters_json), nextWeights), true);
   }
 
   async function onSavePreset() {
@@ -270,6 +312,8 @@ export default function ScreenerPage() {
     if (!Number.isFinite(value)) return;
     setWeights((prev) => ({ ...prev, [name]: Math.max(0, Math.min(100, value)) }));
   }
+
+  const weightSum = FACTOR_NAMES.reduce((sum, name) => sum + weights[name], 0);
 
   async function onAddToWatchlist(item: ScreenerItem) {
     setNotice(null);
@@ -412,19 +456,29 @@ export default function ScreenerPage() {
           data-testid="factor-weights-panel"
           className="mt-4 rounded border border-slate-200 p-3 dark:border-white/10"
         >
-          <div className="mb-2 text-xs font-medium">
-            多因子权重
-            <span className="ml-1 font-normal text-slate-500">
-              （动量 / 趋势 / 量能 / 低波；自动归一化，总和须 &gt; 0）
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium">
+              因子权重调节
+              <span className="ml-1 font-normal text-slate-500">
+                （动量 / 趋势 / 量能 / 低波；自动归一化至 100%，调整后 350ms 防抖重算）
+              </span>
             </span>
+            <button
+              type="button"
+              data-testid="factor-weights-reset"
+              onClick={() => setWeights({ ...DEFAULT_WEIGHTS })}
+              className="ml-auto rounded border border-slate-300 px-2 py-0.5 text-[11px] hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
+            >
+              恢复默认权重
+            </button>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {FACTOR_NAMES.map((name) => (
               <label key={name} className="block text-xs text-slate-600 dark:text-slate-300">
-                <span className="mb-1 flex items-center justify-between">
+                <span className="mb-1 flex items-center justify-between gap-1">
                   <span>{FACTOR_LABELS[name]}</span>
-                  <span data-testid={`factor-weight-value-${name}`} className="tabular-nums">
-                    {weights[name]}
+                  <span data-testid={`factor-weight-pct-${name}`} className="tabular-nums text-slate-500">
+                    {weightSum > 0 ? ((weights[name] / weightSum) * 100).toFixed(1) : "0.0"}%
                   </span>
                 </span>
                 <input
@@ -438,6 +492,22 @@ export default function ScreenerPage() {
                   onChange={(e) => setWeight(name, e.target.value)}
                   className="w-full"
                 />
+                <span className="mt-1 flex items-center gap-1">
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={weights[name]}
+                    data-testid={`factor-weight-input-${name}`}
+                    aria-label={`${FACTOR_LABELS[name]}权重数值`}
+                    onChange={(e) => setWeight(name, e.target.value)}
+                    className="w-20 rounded border border-slate-300 px-1.5 py-0.5 text-xs tabular-nums dark:border-white/10 dark:bg-white/[0.04]"
+                  />
+                  <span data-testid={`factor-weight-value-${name}`} className="tabular-nums">
+                    {weights[name]}
+                  </span>
+                </span>
               </label>
             ))}
           </div>
@@ -643,7 +713,7 @@ export default function ScreenerPage() {
                       </td>
                       <td className="px-3 py-2 text-right">{formatVolume(it.volume)}</td>
                       <td className="px-3 py-2 text-right">
-                        <ScoreBadge item={it} />
+                        <ScoreBadge item={it} delta={scoreDeltas[it.security_id] ?? 0} />
                       </td>
                       <td className="px-3 py-2">
                         <QualityBadge status={it.quality_status} />
@@ -695,7 +765,7 @@ export default function ScreenerPage() {
   );
 }
 
-function ScoreBadge({ item }: { item: ScreenerScoreItem }) {
+function ScoreBadge({ item, delta = 0 }: { item: ScreenerScoreItem; delta?: number }) {
   const scores = item.factor_scores ?? {};
   const raw = item.factor_raw ?? {};
   const total = item.total_score ?? item.score;
@@ -736,6 +806,19 @@ function ScoreBadge({ item }: { item: ScreenerScoreItem }) {
       <span className="inline-flex items-center rounded bg-slate-900 px-2 py-0.5 text-xs font-semibold text-white dark:bg-slate-100 dark:text-slate-900">
         {total === null || total === undefined ? "--" : total.toFixed(1)}
       </span>
+      {Math.abs(delta) >= 0.01 && (
+        <span
+          data-testid={`score-delta-${item.security_id}`}
+          className={`ml-1 text-[10px] tabular-nums ${
+            delta > 0
+              ? "text-red-600 dark:text-red-400"
+              : "text-emerald-600 dark:text-emerald-400"
+          }`}
+        >
+          {delta > 0 ? "+" : ""}
+          {delta.toFixed(1)}
+        </span>
+      )}
       <span
         data-testid={`score-breakdown-${item.security_id}`}
         role="tooltip"

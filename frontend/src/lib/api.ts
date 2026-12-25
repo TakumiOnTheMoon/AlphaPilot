@@ -1028,6 +1028,7 @@ export interface ScreenerResponse {
   limit: number;
   offset: number;
   as_of: string | null;
+  weights?: Partial<FactorWeights>;
   filters: Record<string, unknown>;
   note: string;
 }
@@ -1047,6 +1048,7 @@ export interface ScreenerParams {
   order?: "asc" | "desc";
   limit?: number;
   offset?: number;
+  weights?: FactorWeights;
 }
 
 export function fetchScreener(params?: ScreenerParams): Promise<ScreenerResponse> {
@@ -1068,6 +1070,7 @@ export function fetchScreener(params?: ScreenerParams): Promise<ScreenerResponse
   push("order", params?.order);
   push("limit", params?.limit);
   push("offset", params?.offset);
+  if (params?.weights) push("weights", JSON.stringify(params.weights));
   const qs = q.length > 0 ? `?${q.join("&")}` : "";
   return getJson<ScreenerResponse>(`/api/v1/market/screener${qs}`);
 }
