@@ -39,6 +39,11 @@ class BacktestRunCreate(BaseModel):
     benchmark_security_id: int | None = Field(default=None, ge=1)
     split_date: date | None = None
     in_sample_ratio: float | None = Field(default=None, gt=0, lt=1)
+    # Phase Y: stateless (default) vs strict stateful_event execution model.
+    execution_model: str = Field(
+        default="stateless_target_weight",
+        pattern="^(stateless_target_weight|stateful_event)$",
+    )
 
 
 class BacktestRunOut(BaseModel):
@@ -71,6 +76,11 @@ class BacktestRunOut(BaseModel):
     blocked_signals: list[dict[str, Any]] = Field(default_factory=list)
     # Phase R-2: returns distribution, rolling 60d metrics, top drawdowns.
     analytics: dict[str, Any] = Field(default_factory=dict)
+    # Phase Y: execution model + stateful fill log & position stats.
+    execution_model: str = "stateless_target_weight"
+    execution_stats: dict[str, Any] = Field(default_factory=dict)
+    simulated_fills: list[dict[str, Any]] = Field(default_factory=list)
+    simulated_fills_truncated: bool = False
 
 
 class GridSearchRequest(BaseModel):

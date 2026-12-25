@@ -1604,6 +1604,33 @@ export interface BacktestRun {
     detail: string;
   }>;
   analytics?: BacktestAnalytics;
+  // Phase Y: execution model + stateful fill log & position stats.
+  execution_model?: "stateless_target_weight" | "stateful_event";
+  execution_stats?: ExecutionStats;
+  simulated_fills?: SimulatedFill[];
+  simulated_fills_truncated?: boolean;
+}
+
+export interface SimulatedFill {
+  date: string;
+  side: "BUY" | "SELL";
+  price: number;
+  quantity: number;
+  reason: string;
+  holding_days: number | null;
+  realized_pnl: number | null;
+}
+
+export interface ExecutionStats {
+  fill_count?: number;
+  round_trips?: number;
+  avg_holding_days?: number | null;
+  max_consecutive_losses?: number;
+  profit_factor?: number | null;
+  expectancy?: number | null;
+  win_rate_pct?: number;
+  gross_profit?: number;
+  gross_loss?: number;
 }
 
 export interface BacktestRunCreatePayload {
@@ -1620,6 +1647,7 @@ export interface BacktestRunCreatePayload {
   benchmark_security_id?: number;
   split_date?: string;
   in_sample_ratio?: number;
+  execution_model?: "stateless_target_weight" | "stateful_event";
 }
 
 export function fetchBacktestStrategies(): Promise<StrategyDefinition[]> {
@@ -2764,4 +2792,40 @@ export function mixPortfolioStrategies(
 }
 
 
+
+
+// ---- Phase Y Stage 1: stateful execution fills CSV export ----
+
+export async function exportExecutionFillsCsv(
+  payload: BacktestRunCreatePayload,
+): Promise<void> {
+  const response = await fetch(`${API_BASE}/api/v1/backtest/runs/execution-fills.csv`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    let code = "export_failed";
+    let message = `HTTP ${response.status}`;
+    try {
+      const data = await response.json();
+      code = data?.detail?.error?.code ?? code;
+      message = data?.detail?.error?.message ?? message;
+    } catch {
+      /* ignore */
+    }
+    throw new ApiError(message, code, response.status);
+  }
+  const blob = await response.blob();
+  if (typeof URL.createObjectURL !== "function" || typeof document === "undefined") return;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "execution_fills.csv";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
 

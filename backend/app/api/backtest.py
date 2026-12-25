@@ -238,6 +238,103 @@ def list_strategies(_auth: CurrentUser = Depends(require_auth)) -> list[Strategy
     ]
 
 
+def _simulate(
+    *,
+    payload: Any,
+    params: dict[str, Any],
+    sec: SecurityMaster,
+    bars: list[BacktestBar],
+    bench_bars: list[BacktestBar] | None,
+) -> Any:
+    """Dispatch to stateless (default) or strict stateful_event simulation (Phase Y)."""
+    execution_model = getattr(payload, "execution_model", "stateless_target_weight")
+    if execution_model == "stateful_event":
+        from app.domain.backtest_stateful import run_stateful_backtest
+
+        if bench_bars is not None or payload.benchmark_security_id is not None:
+            raise ValueError("严格状态机模式暂不支持基准对比")
+        return run_stateful_backtest(
+            bars,
+            strategy=payload.strategy.value,
+            params=params,
+            initial_cash=payload.initial_cash,
+            fee_rate=payload.fee_rate,
+            slippage_bps=payload.slippage_bps,
+            risk_free_rate=_resolve_risk_free_rate(payload.risk_free_rate),
+            start=payload.start_date,
+            end=payload.end_date,
+            data_source=get_settings().market_data_provider,
+            market_rules=payload.market_rules,
+            fee_model=payload.fee_model,
+            code=sec.code,
+            exchange=sec.exchange,
+            security_type=sec.security_type,
+            name=sec.name,
+        )
+    return run_backtest(
+        bars,
+        strategy=payload.strategy.value,
+        params=params,
+        initial_cash=payload.initial_cash,
+        fee_rate=payload.fee_rate,
+        slippage_bps=payload.slippage_bps,
+        risk_free_rate=_resolve_risk_free_rate(payload.risk_free_rate),
+        start=payload.start_date,
+        end=payload.end_date,
+        data_source=get_settings().market_data_provider,
+        market_rules=payload.market_rules,
+        fee_model=payload.fee_model,
+        benchmark_bars=bench_bars,
+        benchmark_security_id=payload.benchmark_security_id,
+        split_date=payload.split_date,
+        in_sample_ratio=payload.in_sample_ratio,
+        code=sec.code,
+        exchange=sec.exchange,
+        security_type=sec.security_type,
+        name=sec.name,
+    )
+
+
+def _execution_payload(result: Any) -> dict[str, Any]:
+    """Serialize execution_model + execution_stats + (truncated) simulated_fills for responses."""
+    from app.domain.backtest_stateful import MAX_SIMULATED_FILLS_RETURNED
+
+    fills_all = list(getattr(result, "simulated_fills", []) or [])
+    truncated = len(fills_all) > MAX_SIMULATED_FILLS_RETURNED
+    fills_out = [
+        {
+            "date": f.date.isoformat(),
+            "side": f.side,
+            "price": f.price,
+            "quantity": f.quantity,
+            "reason": f.reason,
+            "holding_days": f.holding_days,
+            "realized_pnl": f.realized_pnl,
+        }
+        for f in fills_all[:MAX_SIMULATED_FILLS_RETURNED]
+    ]
+    stats = getattr(result, "execution_stats", None)
+    stats_dict: dict[str, Any] = {}
+    if stats is not None:
+        stats_dict = {
+            "fill_count": stats.fill_count,
+            "round_trips": stats.round_trips,
+            "avg_holding_days": stats.avg_holding_days,
+            "max_consecutive_losses": stats.max_consecutive_losses,
+            "profit_factor": stats.profit_factor,
+            "expectancy": stats.expectancy,
+            "win_rate_pct": stats.win_rate_pct,
+            "gross_profit": stats.gross_profit,
+            "gross_loss": stats.gross_loss,
+        }
+    return {
+        "execution_model": getattr(result, "execution_model", "stateless_target_weight"),
+        "execution_stats": stats_dict,
+        "simulated_fills": fills_out,
+        "simulated_fills_truncated": truncated,
+    }
+
+
 @router.post("/backtest/runs", response_model=BacktestRunOut, status_code=201)
 def create_backtest_run(
     payload: BacktestRunCreate,
@@ -266,27 +363,12 @@ def create_backtest_run(
             )
         bench_bars = _load(payload.benchmark_security_id, payload.start_date, payload.end_date)
     try:
-        result = run_backtest(
-            bars,
-            strategy=payload.strategy.value,
+        result = _simulate(
+            payload=payload,
             params=params,
-            initial_cash=payload.initial_cash,
-            fee_rate=payload.fee_rate,
-            slippage_bps=payload.slippage_bps,
-            risk_free_rate=_resolve_risk_free_rate(payload.risk_free_rate),
-            start=payload.start_date,
-            end=payload.end_date,
-            data_source=get_settings().market_data_provider,
-            market_rules=payload.market_rules,
-            fee_model=payload.fee_model,
-            benchmark_bars=bench_bars,
-            benchmark_security_id=payload.benchmark_security_id,
-            split_date=payload.split_date,
-            in_sample_ratio=payload.in_sample_ratio,
-            code=sec.code,
-            exchange=sec.exchange,
-            security_type=sec.security_type,
-            name=sec.name,
+            sec=sec,
+            bars=bars,
+            bench_bars=bench_bars,
         )
     except ValueError as exc:
         raise _error(422, "validation_error", str(exc)) from exc
@@ -304,7 +386,13 @@ def create_backtest_run(
     )
     db.commit()
     db.refresh(run)
-    return _run_out(run, sec)
+    out = _run_out(run, sec)
+    exec_payload = _execution_payload(result)
+    out.execution_model = exec_payload["execution_model"]
+    out.execution_stats = exec_payload["execution_stats"]
+    out.simulated_fills = exec_payload["simulated_fills"]
+    out.simulated_fills_truncated = exec_payload["simulated_fills_truncated"]
+    return out
 
 
 @router.post("/backtest/grid-search", response_model=GridSearchResponse)
@@ -1100,4 +1188,64 @@ def portfolio_mix(
         correlation_labels=result.correlation_labels,
         risk_free_rate=risk_free_rate,
         notice=result.notice,
+    )
+
+
+# ---- Phase Y: full simulated fills CSV export (stateful_event) ----
+
+
+@router.post("/backtest/runs/execution-fills.csv")
+def export_execution_fills_csv(
+    payload: BacktestRunCreate,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> Response:
+    """Re-run the simulation and export the *full* simulated fills log (no truncation), CSV-safe."""
+    if payload.execution_model != "stateful_event":
+        raise _error(422, "validation_error", "仅严格状态机模式（stateful_event）可导出成交明细")
+    try:
+        params = validate_backtest_params(payload.strategy.value, payload.params)
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
+    sec = db.get(SecurityMaster, payload.security_id)
+    if sec is None:
+        raise _error(404, "not_found", f"security {payload.security_id} not found")
+    if payload.start_date and payload.end_date and payload.start_date > payload.end_date:
+        raise _error(422, "validation_error", "start_date 不能晚于 end_date")
+    bars = _load_bars(db, payload.security_id, payload.start_date, payload.end_date)
+    try:
+        result = _simulate(payload=payload, params=params, sec=sec, bars=bars, bench_bars=None)
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
+    headers = [
+        "date",
+        "side",
+        "price",
+        "quantity",
+        "reason",
+        "holding_days",
+        "realized_pnl",
+    ]
+    rows = [
+        [
+            f.date.isoformat(),
+            f.side,
+            f.price,
+            f.quantity,
+            f.reason,
+            f.holding_days,
+            f.realized_pnl,
+        ]
+        for f in getattr(result, "simulated_fills", []) or []
+    ]
+    csv_body = render_csv(headers, rows)
+    content = "\ufeff" + csv_body
+    return Response(
+        content=content,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="execution_fills_{sec.code}.csv"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+        },
     )

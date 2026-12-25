@@ -39,6 +39,8 @@ export interface BacktestFormValues {
   transfer_fee_rate: string;
   benchmark_security_id: string;
   split_date: string;
+  // Phase Y: stateless (default) vs strict stateful_event execution model.
+  execution_model: "stateless_target_weight" | "stateful_event";
 }
 
 export const BACKTEST_STRATEGIES: BacktestStrategy[] = [
@@ -85,6 +87,7 @@ export function initialBacktestForm(securityId = ""): BacktestFormValues {
     transfer_fee_rate: "0.00001",
     benchmark_security_id: "",
     split_date: "",
+    execution_model: "stateless_target_weight",
   };
 }
 
@@ -225,6 +228,7 @@ export function buildBacktestPayload(values: BacktestFormValues): BacktestRunCre
     },
     benchmark_security_id: values.benchmark_security_id ? Number(values.benchmark_security_id) : undefined,
     split_date: values.split_date || undefined,
+    execution_model: values.execution_model,
   };
 }
 

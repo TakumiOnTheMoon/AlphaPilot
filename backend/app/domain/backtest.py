@@ -219,6 +219,10 @@ class BacktestResult:
     oos_metrics: BacktestMetrics | None = None
     blocked_signals: list[SimulatedBlock] = field(default_factory=list)
     risk_free_rate: float = DEFAULT_RISK_FREE_RATE
+    # Phase Y: execution model + auditable fill log / position stats (stateful_event only).
+    execution_model: str = "stateless_target_weight"
+    execution_stats: Any = None
+    simulated_fills: list[Any] = field(default_factory=list)
 
 
 def validate_backtest_params(strategy: str, params: dict[str, Any]) -> dict[str, Any]:
