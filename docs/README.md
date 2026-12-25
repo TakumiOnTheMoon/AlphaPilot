@@ -95,6 +95,9 @@
 | [reports/F02_ANALYTICS_LEADERBOARD_AND_MIX_EXPORT.md](reports/F02_ANALYTICS_LEADERBOARD_AND_MIX_EXPORT.md) | **F02 交付报告（跨标的 Analytics 评分榜 + 组合微调 CSV 导出）** |
 | [reports/A02_DIAGNOSTICS_PAGINATION_AND_BOUNDS.md](reports/A02_DIAGNOSTICS_PAGINATION_AND_BOUNDS.md) | **A02 交付报告（分页 jobs/events API + 诊断时间跨度与 payload 边界）** |
 | [reports/U02_COMMAND_PALETTE_AND_DIAGNOSTICS_FILTERS.md](reports/U02_COMMAND_PALETTE_AND_DIAGNOSTICS_FILTERS.md) | **U02 交付报告（⌘K 快速跳转 + 诊断事件流筛选与加载更多）** |
+| [reports/F03_BATCH_STRESS_AND_QUALITY_EXPORT.md](reports/F03_BATCH_STRESS_AND_QUALITY_EXPORT.md) | **F03 交付报告（多标的压力测试对比 + 数据质量巡检 CSV 导出）** |
+| [reports/A03_CSV_EXPORT_CONSOLIDATION.md](reports/A03_CSV_EXPORT_CONSOLIDATION.md) | **A03 交付报告（CSV 安全导出工具收敛 + 诊断运行时元信息）** |
+| [reports/U03_LEADERBOARD_AND_A11Y_POLISH.md](reports/U03_LEADERBOARD_AND_A11Y_POLISH.md) | **U03 交付报告（排行榜空态与对齐 + 全局键盘可访问性打磨）** |
 | [HANDOFF_CONTEXT.md](HANDOFF_CONTEXT.md) | **开发交接上下文（给下一个开发 Agent 的现状快照/接手步骤）** |
 
 ### Phase A 工程文档（新增）
