@@ -12,6 +12,7 @@ No new external dependencies; PostgreSQL-only, never writes the ledger.
 
 from __future__ import annotations
 
+import json
 import threading
 import time
 from collections.abc import Callable
@@ -34,6 +35,9 @@ _SEVERITIES = {"info", "warning", "error", "critical"}
 DEFAULT_COUNTS_TTL_SECONDS = 30.0
 MAINTENANCE_LOCK_KEY = 728391045922  # dedicated 64-bit PG advisory lock key
 DEFAULT_MAINTENANCE_THROTTLE_SECONDS = 3600.0
+# A02: bounds to prevent runaway stack traces / oversized JSONB rows.
+MAX_EVENT_MESSAGE_CHARS = 1000
+MAX_EVENT_PAYLOAD_BYTES = 8192
 
 _counts_lock = threading.Lock()
 _counts_cache: dict[str, Any] = {"at": 0.0, "counts": None}
@@ -179,6 +183,19 @@ def _normalize_severity(severity: str | None) -> str:
     return value if value in _SEVERITIES else "info"
 
 
+def _bounded_payload(payload: dict[str, Any] | None) -> dict[str, Any]:
+    """Truncate oversized payloads to protect JSONB row size (never raises)."""
+    if not payload:
+        return {}
+    try:
+        encoded = json.dumps(payload, ensure_ascii=False, default=str)
+        if len(encoded.encode("utf-8")) <= MAX_EVENT_PAYLOAD_BYTES:
+            return payload
+        return {"truncated": True, "preview": encoded[: MAX_EVENT_PAYLOAD_BYTES // 4]}
+    except Exception:  # noqa: BLE001 - non-serializable payload
+        return {"truncated": True, "reason": "unserializable"}
+
+
 def record_runtime_event(
     event_type: str,
     *,
@@ -191,6 +208,7 @@ def record_runtime_event(
     """Persist a runtime event; returns True on success, False if it was skipped/failed.
 
     Never raises: a diagnostics write failure must never block business requests.
+    Message and payload are bounded (A02) to avoid oversized JSONB rows.
     """
     try:
         with (session_factory or session_scope)() as session:
@@ -199,8 +217,8 @@ def record_runtime_event(
                     event_type=str(event_type)[:64],
                     severity=_normalize_severity(severity),
                     source=str(source)[:64],
-                    message=str(message)[:2000],
-                    payload=payload or {},
+                    message=str(message)[:MAX_EVENT_MESSAGE_CHARS],
+                    payload=_bounded_payload(payload),
                 )
             )
         return True

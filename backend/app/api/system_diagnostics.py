@@ -91,6 +91,44 @@ class CleanupResponse(BaseModel):
     notice: str = DIAGNOSTICS_NOTE
 
 
+class DiagnosticJobOut(BaseModel):
+    id: int
+    job_name: str
+    trigger_type: str
+    status: str
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    duration_ms: int | None = None
+    records_added: int = 0
+    records_updated: int = 0
+    error_message: str | None = None
+
+
+class DiagnosticJobsResponse(BaseModel):
+    items: list[DiagnosticJobOut] = Field(default_factory=list)
+    total: int = 0
+    limit: int = 30
+    offset: int = 0
+    job_name: str | None = None
+    status: str | None = None
+    notice: str = DIAGNOSTICS_NOTE
+
+
+class DiagnosticEventsResponse(BaseModel):
+    items: list[RuntimeEventOut] = Field(default_factory=list)
+    total: int = 0
+    limit: int = 30
+    offset: int = 0
+    next_offset: int | None = None
+    severity: str | None = None
+    source: str | None = None
+    event_type: str | None = None
+    notice: str = DIAGNOSTICS_NOTE
+
+
+MAX_DIAGNOSTICS_SPAN_DAYS = 90
+
+
 def _alembic_revision(db: Session) -> str | None:
     try:
         rev = db.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar()
@@ -221,4 +259,126 @@ def diagnostics_cleanup(
         retention_days=retention_days,
         reason=outcome.get("reason"),
         notice=DIAGNOSTICS_NOTE,
+    )
+
+
+@router.get("/system/diagnostics/jobs", response_model=DiagnosticJobsResponse)
+def diagnostics_jobs(
+    job_name: str | None = Query(default=None, max_length=128),
+    status: str | None = Query(
+        default=None, pattern="^(succeeded|success|failed|running|skipped|partial)$"
+    ),
+    limit: int = Query(default=30, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=100000),
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> DiagnosticJobsResponse:
+    """Paginated sync_job_runs query with bounded time span and explicit columns."""
+    since = datetime.now(UTC) - timedelta(days=MAX_DIAGNOSTICS_SPAN_DAYS)
+    cols = (
+        SyncJobRun.id,
+        SyncJobRun.job_name,
+        SyncJobRun.trigger_type,
+        SyncJobRun.status,
+        SyncJobRun.started_at,
+        SyncJobRun.finished_at,
+        SyncJobRun.duration_ms,
+        SyncJobRun.records_added,
+        SyncJobRun.records_updated,
+        SyncJobRun.error_message,
+    )
+    stmt = select(*cols).where(SyncJobRun.started_at >= since)
+    count_stmt = select(func.count()).select_from(SyncJobRun).where(SyncJobRun.started_at >= since)
+    if job_name:
+        stmt = stmt.where(SyncJobRun.job_name == job_name)
+        count_stmt = count_stmt.where(SyncJobRun.job_name == job_name)
+    if status:
+        stmt = stmt.where(SyncJobRun.status == status)
+        count_stmt = count_stmt.where(SyncJobRun.status == status)
+    total = int(db.execute(count_stmt).scalar() or 0)
+    rows = db.execute(stmt.order_by(SyncJobRun.id.desc()).limit(limit).offset(offset)).all()
+    items = [
+        DiagnosticJobOut(
+            id=r[0],
+            job_name=r[1],
+            trigger_type=r[2],
+            status=r[3],
+            started_at=r[4],
+            finished_at=r[5],
+            duration_ms=r[6],
+            records_added=r[7],
+            records_updated=r[8],
+            error_message=r[9],
+        )
+        for r in rows
+    ]
+    return DiagnosticJobsResponse(
+        items=items,
+        total=total,
+        limit=limit,
+        offset=offset,
+        job_name=job_name,
+        status=status,
+    )
+
+
+@router.get("/system/diagnostics/events", response_model=DiagnosticEventsResponse)
+def diagnostics_events(
+    severity: str | None = Query(default=None, pattern="^(info|warning|error|critical)$"),
+    source: str | None = Query(default=None, max_length=64),
+    event_type: str | None = Query(default=None, max_length=64),
+    limit: int = Query(default=30, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=100000),
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> DiagnosticEventsResponse:
+    """Paginated system_runtime_events query with bounded span and explicit columns."""
+    since = datetime.now(UTC) - timedelta(days=MAX_DIAGNOSTICS_SPAN_DAYS)
+    cols = (
+        SystemRuntimeEvent.id,
+        SystemRuntimeEvent.event_type,
+        SystemRuntimeEvent.severity,
+        SystemRuntimeEvent.source,
+        SystemRuntimeEvent.message,
+        SystemRuntimeEvent.payload,
+        SystemRuntimeEvent.created_at,
+    )
+    stmt = select(*cols).where(SystemRuntimeEvent.created_at >= since)
+    count_stmt = (
+        select(func.count())
+        .select_from(SystemRuntimeEvent)
+        .where(SystemRuntimeEvent.created_at >= since)
+    )
+    if severity:
+        stmt = stmt.where(SystemRuntimeEvent.severity == severity)
+        count_stmt = count_stmt.where(SystemRuntimeEvent.severity == severity)
+    if source:
+        stmt = stmt.where(SystemRuntimeEvent.source == source)
+        count_stmt = count_stmt.where(SystemRuntimeEvent.source == source)
+    if event_type:
+        stmt = stmt.where(SystemRuntimeEvent.event_type == event_type)
+        count_stmt = count_stmt.where(SystemRuntimeEvent.event_type == event_type)
+    total = int(db.execute(count_stmt).scalar() or 0)
+    rows = db.execute(stmt.order_by(SystemRuntimeEvent.id.desc()).limit(limit).offset(offset)).all()
+    items = [
+        RuntimeEventOut(
+            id=r[0],
+            event_type=r[1],
+            severity=r[2],
+            source=r[3],
+            message=r[4],
+            payload=r[5] or {},
+            created_at=r[6],
+        )
+        for r in rows
+    ]
+    return DiagnosticEventsResponse(
+        items=items,
+        total=total,
+        limit=limit,
+        offset=offset,
+        next_offset=offset + limit if offset + limit < total else None,
+        severity=severity,
+        source=source,
+        event_type=event_type,
     )
