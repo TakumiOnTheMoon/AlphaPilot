@@ -116,6 +116,11 @@ def _default_steps(session: Session, *, started: datetime, trigger_type: str) ->
         updated += 1
     else:
         added += 1
+    # F01: optional post-sync lightweight quality audit (never blocks sync main flow).
+    if settings.auto_sync_enabled and settings.auto_sync_quality_audit_enabled:
+        from app.services.quality_audit_hook import run_post_sync_quality_audit
+
+        details["quality_audit"] = run_post_sync_quality_audit(session)
     return {"details": details, "records_added": added, "records_updated": updated}
 
 

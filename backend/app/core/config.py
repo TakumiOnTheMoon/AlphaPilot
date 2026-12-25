@@ -68,6 +68,9 @@ class Settings(BaseSettings):
     auto_sync_cron_minute: int = Field(default=35, ge=0, le=59)
     auto_sync_retry_max: int = Field(default=2, ge=0, le=5)
 
+    # F01: optional post-sync lightweight data-quality audit hook (only when auto_sync_enabled).
+    auto_sync_quality_audit_enabled: bool = False
+
     # Phase T: dual-mode realtime quotes (disabled by default for CI / local Mock baseline).
     realtime_quotes_mode: Literal["disabled", "direct", "ingest"] = "disabled"
     realtime_poll_interval_seconds: int = Field(default=5, ge=1, le=300)

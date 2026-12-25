@@ -109,10 +109,10 @@ def test_rsi_stateful_entry_exit_reason_codes():
     assert res.execution_stats is not None
 
 
-def test_stateful_rejects_unsupported_strategy():
+def test_stateful_supports_all_strategies():
     bars = _make_breakout_then_hold()
-    with pytest.raises(ValueError):
-        run_stateful_backtest(bars, strategy="MA_CROSS", params={})
+    res = run_stateful_backtest(bars, strategy="MA_CROSS", params={})
+    assert res.execution_model == EXECUTION_MODEL_STATEFUL
 
 
 def _sell(pnl: float) -> SimulatedTrade:

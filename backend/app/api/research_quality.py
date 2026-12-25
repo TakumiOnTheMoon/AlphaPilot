@@ -57,6 +57,7 @@ class DataQualityAuditResponse(BaseModel):
     total_issues: int = 0
     by_severity: dict[str, int] = Field(default_factory=dict)
     by_code: dict[str, int] = Field(default_factory=dict)
+    summary_counts: dict[str, int] = Field(default_factory=dict)
     reports: list[DataQualityReportOut] = Field(default_factory=list)
     generated_at: str | None = None
     notice: str = AUDIT_NOTE
@@ -155,6 +156,11 @@ def research_data_quality_audit(
         total_issues=total_issues,
         by_severity=by_severity,
         by_code=by_code,
+        summary_counts={
+            level: by_severity.get(level, 0)
+            for level in ("info", "warning", "critical")
+            if by_severity.get(level, 0) > 0
+        },
         reports=reports,
         generated_at=now,
         notice=AUDIT_NOTE,
@@ -197,7 +203,13 @@ def research_data_quality_latest(
     )
     if event is None:
         return DataQualityAuditResponse(audited_symbols=0, total_issues=0, notice=AUDIT_NOTE)
-    summary = (event.payload or {}).get("summary") or {}
+    summary = dict((event.payload or {}).get("summary") or {})
+    severity = summary.get("by_severity") or {}
+    summary["summary_counts"] = {
+        level: int(severity.get(level, 0))
+        for level in ("info", "warning", "critical")
+        if int(severity.get(level, 0)) > 0
+    }
     return (
         DataQualityAuditResponse(**summary)
         if summary

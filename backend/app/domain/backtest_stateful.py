@@ -31,6 +31,7 @@ from app.domain.backtest import (
     SimulatedBlock,
     SimulatedTrade,
     StrategyName,
+    _bollinger_bands,
     _check_block,
     _compute_metrics,
     _execute_fill,
@@ -43,16 +44,23 @@ from app.domain.backtest import (
 EXECUTION_MODEL_STATELESS = "stateless_target_weight"
 EXECUTION_MODEL_STATEFUL = "stateful_event"
 
-STATEFUL_SUPPORTED: tuple[str, ...] = (
-    StrategyName.TURTLE_BREAKOUT.value,
-    StrategyName.RSI_REVERSION.value,
-)
+STATEFUL_SUPPORTED: tuple[str, ...] = tuple(name.value for name in StrategyName)
+
+# Reason codes emitted per strategy by the strict per-bar state machine.
+STATEFUL_REASONS: dict[str, tuple[str, str]] = {
+    StrategyName.MA_CROSS.value: ("ma_golden_cross_entry", "ma_death_cross_exit"),
+    StrategyName.MOMENTUM.value: ("momentum_entry", "momentum_exit"),
+    StrategyName.BOLLINGER_REVERSION.value: ("bb_lower_entry", "bb_mean_exit"),
+    StrategyName.TURTLE_BREAKOUT.value: ("breakout_entry", "channel_exit"),
+    StrategyName.RSI_REVERSION.value: ("rsi_oversold_entry", "rsi_overbought_exit"),
+}
 
 MAX_SIMULATED_FILLS_RETURNED = 200
 
 STATEFUL_NOTICE = (
     "严格状态机模式（stateful_event）：逐 bar 维护真实持仓状态，持仓期内不会因指标滑窗过期被提前踢出；"
-    "复用 A 股 T+1/涨跌停/停牌/整手/费用撮合与指标计算。仅历史模拟研究辅助，不构成投资建议。"
+    "5 个内置策略均支持，复用 A 股 T+1/涨跌停/停牌/整手/费用撮合与指标计算。"
+    "仅历史模拟研究辅助，不构成投资建议。"
 )
 
 
@@ -149,8 +157,59 @@ def _stateful_signal(
     visible_lows: list[float],
     in_position: bool,
 ) -> tuple[str, str] | None:
-    """Return (action, reason) where action is "ENTRY" or "EXIT", or None to hold."""
+    """Return (action, reason) where action is "ENTRY" or "EXIT", or None to hold.
+
+    Carries a real boolean position state across bars so a held position is never evicted
+    merely because the indicator window slid (strict state-machine semantics).
+    """
     from app.domain.backtest import _rsi_series
+
+    if strategy == StrategyName.MA_CROSS.value:
+        fast, slow = int(params["fast_window"]), int(params["slow_window"])
+        if len(visible_closes) < slow:
+            return None
+        fast_ma = sum(visible_closes[-fast:]) / fast
+        slow_ma = sum(visible_closes[-slow:]) / slow
+        if not in_position:
+            if fast_ma > slow_ma:
+                return ("ENTRY", "ma_golden_cross_entry")
+            return None
+        if fast_ma <= slow_ma:
+            return ("EXIT", "ma_death_cross_exit")
+        return None
+
+    if strategy == StrategyName.MOMENTUM.value:
+        lookback = int(params["lookback_window"])
+        threshold = float(params["threshold_pct"])
+        if len(visible_closes) < lookback + 1:
+            return None
+        base = visible_closes[-lookback - 1]
+        if base <= 0:
+            return None
+        change_pct = (visible_closes[-1] - base) / base * 100.0
+        if not in_position:
+            if change_pct >= threshold:
+                return ("ENTRY", "momentum_entry")
+            return None
+        # Exit when momentum drops below zero (or below the configured threshold).
+        if change_pct <= 0.0:
+            return ("EXIT", "momentum_exit")
+        return None
+
+    if strategy == StrategyName.BOLLINGER_REVERSION.value:
+        bands = _bollinger_bands(visible_closes, int(params["window"]), float(params["num_std"]))
+        if bands is None:
+            return None
+        mid, _upper, lower = bands
+        close = visible_closes[-1]
+        if not in_position:
+            if close < lower:
+                return ("ENTRY", "bb_lower_entry")
+            return None
+        # Mean reversion target: exit once the close recovers to/above the mid-band.
+        if close >= mid:
+            return ("EXIT", "bb_mean_exit")
+        return None
 
     if strategy == StrategyName.TURTLE_BREAKOUT.value:
         entry_w = int(params["entry_window"])
@@ -191,10 +250,7 @@ def _stateful_signal(
 
 def _build_simulated_fills(strategy: str, trades: Sequence[SimulatedTrade]) -> list[SimulatedFill]:
     """Convert engine trades into auditable fills with reason codes + holding days."""
-    if strategy == StrategyName.TURTLE_BREAKOUT.value:
-        entry_reason, exit_reason = "breakout_entry", "channel_exit"
-    else:
-        entry_reason, exit_reason = "rsi_oversold_entry", "rsi_overbought_exit"
+    entry_reason, exit_reason = STATEFUL_REASONS[strategy]
     fills: list[SimulatedFill] = []
     entry_date: date | None = None
     for t in trades:
