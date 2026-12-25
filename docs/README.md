@@ -104,6 +104,9 @@
 | [reports/F05_ANALYTICS_DIFF_AND_HEATMAP_EXPORT.md](reports/F05_ANALYTICS_DIFF_AND_HEATMAP_EXPORT.md) | **F05 交付报告（单标的快照 Diff 对比 + 参数热力图 CSV 导出）** |
 | [reports/A05_HEALTH_PROBES_AND_ERROR_CODES.md](reports/A05_HEALTH_PROBES_AND_ERROR_CODES.md) | **A05 交付报告（live/ready 探针 + 统一 error_code）** |
 | [reports/U05_DIAGNOSTICS_ANCHORS_AND_DIFF_UI.md](reports/U05_DIAGNOSTICS_ANCHORS_AND_DIFF_UI.md) | **U05 交付报告（诊断页锚点导航 + 书签对比表收口）** |
+| [reports/F06_LEADERBOARD_EXPORT_AND_LATEST_SIGNALS.md](reports/F06_LEADERBOARD_EXPORT_AND_LATEST_SIGNALS.md) | **F06 交付报告（Analytics 排行榜 CSV 导出 + 单标的多策略最新信号速览）** |
+| [reports/A06_CACHE_HEADERS_AND_BATCH_GUARDS.md](reports/A06_CACHE_HEADERS_AND_BATCH_GUARDS.md) | **A06 交付报告（只读接口缓存头规范 + 批量/计算接口 422 上限守卫）** |
+| [reports/U06_HEALTH_DOT_AND_EMPTY_CTAS.md](reports/U06_HEALTH_DOT_AND_EMPTY_CTAS.md) | **U06 交付报告（顶栏健康微点 + 空态一键行动引导）** |
 | [HANDOFF_CONTEXT.md](HANDOFF_CONTEXT.md) | **开发交接上下文（给下一个开发 Agent 的现状快照/接手步骤）** |
 
 ### Phase A 工程文档（新增）
