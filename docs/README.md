@@ -1,7 +1,7 @@
 # AlphaPilot 文档地图
 
 > 规范优先级：**AGENTS.md > README.md > docs/**。文档与实现同步；只改代码不更新文档视为缺陷。
-> 当前已完成 **Phase A / Phase B / Phase C / Phase D / Phase E / Phase F / Phase G / Phase H / Phase J / Phase K / Phase L / Phase M / Phase N / Phase O / Phase P / Phase Q / Phase R / Phase S / Phase T / Phase U / Phase V / Phase W / Phase X**（Phase X 本地实现、待验收；默认 Mock 数据，AKShare 仅可选个人研究/非商用）；文档与实现同步更新。
+> 当前已完成 **Phase A / Phase B / Phase C / Phase D / Phase E / Phase F / Phase G / Phase H / Phase J / Phase K / Phase L / Phase M / Phase N / Phase O / Phase P / Phase Q / Phase R / Phase S / Phase T / Phase U / Phase V / Phase W / Phase X / Phase Y**（Phase Y 已完成；默认 Mock 数据，AKShare 仅可选个人研究/非商用）；文档与实现同步更新。
 
 ## 文档索引
 
@@ -81,6 +81,7 @@
 | [reports/PHASE_V_COMPLETION_REPORT.md](reports/PHASE_V_COMPLETION_REPORT.md) | **Phase V 完成报告（FIFO 交易复盘盈亏归因 + 选股自定义因子权重 + 系统数据健康体检）** |
 | [reports/PHASE_W_COMPLETION_REPORT.md](reports/PHASE_W_COMPLETION_REPORT.md) | **Phase W 完成报告（策略库扩展 + 单标的 Analytics 快照持久化 + 告警冷却/实时报价广播抽象层）** |
 | [reports/PHASE_X_COMPLETION_REPORT.md](reports/PHASE_X_COMPLETION_REPORT.md) | **Phase X 完成报告（Analytics 基准增强 + 多策略对比/组合微调 + PG 冷却后端 + 快照批量刷新）** |
+| [reports/PHASE_Y_COMPLETION_REPORT.md](reports/PHASE_Y_COMPLETION_REPORT.md) | **Phase Y 完成报告（严格状态机回测 + 可观测性诊断 + 压力测试 + 数据质量巡检）** |
 | [HANDOFF_CONTEXT.md](HANDOFF_CONTEXT.md) | **开发交接上下文（给下一个开发 Agent 的现状快照/接手步骤）** |
 
 ### Phase A 工程文档（新增）

@@ -1,11 +1,11 @@
 # AlphaPilot 开发交接上下文（Handoff Context）
 
 > **给下一个开发 Agent 的快速接手文档。** 规范优先级仍是：`AGENTS.md > README.md > docs/`；本文件只是导航与现况快照，**不替代**上述规范。
-> 最后更新：2026-12-25；对应 Git：`origin/main` = `c2ded6f`（Phase W 已推送；线上最新 `deploy-v0.12.0` / 迁移 `0018_auth_sessions_audit`）；当前 **Phase X 本地完成、待验收并自动推送**（Analytics 基准增强 0020、多策略对比/组合微调、PG 冷却后端 0021、快照批量刷新；head 升 `0021_alert_cooldowns`）。**Phase X 仅本地 commit，随后自动 push、未打 deploy tag**。
+> 最后更新：2026-12-25；对应 Git：`origin/main` = `d6a2c4a`（Phase X 已推送；线上最新 `deploy-v0.12.0` / 迁移 `0018_auth_sessions_audit`）；当前 **Phase Y 已完成并自动 push**（严格状态机回测、可观测性诊断 0022、压力测试、数据质量巡检；head 升 `0022_request_metrics_and_alerts`）。**Phase Y 自动 push、未打 deploy tag**。
 
 ## 0. 一句话现状
 
-> **唯一规格源**：`docs/specs/PRODUCT_REQUIREMENTS_DOCUMENT.md`（PRD）与 `docs/specs/UI_UX_DESIGN_SPEC.md`（设计系统）。架构总览：浏览器（Next.js App Router + Tailwind + 原生 SVG + 自适应深浅色 + 侧边栏/顶栏/⌘K）→ FastAPI `/api/v1`（领域纯函数：factor_score / backtest / backtest_analytics / backtest_robustness / portfolio_strategy_backtest / correlation / portfolio_risk / reconciliation / journal / daily_digest / export / analytics / auth/totp；服务：notifications / auto_sync / realtime_quotes / quote_sources / quote_abstractions / snapshot_batch；领域：strategy_compare / portfolio_mix）→ PostgreSQL（`market_bars`、`ledger_transactions` append-only、`watchlists/watchlist_items` 含 tags_json/note、`screener_presets`、`strategy_presets`、`backtest_runs`、`auth_sessions`/`auth_audit_logs`、`symbol_analytics_snapshots`、`alert_cooldowns` 等，迁移 head `0021_alert_cooldowns`）→ Provider（默认 Mock 离线；AKShare/BaoStock 可选个人研究）。
+> **唯一规格源**：`docs/specs/PRODUCT_REQUIREMENTS_DOCUMENT.md`（PRD）与 `docs/specs/UI_UX_DESIGN_SPEC.md`（设计系统）。架构总览：浏览器（Next.js App Router + Tailwind + 原生 SVG + 自适应深浅色 + 侧边栏/顶栏/⌘K）→ FastAPI `/api/v1`（领域纯函数：factor_score / backtest / backtest_analytics / backtest_robustness / portfolio_strategy_backtest / correlation / portfolio_risk / reconciliation / journal / daily_digest / export / analytics / auth/totp；服务：notifications / auto_sync / realtime_quotes / quote_sources / quote_abstractions / snapshot_batch；领域：strategy_compare / portfolio_mix / backtest_stateful / risk_stress / data_quality）→ PostgreSQL（`market_bars`、`ledger_transactions` append-only、`watchlists/watchlist_items` 含 tags_json/note、`screener_presets`、`strategy_presets`、`backtest_runs`、`auth_sessions`/`auth_audit_logs`、`symbol_analytics_snapshots`、`alert_cooldowns`、`system_runtime_events` 等，迁移 head `0022_request_metrics_and_alerts`）→ Provider（默认 Mock 离线；AKShare/BaoStock 可选个人研究）。
 
 AlphaPilot（面向个人 A 股投资者的研究/行情分析/风险提示/交易记录平台，**不接券商交易接口**）已完成 **Phase A–O** 全部阶段：
 数据基础（Provider 契约 / Mock / 迁移 / 调度 / 质量）→ MVP 研究工作台 → 策略 / 回测 / AI 证据链与 MCP / 提醒 / 账本 → 容器化部署（GitHub Actions 标签触发上线）→ AKShare 合规启用与每日行情同步 → 受控历史回填与风险调整回测（Phase L）→ 券商 CSV 导入与收益归因（Phase M）→ Phase N（CSV 分红/送转 + 行业/基准归因、BaoStock opt-in 双源兜底、ST ±5% 与多标的等权组合回测、可选登录认证 `AUTH_REQUIRED`）→ **Phase O（可选 TOTP 两步验证、可选 Passkey / WebAuthn 登录与安全设置页、账本 FIFO 交易日志统计 + 区间切换 + CSV 导出、`MA_CROSS`/`VOLUME_SPIKE` 告警规则、只读选股器 `/screener`）** → **Phase P（选股器多选一键带入组合回测与单行一键回测/新建告警/相关笔记深链、策略预设 `strategy_presets` 保存/加载/删除、组合风险体检 CR1/CR3/CR5/HHI/回撤 + 月度收益热力图、账本会计恒等式对账 + CSV/JSON 导出、研究笔记按 symbol 筛选与回测结果沉淀为笔记草稿）** → **Phase Q（多账户账本注册表 `portfolio_accounts` 与账户切换/ALL 汇总、个股 `chart-data`（OHLCV + MA5/10/20/60 + 个人 B/S 标记）与原生 SVG `KlineChart.tsx`、确定性每日简报 `daily_digests`（`/digest` 页面 + `/api/v1/digest/*`））** → **Phase R（多因子横截面评分 `factor_score.py` + 筛选方案 `screener_presets`（0015）与 `/screener` 权重/评分/方案 UI、组合定期再平衡 `rebalance_freq` + 回测诊断（收益分布/VaR、滚动 60 日指标、Top 3 回撤）与 SVG 组件、组合/自选相关性矩阵（共同有效交易日对齐）与数据健康度分析就绪度升级）**。
@@ -50,7 +50,7 @@ npm ci                                                     # 用 package-lock.js
 `app/api`（`routes.py` /health /ready、`research.py` 只读业务 API、`alerts.py`、`ledger.py`、`portfolio.py` CSV 导入/归因、`portfolio_accounts.py` 多账户/汇总、`journal.py` 交易日志统计、`screener.py` 选股器/多因子评分/筛选方案、`portfolio_risk.py` 风险体检、`reconciliation.py` 账本对账、`chart.py` 个股图表数据、`digest.py` 每日简报、`correlation.py` 相关性矩阵、`ai.py`、`backtest.py`（含 Phase P 预设与 Phase R 再平衡/诊断）、`system_sync.py` 数据源/同步/回填/审计、`auth.py` 登录、`auth_mfa.py` TOTP 2FA、`auth_passkey.py` Passkey/WebAuthn、`schemas.py` / `*_schemas.py`）。
 
 - **模型**：`security_master`、`trading_calendar`、`raw_market_data`、`market_bars`、`job_runs`、`watchlists`、`watchlist_items`、`alert_rules`/`alert_events`、`ledger_transactions`（含 `source`/`external_ref`）、`ai_*` 证据表、`backtest_runs`、`market_sync_runs`（0008）、`users`（0010，含 TOTP 列）、`user_passkeys`（0011）、`strategy_presets`（0012）、`portfolio_accounts`（0013）、`daily_digests`（0014）、**`screener_presets`（0015，Phase R 筛选方案）**。
-- **迁移**：`alembic/versions/0001_initial_schema.py` … `0021_alert_cooldowns.py`（**最新 0021**；Phase X 新增 `0020_analytics_benchmark_fields` + `0021_alert_cooldowns`）。
+- **迁移**：`alembic/versions/0001_initial_schema.py` … `0022_request_metrics_and_alerts.py`（**最新 0022**；Phase Y 新增 `0022_request_metrics_and_alerts`）。
 - **Mock 数据**：15 只跨行业股票 + 3 个指数 × 130 交易日确定性日线；含 `ohlc_invalid`/`zero_volume` 异常样本 + 1 条 `mock-alt` 多源冲突样本。
 
 ### 前端 `frontend/`（Next.js 14.2.35 App Router + React 18 + TS 5 + Tailwind 3 + Vitest）
@@ -68,7 +68,7 @@ npm ci                                                     # 用 package-lock.js
   `components/JournalStatsCard.tsx`（**交易日志统计 + 区间切换 + CSV 导出**）、`components/AuthRequiredNotice.tsx`、`components/StateViews.tsx`、
   **`components/ReturnDistributionChart.tsx`（SVG 收益分布 + VaR 标线）、`components/TopDrawdownsTable.tsx`（Top 3 回撤区间）、`components/CorrelationMatrixChart.tsx`（SVG 红/蓝/灰相关性热力图 + 高相关高亮）、`components/CorrelationCard.tsx`（60/120/250 日窗口切换）、`components/SymbolAnalyticsCard.tsx`（Phase W 个股分析快照：指标网格/保存/历史对比）**。
 - 工具：`lib/api.ts`（后端 `NEXT_PUBLIC_API_BASE`，默认 `http://localhost:8000`）、`lib/format.ts`、`lib/backfill-form.ts`、`lib/backtest-form.ts`、`lib/alert-form.ts`、`lib/ledger-form.ts`、`lib/data-source.ts`、`lib/webauthn-browser.ts`（Passkey 浏览器封装）。
-- 测试：`src/test/` 共 **45 个文件 / 161 用例**（Vitest + Testing Library；Phase X 新增 `strategy-compare.test.tsx`、`strategy-mix.test.tsx`，扩展 `symbol-analytics.test.tsx`）。
+- 测试：`src/test/` 共 **49 个文件 / 165 用例**（Vitest + Testing Library；Phase Y 新增 `stateful-execution.test.tsx`、`diagnostics-page.test.tsx`、`risk-stress.test.tsx`、`data-quality-audit.test.tsx`）。
 
 ---
 
@@ -105,12 +105,12 @@ npm run test                    # vitest
 npm run build
 ```
 
-**最近一次本地验证结果（Phase X，全新 PG17 临时 schema）**：
-- Ruff lint/format 通过（182 files formatted）、Mypy 通过（103 source files）
-- Alembic：单一 head `0021_alert_cooldowns`；`upgrade head → downgrade 0019 → upgrade head` 往返通过
-- 后端 `pytest -p no:warnings`：**448 passed / 0 skipped / 0 failed**（55.50s）
-- 前端 typecheck 通过、Vitest **45 文件 / 161 项通过**、build 成功（14/14 静态页）
-- CI 配置在 `.github/workflows/ci.yml`（postgres:16-alpine service，自动 `alembic upgrade head` + `pytest -q`，任何 skipped 即失败）；Phase V 未 push，CI 待验收后验证
+**最近一次本地验证结果（Phase Y，全新 PG17 临时 schema）**：
+- Ruff lint/format 通过（196 files formatted）、Mypy 通过（110 source files）
+- Alembic：单一 head `0022_request_metrics_and_alerts`；`upgrade head → downgrade -2 → upgrade head` 往返通过
+- 后端 `pytest -p no:warnings`：**473 passed / 0 skipped / 0 failed**（57.77s）
+- 前端 typecheck 通过、Vitest **49 文件 / 165 项通过**、build 成功（含 `/diagnostics`，14 app 路由 + `_not-found`）
+- CI 配置在 `.github/workflows/ci.yml`（postgres:16-alpine service，自动 `alembic upgrade head` + `pytest -q`，任何 skipped 即失败）
 
 ---
 
@@ -133,7 +133,7 @@ npm run build
 - **部署方式**：`.github/workflows/deploy.yml`（**`Deploy (AlphaPilot)`**）—— **tag 触发**（`deploy-v*`，推荐）或手动 `workflow_dispatch`；在服务器上用原生 Docker Compose 构建（无 GHCR），SSH 使用 pinned host key + 专用 deploy key；隔离在 `/opt/alphapilot/AlphaPilot` 与 Compose 项目 `alphapilot`，不改动服务器现有 Nginx/Caddy/其他容器/防火墙。
 - **所需 Secrets**：`SERVER_HOST`、`SERVER_KNOWN_HOSTS`、`SSH_PRIVATE_KEY`；可选 vars：`SERVER_USER`、`SERVER_SSH_PORT`、`ALPHAPILOT_REMOTE_DIR`、`BACKEND_BIND_PORT`、`FRONTEND_BIND_PORT`、`NEXT_PUBLIC_API_BASE_URL`。
 - **部署步骤**：checkout → 预检（compose YAML / smoke_test 语法）→ 打包 tarball → SSH 上传解包 → 确保 `.env.production`（不覆盖）→ `docker compose up -d --build` → `alembic upgrade head` → `seed_mock`（幂等）→ smoke test 与容器健康 → 部署隔离校验（PG 不发布端口）。
-- **已发布 tag**：`deploy-v0.1.0` … `deploy-v0.12.0`；`origin/main` 当前为 `c2ded6f`（Phase W 已推送，未打 `deploy-v0.13.0`，迁移 `0019_symbol_analytics_snapshots`）；**Phase X 仅在本地 commit 后自动 push**（新增迁移 `0020`/`0021`，待用户验收后按需打 `deploy-v0.13.0`）。
+- **已发布 tag**：`deploy-v0.1.0` … `deploy-v0.12.0`；`origin/main` 现为 Phase Y 已推送（`d6a2c4a` 基础上 + Phase Y 提交），未打 `deploy-v0.13.0`，迁移 head `0022_request_metrics_and_alerts`；待用户验收后按需打 `deploy-v0.13.0`。
 - 首次部署/升级/备份/回滚/Nginx 反代片段见 `docs/deployment-guide.md`。
 
 ---
