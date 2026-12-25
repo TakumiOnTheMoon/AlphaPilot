@@ -134,3 +134,60 @@ def test_compare_strategies_api_and_csv_export():
     # Unknown security -> 404.
     missing = client.post("/api/v1/backtest/compare-strategies", json={"security_id": 999999})
     assert missing.status_code == 404
+
+
+def test_portfolio_mix_api_and_validation():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.worker.seed_mock import seed_mock_data
+
+    seed_mock_data()
+    client = TestClient(app)
+    items = client.get("/api/v1/securities", params={"limit": 20}).json()["items"]
+    sec_id = next(i["security_id"] for i in items if i["security_type"] == "stock")
+
+    # Create two backtest runs to mix.
+    run_ids = []
+    for strategy, params in (
+        ("MA_CROSS", {"fast_window": 3, "slow_window": 10}),
+        ("MOMENTUM", {"lookback_window": 5, "threshold_pct": 1.0}),
+    ):
+        created = client.post(
+            "/api/v1/backtest/runs",
+            json={"security_id": sec_id, "strategy": strategy, "params": params},
+        )
+        assert created.status_code == 201, created.text
+        run_ids.append(created.json()["id"])
+
+    resp = client.post(
+        "/api/v1/backtest/portfolio-mix",
+        json={
+            "items": [
+                {"strategy": "MA_CROSS", "weight": 1, "run_id": run_ids[0]},
+                {"strategy": "MOMENTUM", "weight": 1, "run_id": run_ids[1]},
+            ]
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["weights"]["MA_CROSS"] == pytest.approx(0.5, abs=1e-5)
+    assert body["weights"]["MOMENTUM"] == pytest.approx(0.5, abs=1e-5)
+    labels = body["correlation_labels"]
+    assert set(labels) == {"MA_CROSS", "MOMENTUM"}
+    for name in labels:
+        assert body["correlation_matrix"][name][name] == 1.0
+
+    # All-zero weights -> 422.
+    bad = client.post(
+        "/api/v1/backtest/portfolio-mix",
+        json={"items": [{"strategy": "MA_CROSS", "weight": 0, "run_id": run_ids[0]}]},
+    )
+    assert bad.status_code == 422
+
+    # Missing returns + run_id -> 422.
+    bad2 = client.post(
+        "/api/v1/backtest/portfolio-mix",
+        json={"items": [{"strategy": "MA_CROSS", "weight": 1}]},
+    )
+    assert bad2.status_code == 422

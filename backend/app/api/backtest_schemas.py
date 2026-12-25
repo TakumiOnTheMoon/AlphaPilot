@@ -425,3 +425,33 @@ class CompareStrategiesResponse(BaseModel):
     execution_model: str
     risk_free_rate: float = DEFAULT_RISK_FREE_RATE
     notice: str
+
+
+# ---- Phase X Stage 5: multi-strategy weight mixer + correlation matrix ----
+
+
+class PortfolioMixItem(BaseModel):
+    strategy: str = Field(min_length=1, max_length=64)
+    label: str | None = Field(default=None, max_length=128)
+    weight: float = Field(ge=0, le=1000000)
+    run_id: int | None = Field(default=None, ge=1)
+    returns: list[float] | None = None
+
+
+class PortfolioMixRequest(BaseModel):
+    items: list[PortfolioMixItem] = Field(min_length=1, max_length=10)
+    risk_free_rate: float | None = Field(default=None, ge=0, le=0.2)
+
+
+class PortfolioMixResponse(BaseModel):
+    weights: dict[str, float] = Field(default_factory=dict)
+    total_return_pct: float = 0.0
+    annualized_return_pct: float = 0.0
+    sharpe_ratio: float = 0.0
+    max_drawdown_pct: float = 0.0
+    bar_count: int = 0
+    equity_curve: list[float] = Field(default_factory=list)
+    correlation_matrix: dict[str, dict[str, float | None]] = Field(default_factory=dict)
+    correlation_labels: list[str] = Field(default_factory=list)
+    risk_free_rate: float = DEFAULT_RISK_FREE_RATE
+    notice: str

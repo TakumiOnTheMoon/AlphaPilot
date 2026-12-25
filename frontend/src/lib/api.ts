@@ -2728,5 +2728,40 @@ export async function exportCompareStrategiesCsv(
   URL.revokeObjectURL(url);
 }
 
+// ---- Phase X Stage 5: multi-strategy weight mixer + correlation matrix ----
+
+export interface PortfolioMixItem {
+  strategy: string;
+  label?: string;
+  weight: number;
+  returns?: number[];
+  run_id?: number;
+}
+
+export interface PortfolioMixRequest {
+  items: PortfolioMixItem[];
+  risk_free_rate?: number;
+}
+
+export interface PortfolioMixResponse {
+  weights: Record<string, number>;
+  total_return_pct: number;
+  annualized_return_pct: number;
+  sharpe_ratio: number;
+  max_drawdown_pct: number;
+  bar_count: number;
+  equity_curve: number[];
+  correlation_matrix: Record<string, Record<string, number | null>>;
+  correlation_labels: string[];
+  risk_free_rate: number;
+  notice: string;
+}
+
+export function mixPortfolioStrategies(
+  payload: PortfolioMixRequest,
+): Promise<PortfolioMixResponse> {
+  return postJson<PortfolioMixResponse>("/api/v1/backtest/portfolio-mix", payload);
+}
+
 
 

@@ -11,6 +11,7 @@ import ParameterHeatmapPanel from "@/components/ParameterHeatmapPanel";
 import RobustnessPanel from "@/components/RobustnessPanel";
 import StrategyCombinePanel from "@/components/StrategyCombinePanel";
 import StrategyComparePanel from "@/components/StrategyComparePanel";
+import StrategyMixPanel from "@/components/StrategyMixPanel";
 import ReturnDistributionChart from "@/components/ReturnDistributionChart";
 import TopDrawdownsTable from "@/components/TopDrawdownsTable";
 import { EmptyState, ErrorState, LoadingState } from "@/components/StateViews";
@@ -60,7 +61,7 @@ function errText(err: unknown): string {
 export default function BacktestPage() {
   const [state, setState] = useState<LoadState>("loading");
   const [tab, setTab] = useState<
-    "single" | "portfolio" | "robustness" | "combine" | "heatmap" | "compare"
+    "single" | "portfolio" | "robustness" | "combine" | "heatmap" | "compare" | "mix"
   >("single");
   const [error, setError] = useState<string | null>(null);
   const [strategies, setStrategies] = useState<StrategyDefinition[]>([]);
@@ -527,6 +528,20 @@ export default function BacktestPage() {
           >
             多策略对比
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "mix"}
+            data-testid="tab-mix"
+            onClick={() => setTab("mix")}
+            className={`rounded px-3 py-1.5 text-sm ${
+              tab === "mix"
+                ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                : "border border-slate-300 dark:border-white/10"
+            }`}
+          >
+            组合微调
+          </button>
         </div>
       )}
 
@@ -614,6 +629,8 @@ export default function BacktestPage() {
       {state === "ok" && tab === "compare" && (
         <StrategyComparePanel securities={securities} />
       )}
+
+      {state === "ok" && tab === "mix" && <StrategyMixPanel runs={runs} />}
 
       {state === "ok" && tab === "single" && (
         <>

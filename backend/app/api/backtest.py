@@ -35,6 +35,9 @@ from app.api.backtest_schemas import (
     PortfolioBacktestResponse,
     PortfolioCombineRequest,
     PortfolioCombineResponse,
+    PortfolioMixItem,
+    PortfolioMixRequest,
+    PortfolioMixResponse,
     PortfolioSymbolOut,
     StrategyOut,
     StrategyPresetCreate,
@@ -1041,4 +1044,60 @@ def compare_strategies_export_csv(
             "X-Content-Type-Options": "nosniff",
             "Cache-Control": "no-store",
         },
+    )
+
+
+# ---- Phase X Stage 5: multi-strategy weight mixer + correlation matrix ----
+
+
+def _mix_returns_for_item(item: PortfolioMixItem, db: Session) -> list[float]:
+    """Resolve decimal daily returns for a mix item (explicit returns or saved run equity)."""
+    if item.returns:
+        return [float(r) for r in item.returns]
+    if item.run_id is not None:
+        run = db.get(BacktestRun, item.run_id)
+        if run is None:
+            raise _error(404, "not_found", f"backtest run {item.run_id} not found")
+        pct_returns = equity_returns_pct(run.equity_curve or [])
+        return [r / 100.0 for r in pct_returns]
+    raise _error(422, "validation_error", f"item {item.strategy} 需要 returns 或 run_id")
+
+
+@router.post("/backtest/portfolio-mix", response_model=PortfolioMixResponse)
+def portfolio_mix(
+    payload: PortfolioMixRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> PortfolioMixResponse:
+    """Pure simulation: mix sub-strategy daily returns by weights + correlation matrix."""
+    from app.domain.portfolio_mix import MixStrategyInput, mix_strategy_returns
+
+    inputs: list[MixStrategyInput] = []
+    for item in payload.items:
+        returns = _mix_returns_for_item(item, db)
+        inputs.append(
+            MixStrategyInput(
+                strategy=item.strategy,
+                label=item.label or item.strategy,
+                returns=returns,
+                weight=item.weight,
+            )
+        )
+    risk_free_rate = _resolve_risk_free_rate(payload.risk_free_rate)
+    try:
+        result = mix_strategy_returns(inputs, risk_free_rate=risk_free_rate)
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
+    return PortfolioMixResponse(
+        weights=result.weights,
+        total_return_pct=result.total_return_pct,
+        annualized_return_pct=result.annualized_return_pct,
+        sharpe_ratio=result.sharpe_ratio,
+        max_drawdown_pct=result.max_drawdown_pct,
+        bar_count=result.bar_count,
+        equity_curve=result.equity_curve,
+        correlation_matrix=result.correlation_matrix,
+        correlation_labels=result.correlation_labels,
+        risk_free_rate=risk_free_rate,
+        notice=result.notice,
     )
