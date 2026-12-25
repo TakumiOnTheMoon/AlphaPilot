@@ -9,11 +9,13 @@ import dataclasses
 from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select
+from sqlalchemy import func, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentUser, get_db, require_auth
 from app.api.schemas import (
+    AnalyticsLeaderboardResponse,
+    AnalyticsLeaderboardRow,
     BarPoint,
     BarsResponse,
     DataHealthResponse,
@@ -953,4 +955,117 @@ def batch_analytics_snapshots_status(
         error_message=run.error_message,
         details=run.details_json or {},
         notice=SNAPSHOT_BATCH_NOTE,
+    )
+
+
+# ---------- F02: cross-symbol analytics leaderboard ----------
+
+LEADERBOARD_SORT_FIELDS: dict[str, str] = {
+    "trend_score": "trend_score",
+    "sharpe": "sharpe_ratio",
+    "annualized_volatility": "annualized_volatility_pct",
+    "max_drawdown": "max_drawdown_pct",
+    "beta": "beta",
+}
+
+
+@router.get("/research/analytics/leaderboard", response_model=AnalyticsLeaderboardResponse)
+def analytics_leaderboard(
+    sort_by: str = Query(
+        default="trend_score",
+        description="trend_score|sharpe|annualized_volatility|max_drawdown|beta",
+    ),
+    order: str = Query(default="desc", pattern="^(asc|desc)$"),
+    tag: str | None = Query(default=None, description="optional watchlist tag filter"),
+    limit: int = Query(default=50, ge=1, le=200),
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> AnalyticsLeaderboardResponse:
+    """Aggregate each symbol's latest snapshot into a sortable leaderboard (auth required)."""
+    if sort_by not in LEADERBOARD_SORT_FIELDS:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": {"code": "validation_error", "message": f"不支持的排序字段: {sort_by}"}
+            },
+        )
+    # Optional watchlist tag filter -> security_id whitelist.
+    allowed_ids: set[int] | None = None
+    if tag:
+        norm = tag.strip().lstrip("#").lower()
+        items = db.execute(select(WatchlistItem)).scalars().all()
+        allowed_ids = {
+            int(item.security_id)
+            for item in items
+            if norm in [str(t).lower() for t in (item.tags_json or [])]
+        }
+        if not allowed_ids:
+            return AnalyticsLeaderboardResponse(
+                sort_by=sort_by, order=order, tag=tag, limit=limit, total=0, items=[]
+            )
+
+    # Latest snapshot per symbol via grouped max(as_of_date).
+    latest_dates = db.execute(
+        select(
+            SymbolAnalyticsSnapshot.symbol, func.max(SymbolAnalyticsSnapshot.as_of_date)
+        ).group_by(SymbolAnalyticsSnapshot.symbol)
+    ).all()
+    if not latest_dates:
+        return AnalyticsLeaderboardResponse(
+            sort_by=sort_by, order=order, tag=tag, limit=limit, total=0, items=[]
+        )
+    pairs = [(str(sym), d) for sym, d in latest_dates if d is not None]
+    stmt = select(SymbolAnalyticsSnapshot).where(
+        tuple_(SymbolAnalyticsSnapshot.symbol, SymbolAnalyticsSnapshot.as_of_date).in_(pairs)
+    )
+    snapshots = list(db.execute(stmt).scalars().all())
+    secs = {s.security_id: s for s in db.execute(select(SecurityMaster)).scalars().all()}
+    metric_key = LEADERBOARD_SORT_FIELDS[sort_by]
+    rows: list[AnalyticsLeaderboardRow] = []
+    for snap in snapshots:
+        try:
+            sid = int(snap.symbol)
+        except ValueError:
+            continue
+        if allowed_ids is not None and sid not in allowed_ids:
+            continue
+        sec = secs.get(sid)
+        metrics = snap.metrics_json or {}
+        value = metrics.get(metric_key)
+        if value is None and sort_by in ("beta", "alpha_annualized"):
+            value = getattr(snap, sort_by, None)
+        rows.append(
+            AnalyticsLeaderboardRow(
+                symbol=snap.symbol,
+                security_id=sid,
+                code=sec.code if sec else None,
+                name=sec.name if sec else None,
+                as_of_date=snap.as_of_date,
+                trend_score=metrics.get("trend_score"),
+                sharpe_ratio=metrics.get("sharpe_ratio"),
+                annualized_volatility_pct=metrics.get("annualized_volatility_pct"),
+                max_drawdown_pct=metrics.get("max_drawdown_pct"),
+                beta=metrics.get("beta"),
+                alpha_annualized=snap.alpha_annualized,
+                correlation_to_benchmark=snap.correlation_to_benchmark,
+                benchmark_symbol=snap.benchmark_symbol,
+                data_source=snap.data_source,
+            )
+        )
+    reverse = order == "desc"
+    rows.sort(
+        key=lambda r: (
+            float(getattr(r, metric_key)) if getattr(r, metric_key) is not None else float("-inf"),
+            r.symbol,
+        ),
+        reverse=reverse,
+    )
+    return AnalyticsLeaderboardResponse(
+        sort_by=sort_by,
+        order=order,
+        tag=tag,
+        limit=limit,
+        total=len(rows),
+        items=rows[:limit],
+        notice=ANALYTICS_NOTE,
     )

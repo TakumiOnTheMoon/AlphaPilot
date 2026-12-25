@@ -3008,3 +3008,81 @@ export function fetchLatestDataQualityAudit(): Promise<DataQualityAuditResponse>
   return getJson<DataQualityAuditResponse>("/api/v1/research/data-quality/audit/latest");
 }
 
+
+// ---- F02: analytics leaderboard & portfolio-mix CSV export ----
+
+export interface AnalyticsLeaderboardRow {
+  symbol: string;
+  security_id: number | null;
+  code: string | null;
+  name: string | null;
+  as_of_date: string;
+  trend_score: number | null;
+  sharpe_ratio: number | null;
+  annualized_volatility_pct: number | null;
+  max_drawdown_pct: number | null;
+  beta: number | null;
+  alpha_annualized: number | null;
+  correlation_to_benchmark: number | null;
+  benchmark_symbol: string | null;
+  data_source: string | null;
+}
+
+export interface AnalyticsLeaderboardResponse {
+  sort_by: string;
+  order: "asc" | "desc";
+  tag: string | null;
+  limit: number;
+  total: number;
+  items: AnalyticsLeaderboardRow[];
+  notice: string | null;
+}
+
+export function fetchAnalyticsLeaderboard(params?: {
+  sort_by?: string;
+  order?: "asc" | "desc";
+  tag?: string;
+  limit?: number;
+}): Promise<AnalyticsLeaderboardResponse> {
+  const query = new URLSearchParams();
+  if (params?.sort_by) query.set("sort_by", params.sort_by);
+  if (params?.order) query.set("order", params.order);
+  if (params?.tag) query.set("tag", params.tag);
+  if (params?.limit) query.set("limit", String(params.limit));
+  const qs = query.toString();
+  return getJson<AnalyticsLeaderboardResponse>(
+    `/api/v1/research/analytics/leaderboard${qs ? `?${qs}` : ""}`,
+  );
+}
+
+export async function exportPortfolioMixCsv(payload: PortfolioMixRequest): Promise<void> {
+  const response = await fetch(`${API_BASE}/api/v1/backtest/portfolio-mix/export.csv`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    let code = "export_failed";
+    let message = `HTTP ${response.status}`;
+    try {
+      const data = await response.json();
+      code = data?.detail?.error?.code ?? code;
+      message = data?.detail?.error?.message ?? message;
+    } catch {
+      /* ignore */
+    }
+    throw new ApiError(message, code, response.status);
+  }
+  const blob = await response.blob();
+  if (typeof URL.createObjectURL !== "function" || typeof document === "undefined") return;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "portfolio_mix_report.csv";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+

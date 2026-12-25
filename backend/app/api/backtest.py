@@ -1191,6 +1191,66 @@ def portfolio_mix(
     )
 
 
+@router.post("/backtest/portfolio-mix/export.csv")
+def portfolio_mix_export_csv(
+    payload: PortfolioMixRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> Response:
+    """Export portfolio-mix weights, core metrics and correlation matrix (BOM + formula-safe)."""
+    from app.domain.portfolio_mix import MixStrategyInput, mix_strategy_returns
+
+    inputs: list[MixStrategyInput] = []
+    for item in payload.items:
+        returns = _mix_returns_for_item(item, db)
+        inputs.append(
+            MixStrategyInput(
+                strategy=item.strategy,
+                label=item.label or item.strategy,
+                returns=returns,
+                weight=item.weight,
+            )
+        )
+    risk_free_rate = _resolve_risk_free_rate(payload.risk_free_rate)
+    try:
+        result = mix_strategy_returns(inputs, risk_free_rate=risk_free_rate)
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
+
+    headers = [
+        "section",
+        "key",
+        "value",
+        "detail",
+    ]
+    rows: list[list[Any]] = []
+    for name, weight in result.weights.items():
+        rows.append(["weight", name, weight, ""])
+    for metric, value in (
+        ("total_return_pct", result.total_return_pct),
+        ("annualized_return_pct", result.annualized_return_pct),
+        ("sharpe_ratio", result.sharpe_ratio),
+        ("max_drawdown_pct", result.max_drawdown_pct),
+        ("bar_count", result.bar_count),
+        ("risk_free_rate", risk_free_rate),
+    ):
+        rows.append(["metric", str(metric), value, ""])
+    for row_label in result.correlation_labels:
+        for col_label in result.correlation_labels:
+            corr_value = result.correlation_matrix.get(row_label, {}).get(col_label)
+            rows.append(["correlation", f"{row_label}|{col_label}", corr_value, ""])
+    content = "\ufeff" + render_csv(headers, rows)
+    return Response(
+        content=content,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": 'attachment; filename="portfolio_mix_report.csv"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+        },
+    )
+
+
 # ---- Phase Y: full simulated fills CSV export (stateful_event) ----
 
 

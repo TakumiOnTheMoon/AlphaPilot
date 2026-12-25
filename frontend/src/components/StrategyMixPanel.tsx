@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ApiError,
+  exportPortfolioMixCsv,
   mixPortfolioStrategies,
   type BacktestRun,
   type PortfolioMixResponse,
@@ -47,6 +48,7 @@ export default function StrategyMixPanel({ runs }: { runs: BacktestRun[] }) {
   const [result, setResult] = useState<PortfolioMixResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const selectedRuns = useMemo(
     () => runs.filter((r) => selectedIds.includes(r.id)),
@@ -74,6 +76,27 @@ export default function StrategyMixPanel({ runs }: { runs: BacktestRun[] }) {
       for (const r of selectedRuns) next[r.id] = 100;
       return next;
     });
+  }
+
+  async function onExport() {
+    if (weightSum <= 0) {
+      setError("请至少为一条已选回测设置大于 0 的权重");
+      return;
+    }
+    setError(null);
+    try {
+      await exportPortfolioMixCsv({
+        items: selectedRuns.map((r) => ({
+          strategy: r.strategy_name,
+          label: `${r.strategy_name} #${r.id}`,
+          weight: weights[r.id] ?? 0,
+          run_id: r.id,
+        })),
+      });
+      setNotice("组合报告 CSV 已导出（权重 + 核心指标 + 相关性矩阵）。");
+    } catch (err) {
+      setError(errText(err));
+    }
   }
 
   // Debounced live recompute whenever selection or weights change.
@@ -139,6 +162,15 @@ export default function StrategyMixPanel({ runs }: { runs: BacktestRun[] }) {
             >
               等权分配
             </button>
+            <button
+              type="button"
+              data-testid="mix-export-csv"
+              onClick={() => void onExport()}
+              disabled={selectedRuns.length === 0 || weightSum <= 0}
+              className="rounded border border-slate-300 px-3 py-1 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06]"
+            >
+              导出组合报告 CSV
+            </button>
             <span data-testid="mix-weight-sum" className="text-xs text-slate-500 tabular-nums">
               当前权重和：{weightSum.toFixed(0)}
             </span>
@@ -148,6 +180,11 @@ export default function StrategyMixPanel({ runs }: { runs: BacktestRun[] }) {
               </span>
             )}
             {busy && <span className="text-xs text-slate-500">计算中…</span>}
+            {notice && (
+              <span data-testid="mix-notice" className="text-xs text-emerald-600 dark:text-emerald-400">
+                {notice}
+              </span>
+            )}
             {error && (
               <span data-testid="mix-error" className="text-xs text-red-600 dark:text-red-400">
                 {error}

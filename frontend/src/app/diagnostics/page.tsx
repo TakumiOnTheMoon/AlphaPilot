@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import AuthRequiredNotice from "@/components/AuthRequiredNotice";
+import AnalyticsLeaderboard from "@/components/AnalyticsLeaderboard";
 import DataQualityAuditPanel from "@/components/DataQualityAuditPanel";
 import { ErrorState, LoadingState } from "@/components/StateViews";
 import {
@@ -145,6 +146,8 @@ export default function DiagnosticsPage() {
             <SyncCard title="近 24h 同步任务" health={data.sync_24h} />
             <SyncCard title="近 7d 同步任务" health={data.sync_7d} />
           </section>
+
+          <AnalyticsLeaderboard />
 
           <DataQualityAuditPanel />
 

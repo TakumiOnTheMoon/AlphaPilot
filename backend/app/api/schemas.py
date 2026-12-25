@@ -206,6 +206,33 @@ class SymbolAnalyticsSnapshotRequest(BaseModel):
     benchmark_symbol: str | None = Field(default=None, max_length=32)
 
 
+class AnalyticsLeaderboardRow(BaseModel):
+    symbol: str
+    security_id: int | None = None
+    code: str | None = None
+    name: str | None = None
+    as_of_date: date
+    trend_score: float | None = None
+    sharpe_ratio: float | None = None
+    annualized_volatility_pct: float | None = None
+    max_drawdown_pct: float | None = None
+    beta: float | None = None
+    alpha_annualized: float | None = None
+    correlation_to_benchmark: float | None = None
+    benchmark_symbol: str | None = None
+    data_source: str | None = None
+
+
+class AnalyticsLeaderboardResponse(BaseModel):
+    sort_by: str
+    order: str = "desc"
+    tag: str | None = None
+    limit: int = 50
+    total: int = 0
+    items: list[AnalyticsLeaderboardRow] = Field(default_factory=list)
+    notice: str | None = None
+
+
 class SymbolAnalyticsHistoryResponse(BaseModel):
     symbol: str
     items: list[SymbolAnalyticsSnapshotOut]
