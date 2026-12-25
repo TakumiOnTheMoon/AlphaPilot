@@ -218,7 +218,12 @@ def _run_out(run: BacktestRun, sec: SecurityMaster) -> BacktestRunOut:
 @router.get("/backtest/strategies", response_model=list[StrategyOut])
 def list_strategies(_auth: CurrentUser = Depends(require_auth)) -> list[StrategyOut]:
     return [
-        StrategyOut(name=name, description=spec["description"], parameters=spec["parameters"])
+        StrategyOut(
+            name=name,
+            label=spec.get("label"),
+            description=spec["description"],
+            parameters=spec["parameters"],
+        )
         for name, spec in STRATEGY_SCHEMAS.items()
     ]
 

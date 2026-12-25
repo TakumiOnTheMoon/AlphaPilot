@@ -18,7 +18,6 @@ from app.domain.backtest import (
     BacktestBar,
     BacktestMetrics,
     GridSortBy,
-    StrategyName,
     compute_sharpe_ratio,
     run_backtest,
     validate_backtest_params,
@@ -243,7 +242,7 @@ def run_walk_forward(
     max_combinations: int = MAX_GRID_COMBINATIONS,
 ) -> WalkForwardResult:
     """Rolling walk-forward analysis with strict train/test separation (no lookahead)."""
-    if strategy not in {StrategyName.MA_CROSS.value, StrategyName.MOMENTUM.value}:
+    if strategy not in STRATEGY_SCHEMAS:
         raise ValueError(f"不支持的策略: {strategy}")
     if sort_by not in {v.value for v in GridSortBy}:
         raise ValueError(f"不支持的 sort_by: {sort_by}")

@@ -38,6 +38,7 @@ import { formatDateTime, formatMoney } from "@/lib/format";
 import {
   buildBacktestPayload,
   buildGridSearchPayload,
+  buildStrategyParams,
   formatMetricPct,
   initialBacktestForm,
   initialBacktestGridForm,
@@ -177,10 +178,7 @@ export default function BacktestPage() {
     params_json: Record<string, number>;
     symbols_json: number[];
   } {
-    const params: Record<string, number> =
-      form.strategy === "MA_CROSS"
-        ? { fast_window: Number(form.fast_window), slow_window: Number(form.slow_window) }
-        : { lookback_window: Number(form.lookback_window), threshold_pct: Number(form.threshold_pct) };
+    const params: Record<string, number> = buildStrategyParams(form);
     return {
       mode: tab === "portfolio" ? "portfolio" : "single",
       strategy_type: form.strategy,
@@ -239,6 +237,34 @@ export default function BacktestPage() {
         preset.params_json.threshold_pct !== undefined
           ? String(preset.params_json.threshold_pct)
           : prev.threshold_pct,
+      bollinger_window:
+        preset.params_json.window !== undefined
+          ? String(preset.params_json.window)
+          : prev.bollinger_window,
+      num_std:
+        preset.params_json.num_std !== undefined
+          ? String(preset.params_json.num_std)
+          : prev.num_std,
+      entry_window:
+        preset.params_json.entry_window !== undefined
+          ? String(preset.params_json.entry_window)
+          : prev.entry_window,
+      exit_window:
+        preset.params_json.exit_window !== undefined
+          ? String(preset.params_json.exit_window)
+          : prev.exit_window,
+      rsi_window:
+        preset.params_json.rsi_window !== undefined
+          ? String(preset.params_json.rsi_window)
+          : prev.rsi_window,
+      oversold:
+        preset.params_json.oversold !== undefined
+          ? String(preset.params_json.oversold)
+          : prev.oversold,
+      overbought:
+        preset.params_json.overbought !== undefined
+          ? String(preset.params_json.overbought)
+          : prev.overbought,
       security_id:
         preset.mode === "single" && preset.symbols_json.length > 0
           ? String(preset.symbols_json[0])
@@ -375,12 +401,23 @@ export default function BacktestPage() {
   function onBackfill(row: GridSearchResponse["rows"][number]) {
     setForm((prev) => {
       const next = { ...prev };
+      const p = row.params;
       if (prev.strategy === "MA_CROSS") {
-        next.fast_window = String(row.params.fast_window ?? prev.fast_window);
-        next.slow_window = String(row.params.slow_window ?? prev.slow_window);
+        next.fast_window = String(p.fast_window ?? prev.fast_window);
+        next.slow_window = String(p.slow_window ?? prev.slow_window);
+      } else if (prev.strategy === "MOMENTUM") {
+        next.lookback_window = String(p.lookback_window ?? prev.lookback_window);
+        next.threshold_pct = String(p.threshold_pct ?? prev.threshold_pct);
+      } else if (prev.strategy === "bollinger_reversion") {
+        next.bollinger_window = String(p.window ?? prev.bollinger_window);
+        next.num_std = String(p.num_std ?? prev.num_std);
+      } else if (prev.strategy === "turtle_breakout") {
+        next.entry_window = String(p.entry_window ?? prev.entry_window);
+        next.exit_window = String(p.exit_window ?? prev.exit_window);
       } else {
-        next.lookback_window = String(row.params.lookback_window ?? prev.lookback_window);
-        next.threshold_pct = String(row.params.threshold_pct ?? prev.threshold_pct);
+        next.rsi_window = String(p.rsi_window ?? prev.rsi_window);
+        next.oversold = String(p.oversold ?? prev.oversold);
+        next.overbought = String(p.overbought ?? prev.overbought);
       }
       return next;
     });
@@ -592,7 +629,7 @@ export default function BacktestPage() {
                 >
                   {strategies.map((s) => (
                     <option key={s.name} value={s.name}>
-                      {s.name}
+                      {s.label ? `${s.label}（${s.name}）` : s.name}
                     </option>
                   ))}
                 </select>
@@ -606,13 +643,43 @@ export default function BacktestPage() {
                     <input inputMode="numeric" value={form.slow_window} onChange={(e) => setField("slow_window", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]" />
                   </Field>
                 </>
-              ) : (
+              ) : form.strategy === "MOMENTUM" ? (
                 <>
                   <Field label="回看窗口(日)" error={errors.lookback_window}>
                     <input inputMode="numeric" value={form.lookback_window} onChange={(e) => setField("lookback_window", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]" />
                   </Field>
                   <Field label="动量阈值(%)" error={errors.threshold_pct}>
                     <input inputMode="decimal" value={form.threshold_pct} onChange={(e) => setField("threshold_pct", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]" />
+                  </Field>
+                </>
+              ) : form.strategy === "bollinger_reversion" ? (
+                <>
+                  <Field label="布林窗口(日)" error={errors.bollinger_window}>
+                    <input inputMode="numeric" value={form.bollinger_window} onChange={(e) => setField("bollinger_window", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]" />
+                  </Field>
+                  <Field label="标准差倍数" error={errors.num_std}>
+                    <input inputMode="decimal" value={form.num_std} onChange={(e) => setField("num_std", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]" />
+                  </Field>
+                </>
+              ) : form.strategy === "turtle_breakout" ? (
+                <>
+                  <Field label="入场窗口(日)" error={errors.entry_window}>
+                    <input inputMode="numeric" value={form.entry_window} onChange={(e) => setField("entry_window", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]" />
+                  </Field>
+                  <Field label="离场窗口(日)" error={errors.exit_window}>
+                    <input inputMode="numeric" value={form.exit_window} onChange={(e) => setField("exit_window", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]" />
+                  </Field>
+                </>
+              ) : (
+                <>
+                  <Field label="RSI 窗口(日)" error={errors.rsi_window}>
+                    <input inputMode="numeric" value={form.rsi_window} onChange={(e) => setField("rsi_window", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]" />
+                  </Field>
+                  <Field label="超卖阈值" error={errors.oversold}>
+                    <input inputMode="decimal" value={form.oversold} onChange={(e) => setField("oversold", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]" />
+                  </Field>
+                  <Field label="超买阈值" error={errors.overbought}>
+                    <input inputMode="decimal" value={form.overbought} onChange={(e) => setField("overbought", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]" />
                   </Field>
                 </>
               )}

@@ -78,7 +78,13 @@ def test_backtest_api_full_chain_and_no_ledger_pollution():
 
     strategies = client.get("/api/v1/backtest/strategies")
     assert strategies.status_code == 200
-    assert {s["name"] for s in strategies.json()} == {"MA_CROSS", "MOMENTUM"}
+    assert {s["name"] for s in strategies.json()} == {
+        "MA_CROSS",
+        "MOMENTUM",
+        "bollinger_reversion",
+        "turtle_breakout",
+        "rsi_reversion",
+    }
     assert all(s["parameters"] for s in strategies.json())
 
     # Reject unknown params / code strings (no eval/exec).

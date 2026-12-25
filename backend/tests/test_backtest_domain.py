@@ -45,16 +45,36 @@ def make_bars(
 
 
 def test_strategy_whitelist_and_params():
-    assert set(STRATEGY_SCHEMAS) == {"MA_CROSS", "MOMENTUM"}
+    assert set(STRATEGY_SCHEMAS) == {
+        "MA_CROSS",
+        "MOMENTUM",
+        "bollinger_reversion",
+        "turtle_breakout",
+        "rsi_reversion",
+    }
     assert validate_backtest_params("MA_CROSS", {"fast_window": 3, "slow_window": 5}) == {
         "fast_window": 3,
         "slow_window": 5,
     }
     assert validate_backtest_params("MOMENTUM", {}) == {"lookback_window": 10, "threshold_pct": 2.0}
+    assert validate_backtest_params("bollinger_reversion", {}) == {"window": 20, "num_std": 2.0}
+    assert validate_backtest_params("turtle_breakout", {}) == {
+        "entry_window": 20,
+        "exit_window": 10,
+    }
+    assert validate_backtest_params("rsi_reversion", {}) == {
+        "rsi_window": 14,
+        "oversold": 30.0,
+        "overbought": 70.0,
+    }
     with pytest.raises(ValueError, match="不支持参数|不支持的策略"):
         validate_backtest_params("MA_CROSS", {"code": "eval('1')"})
     with pytest.raises(ValueError, match="fast_window 必须小于"):
         validate_backtest_params("MA_CROSS", {"fast_window": 10, "slow_window": 5})
+    with pytest.raises(ValueError, match="exit_window 必须小于"):
+        validate_backtest_params("turtle_breakout", {"entry_window": 10, "exit_window": 20})
+    with pytest.raises(ValueError, match="oversold 必须小于"):
+        validate_backtest_params("rsi_reversion", {"oversold": 50, "overbought": 50})
     with pytest.raises(ValueError, match="不支持的策略"):
         validate_backtest_params("CUSTOM_EVAL", {})
 

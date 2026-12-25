@@ -17,6 +17,7 @@ from app.domain.backtest import (
 
 class StrategyOut(BaseModel):
     name: str
+    label: str | None = None
     description: str
     parameters: dict[str, Any]
 

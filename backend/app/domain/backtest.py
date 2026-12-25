@@ -55,6 +55,9 @@ DEFAULT_FEE_MODEL: dict[str, Any] = {
 class StrategyName(StrEnum):
     MA_CROSS = "MA_CROSS"
     MOMENTUM = "MOMENTUM"
+    BOLLINGER_REVERSION = "bollinger_reversion"
+    TURTLE_BREAKOUT = "turtle_breakout"
+    RSI_REVERSION = "rsi_reversion"
 
 
 class RebalanceFreq(StrEnum):
@@ -75,6 +78,7 @@ class GridSortBy(StrEnum):
 
 STRATEGY_SCHEMAS: dict[str, dict[str, Any]] = {
     StrategyName.MA_CROSS.value: {
+        "label": "双均线交叉",
         "description": "双均线交叉：快线上穿慢线满仓，下穿清仓（T 日收盘信号，T+1 开盘成交）。",
         "parameters": {
             "fast_window": {"type": "integer", "minimum": 2, "maximum": 60, "default": 5},
@@ -82,10 +86,42 @@ STRATEGY_SCHEMAS: dict[str, dict[str, Any]] = {
         },
     },
     StrategyName.MOMENTUM.value: {
+        "label": "N 日动量突破",
         "description": "N 日动量突破：过去 N 日涨幅达到阈值满仓，否则清仓（T+1 开盘成交）。",
         "parameters": {
             "lookback_window": {"type": "integer", "minimum": 2, "maximum": 120, "default": 10},
             "threshold_pct": {"type": "number", "minimum": 0.1, "maximum": 100, "default": 2.0},
+        },
+    },
+    StrategyName.BOLLINGER_REVERSION.value: {
+        "label": "布林带均值回归",
+        "description": (
+            "布林带均值回归：收盘跌破下轨买入，回升突破中轨卖出（T 日收盘信号，T+1 开盘成交）。"
+        ),
+        "parameters": {
+            "window": {"type": "integer", "minimum": 5, "maximum": 120, "default": 20},
+            "num_std": {"type": "number", "minimum": 0.5, "maximum": 5.0, "default": 2.0},
+        },
+    },
+    StrategyName.TURTLE_BREAKOUT.value: {
+        "label": "海龟唐奇安通道突破",
+        "description": (
+            "海龟唐奇安通道突破：收盘突破前 N 日最高价买入，跌破前 M 日最低价卖出（T+1 开盘成交）。"
+        ),
+        "parameters": {
+            "entry_window": {"type": "integer", "minimum": 5, "maximum": 120, "default": 20},
+            "exit_window": {"type": "integer", "minimum": 2, "maximum": 120, "default": 10},
+        },
+    },
+    StrategyName.RSI_REVERSION.value: {
+        "label": "RSI 超买超卖",
+        "description": (
+            "RSI 超买超卖：RSI 下穿超卖阈值后拐头买入，上穿超买阈值卖出（T+1 开盘成交）。"
+        ),
+        "parameters": {
+            "rsi_window": {"type": "integer", "minimum": 2, "maximum": 60, "default": 14},
+            "oversold": {"type": "number", "minimum": 1, "maximum": 50, "default": 30.0},
+            "overbought": {"type": "number", "minimum": 50, "maximum": 99, "default": 70.0},
         },
     },
 }
@@ -203,6 +239,13 @@ def validate_backtest_params(strategy: str, params: dict[str, Any]) -> dict[str,
         result[key] = int(value) if spec["type"] == "integer" else float(value)
     if strategy == StrategyName.MA_CROSS.value and result["fast_window"] >= result["slow_window"]:
         raise ValueError("fast_window 必须小于 slow_window")
+    if (
+        strategy == StrategyName.TURTLE_BREAKOUT.value
+        and result["exit_window"] >= result["entry_window"]
+    ):
+        raise ValueError("exit_window 必须小于 entry_window")
+    if strategy == StrategyName.RSI_REVERSION.value and result["oversold"] >= result["overbought"]:
+        raise ValueError("oversold 必须小于 overbought")
     return result
 
 
@@ -276,8 +319,59 @@ def validate_fee_model(
     return merged
 
 
-def generate_signal(strategy: str, params: dict[str, Any], visible_closes: list[float]) -> int:
-    """Return target exposure (1=long, 0=flat) using ONLY visible (point-in-time) closes."""
+def _rsi_series(closes: Sequence[float], period: int) -> list[float] | None:
+    """Simple average-gain/loss RSI series (Wilder's smoothing); None if not enough data."""
+    if period < 1 or len(closes) < period + 1:
+        return None
+    gains: list[float] = []
+    losses: list[float] = []
+    for i in range(1, len(closes)):
+        delta = closes[i] - closes[i - 1]
+        gains.append(max(delta, 0.0))
+        losses.append(max(-delta, 0.0))
+    # Wilder smoothing seeded with the first `period` simple averages.
+    avg_gain = sum(gains[:period]) / period
+    avg_loss = sum(losses[:period]) / period
+
+    def _rsi(g: float, l: float) -> float:  # noqa: E741
+        if l == 0.0:
+            return 100.0 if g > 0 else 50.0
+        rs = g / l
+        return 100.0 - (100.0 / (1.0 + rs))
+
+    values = [_rsi(avg_gain, avg_loss)]
+    for i in range(period, len(gains)):
+        avg_gain = (avg_gain * (period - 1) + gains[i]) / period
+        avg_loss = (avg_loss * (period - 1) + losses[i]) / period
+        values.append(_rsi(avg_gain, avg_loss))
+    return values
+
+
+def _bollinger_bands(
+    window_closes: Sequence[float], window: int, num_std: float
+) -> tuple[float, float, float] | None:
+    """Return (mid, upper, lower) for the trailing `window` closes, or None if insufficient."""
+    if window < 1 or len(window_closes) < window:
+        return None
+    sample = list(window_closes[-window:])
+    mid = sum(sample) / window
+    variance = sum((c - mid) ** 2 for c in sample) / window
+    std = math.sqrt(variance)
+    return mid, mid + num_std * std, mid - num_std * std
+
+
+def generate_signal(
+    strategy: str,
+    params: dict[str, Any],
+    visible_closes: list[float],
+    visible_highs: list[float] | None = None,
+    visible_lows: list[float] | None = None,
+) -> int:
+    """Return target exposure (1=long, 0=flat) using ONLY visible (point-in-time) bars.
+
+    ``visible_highs`` / ``visible_lows`` are optional and default to the visible closes so
+    close-only strategies (and legacy callers) keep working unchanged.
+    """
     if strategy == StrategyName.MA_CROSS.value:
         fast, slow = int(params["fast_window"]), int(params["slow_window"])
         if len(visible_closes) < slow:
@@ -295,6 +389,61 @@ def generate_signal(strategy: str, params: dict[str, Any], visible_closes: list[
             return 0
         change_pct = (visible_closes[-1] - base) / base * 100
         return 1 if change_pct >= threshold else 0
+    if strategy == StrategyName.BOLLINGER_REVERSION.value:
+        window = int(params["window"])
+        num_std = float(params["num_std"])
+        bands = _bollinger_bands(visible_closes, window, num_std)
+        if bands is None:
+            return 0
+        _mid, _upper, lower = bands
+        close = visible_closes[-1]
+        # Mean reversion: long while the close is dislocated below the lower band; exit once the
+        # close recovers back to/above the band (stateless target exposure).
+        return 1 if close < lower else 0
+    if strategy == StrategyName.TURTLE_BREAKOUT.value:
+        entry = int(params["entry_window"])
+        exit_window = int(params["exit_window"])
+        highs = visible_highs if visible_highs is not None else visible_closes
+        lows = visible_lows if visible_lows is not None else visible_closes
+        n = len(visible_closes)
+        if n < entry + 1 or len(highs) < entry + 1 or len(lows) < exit_window + 1:
+            return 0
+        close = visible_closes[-1]
+        # Exit: close breaks below the prior M-day Donchian low -> flat.
+        prior_low = min(lows[-exit_window - 1 : -1])
+        if close < prior_low:
+            return 0
+        # Entry: a close broke above the prior N-day high within the last `exit_window` bars.
+        # Scanning the visible history keeps the signal stateless (no carried position state).
+        lookback = min(exit_window, n - entry)
+        for j in range(n - lookback, n + 1):
+            if j < entry + 1:
+                continue
+            prior_high = max(highs[j - entry - 1 : j - 1])
+            if visible_closes[j - 1] > prior_high:
+                return 1
+        return 0
+    if strategy == StrategyName.RSI_REVERSION.value:
+        period = int(params["rsi_window"])
+        oversold = float(params["oversold"])
+        overbought = float(params["overbought"])
+        series = _rsi_series(visible_closes, period)
+        if series is None:
+            return 0
+        current = series[-1]
+        # Exit: RSI pushes up to/above the overbought threshold -> flat.
+        if current >= overbought:
+            return 0
+        # Entry/hold: long while the oversold zone was hit and RSI has not yet reached overbought.
+        if current <= oversold:
+            return 1
+        # Scan back: if RSI dipped into oversold recently and hasn't reached overbought, stay long.
+        for value in reversed(series[:-1]):
+            if value <= oversold:
+                return 1
+            if value >= overbought:
+                return 0
+        return 0
     raise ValueError(f"不支持的策略: {strategy}")
 
 
@@ -574,6 +723,8 @@ def run_backtest(
     prev_date: date | None = None
     pending_target: int | None = None
     visible_closes: list[float] = []
+    visible_highs: list[float] = []
+    visible_lows: list[float] = []
     equity_curve: list[dict[str, Any]] = []
     trades: list[SimulatedTrade] = []
     blocked: list[SimulatedBlock] = []
@@ -627,7 +778,11 @@ def run_backtest(
 
         # Signal at T close from strictly visible bars only (no future bars).
         visible_closes.append(bar.close)
-        pending_target = generate_signal(strategy, validated, visible_closes)
+        visible_highs.append(bar.high)
+        visible_lows.append(bar.low)
+        pending_target = generate_signal(
+            strategy, validated, visible_closes, visible_highs, visible_lows
+        )
         equity = cash + position * bar.close
         equity_curve.append(
             {
@@ -716,6 +871,19 @@ DEFAULT_PARAM_GRIDS: dict[str, dict[str, list[Any]]] = {
     StrategyName.MOMENTUM.value: {
         "lookback_window": [5, 10, 20],
         "threshold_pct": [1.0, 2.0, 5.0],
+    },
+    StrategyName.BOLLINGER_REVERSION.value: {
+        "window": [10, 20, 30],
+        "num_std": [1.5, 2.0, 2.5],
+    },
+    StrategyName.TURTLE_BREAKOUT.value: {
+        "entry_window": [10, 20, 30],
+        "exit_window": [5, 10, 15],
+    },
+    StrategyName.RSI_REVERSION.value: {
+        "rsi_window": [6, 14, 21],
+        "oversold": [20.0, 30.0, 40.0],
+        "overbought": [60.0, 70.0, 80.0],
     },
 }
 
@@ -1482,6 +1650,8 @@ def _run_rebalanced_portfolio(
     last_buy_date: dict[int, date | None] = dict.fromkeys(security_ids)
     last_close: dict[int, float | None] = dict.fromkeys(security_ids)
     visible_closes: dict[int, list[float]] = {sid: [] for sid in security_ids}
+    visible_highs: dict[int, list[float]] = {sid: [] for sid in security_ids}
+    visible_lows: dict[int, list[float]] = {sid: [] for sid in security_ids}
     realized_pnl: dict[int, float] = dict.fromkeys(security_ids, 0.0)
     trades_by_sid: dict[int, list[SimulatedTrade]] = {sid: [] for sid in security_ids}
     per_symbol_curves: dict[int, list[dict[str, Any]]] = {sid: [] for sid in security_ids}
@@ -1520,13 +1690,22 @@ def _run_rebalanced_portfolio(
 
         for sid, bar in bars_today.items():
             visible_closes[sid].append(bar.close)
+            visible_highs[sid].append(bar.high)
+            visible_lows[sid].append(bar.low)
             last_close[sid] = bar.close
 
         if day in schedule:
             active = [
                 sid
                 for sid in security_ids
-                if generate_signal(strategy, params, visible_closes[sid]) == 1
+                if generate_signal(
+                    strategy,
+                    params,
+                    visible_closes[sid],
+                    visible_highs[sid],
+                    visible_lows[sid],
+                )
+                == 1
             ]
             active_total = sum(normalized_weights[sid] for sid in active)
             if active and active_total > 0:

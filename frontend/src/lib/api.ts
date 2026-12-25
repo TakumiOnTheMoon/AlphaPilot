@@ -1462,7 +1462,12 @@ export function markAlertEventRead(eventId: number): Promise<AlertEvent> {
 
 // ---- Phase G: deterministic strategy backtest ----
 
-export type BacktestStrategy = "MA_CROSS" | "MOMENTUM";
+export type BacktestStrategy =
+  | "MA_CROSS"
+  | "MOMENTUM"
+  | "bollinger_reversion"
+  | "turtle_breakout"
+  | "rsi_reversion";
 
 export type RebalanceFreq = "none" | "monthly" | "quarterly";
 
@@ -1474,6 +1479,7 @@ export const REBALANCE_FREQ_LABELS: Record<RebalanceFreq, string> = {
 
 export interface StrategyDefinition {
   name: BacktestStrategy;
+  label?: string | null;
   description: string;
   parameters: Record<string, { type: string; minimum: number; maximum: number; default: number }>;
 }

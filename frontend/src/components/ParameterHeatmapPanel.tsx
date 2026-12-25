@@ -53,11 +53,26 @@ export default function ParameterHeatmapPanel({ securities }: { securities: Secu
       setYParam("slow_window");
       setXValues("3,5,8");
       setYValues("10,20,30");
-    } else {
+    } else if (next === "MOMENTUM") {
       setXParam("lookback_window");
       setYParam("threshold_pct");
       setXValues("5,10,15");
       setYValues("1,2,3");
+    } else if (next === "bollinger_reversion") {
+      setXParam("window");
+      setYParam("num_std");
+      setXValues("10,20,30");
+      setYValues("1.5,2,2.5");
+    } else if (next === "turtle_breakout") {
+      setXParam("entry_window");
+      setYParam("exit_window");
+      setXValues("10,20,30");
+      setYValues("5,10,15");
+    } else {
+      setXParam("rsi_window");
+      setYParam("oversold");
+      setXValues("6,14,21");
+      setYValues("20,30,40");
     }
   }
 
@@ -115,8 +130,11 @@ export default function ParameterHeatmapPanel({ securities }: { securities: Secu
         <label className="text-xs">
           <span className="mb-1 block text-slate-500">策略</span>
           <select data-testid="heatmap-strategy" value={strategy} onChange={(e) => changeStrategy(e.target.value as BacktestStrategy)} className={inputClass}>
-            <option value="MA_CROSS">MA_CROSS</option>
-            <option value="MOMENTUM">MOMENTUM</option>
+            <option value="MA_CROSS">MA_CROSS · 双均线交叉</option>
+            <option value="MOMENTUM">MOMENTUM · N 日动量突破</option>
+            <option value="bollinger_reversion">bollinger_reversion · 布林带均值回归</option>
+            <option value="turtle_breakout">turtle_breakout · 海龟通道突破</option>
+            <option value="rsi_reversion">rsi_reversion · RSI 超买超卖</option>
           </select>
         </label>
         <label className="text-xs">
