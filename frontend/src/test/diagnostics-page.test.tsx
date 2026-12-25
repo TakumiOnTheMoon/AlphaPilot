@@ -68,6 +68,41 @@ describe("Phase Y diagnostics page", () => {
           notice: "轻量自闭环运维诊断",
         });
       }
+      if (url.includes("/api/v1/research/analytics/leaderboard")) {
+        return jsonResponse({
+          sort_by: "trend_score",
+          order: "desc",
+          tag: null,
+          limit: 50,
+          total: 0,
+          items: [],
+          notice: "诊断",
+        });
+      }
+      if (url.includes("/api/v1/system/diagnostics/events")) {
+        return jsonResponse({
+          items: summary.recent_events,
+          total: 1,
+          limit: 20,
+          offset: 0,
+          next_offset: null,
+          severity: null,
+          source: null,
+          event_type: null,
+          notice: "轻量自闭环运维诊断",
+        });
+      }
+      if (url.includes("/api/v1/system/diagnostics/jobs")) {
+        return jsonResponse({
+          items: [],
+          total: 0,
+          limit: 10,
+          offset: 0,
+          job_name: null,
+          status: null,
+          notice: "轻量自闭环运维诊断",
+        });
+      }
       if (url.includes("/api/v1/system/diagnostics/summary")) {
         return jsonResponse(summary);
       }

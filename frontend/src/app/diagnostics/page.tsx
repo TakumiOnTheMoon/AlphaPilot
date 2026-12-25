@@ -9,8 +9,12 @@ import {
   ApiError,
   cleanupDiagnostics,
   fetchAuthMe,
+  fetchDiagnosticEvents,
+  fetchDiagnosticJobs,
   fetchDiagnosticsSummary,
   type AuthMe,
+  type DiagnosticEventItem,
+  type DiagnosticJobItem,
   type DiagnosticsSummary,
 } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
@@ -47,21 +51,34 @@ export default function DiagnosticsPage() {
     }
   }
 
+  const [events, setEvents] = useState<DiagnosticEventItem[]>([]);
+  const [nextEventOffset, setNextEventOffset] = useState<number | null>(null);
+  const [eventTotal, setEventTotal] = useState(0);
+  const [jobs, setJobs] = useState<DiagnosticJobItem[]>([]);
+  const [loadingMore, setLoadingMore] = useState(false);
+
   const load = useCallback(
     async (showLoading = true) => {
       if (showLoading) setState("loading");
       setError(null);
       try {
-        const [summary, me] = await Promise.all([
-          fetchDiagnosticsSummary({
+        const [summary, me, ev, jb] = await Promise.all([
+          fetchDiagnosticsSummary(),
+          fetchAuthMe().catch(() => null),
+          fetchDiagnosticEvents({
             severity: severity || undefined,
             source: source || undefined,
-            limit: 30,
+            limit: 20,
+            offset: 0,
           }),
-          fetchAuthMe().catch(() => null),
+          fetchDiagnosticJobs({ limit: 10, offset: 0 }),
         ]);
         setData(summary);
         setAuth(me);
+        setEvents(ev.items);
+        setNextEventOffset(ev.next_offset);
+        setEventTotal(ev.total);
+        setJobs(jb.items);
         setState("ok");
       } catch (err) {
         setError(errText(err));
@@ -70,6 +87,27 @@ export default function DiagnosticsPage() {
     },
     [severity, source],
   );
+
+  async function loadMoreEvents() {
+    if (nextEventOffset === null) return;
+    setLoadingMore(true);
+    try {
+      const res = await fetchDiagnosticEvents({
+        severity: severity || undefined,
+        source: source || undefined,
+        limit: 20,
+        offset: nextEventOffset,
+      });
+      setEvents((prev) => [...prev, ...res.items]);
+      setNextEventOffset(res.next_offset);
+      setEventTotal(res.total);
+    } catch (err) {
+      setNotice(errText(err));
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
 
   useEffect(() => {
     void load();
@@ -154,18 +192,28 @@ export default function DiagnosticsPage() {
           <section className="mb-4 rounded-xl border border-slate-200 p-3 dark:border-white/10">
             <div className="mb-2 flex flex-wrap items-center gap-2">
               <h2 className="text-sm font-medium">近期异常事件</h2>
-              <select
-                data-testid="diagnostics-severity"
-                value={severity}
-                onChange={(e) => setSeverity(e.target.value)}
-                className="rounded border border-slate-300 px-2 py-1 text-xs dark:border-white/10 dark:bg-white/[0.04]"
-              >
-                <option value="">全部级别</option>
-                <option value="info">info</option>
-                <option value="warning">warning</option>
-                <option value="error">error</option>
-                <option value="critical">critical</option>
-              </select>
+              <div className="flex flex-wrap items-center gap-1" data-testid="diagnostics-severity-pills">
+                {[
+                  { value: "", label: "全部" },
+                  { value: "info", label: "info" },
+                  { value: "warning", label: "warning" },
+                  { value: "critical", label: "critical" },
+                ].map((pill) => (
+                  <button
+                    key={pill.value || "all"}
+                    type="button"
+                    data-testid={`severity-pill-${pill.value || "all"}`}
+                    onClick={() => setSeverity(pill.value)}
+                    className={`rounded-full px-2.5 py-0.5 text-xs transition-colors ${
+                      severity === pill.value
+                        ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                        : "border border-slate-300 text-slate-600 hover:bg-slate-100 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/[0.06]"
+                    }`}
+                  >
+                    {pill.label}
+                  </button>
+                ))}
+              </div>
               <input
                 data-testid="diagnostics-source"
                 value={source}
@@ -232,7 +280,7 @@ export default function DiagnosticsPage() {
               </p>
             )}
 
-            {data.recent_events.length === 0 ? (
+            {events.length === 0 ? (
               <p data-testid="diagnostics-events-empty" className="text-xs text-slate-500">
                 暂无运行事件。
               </p>
@@ -241,15 +289,15 @@ export default function DiagnosticsPage() {
                 <table data-testid="diagnostics-events-table" className="w-full text-xs">
                   <thead className="text-slate-500">
                     <tr>
-                      <th className="px-2 py-1 text-left">时间</th>
-                      <th className="px-2 py-1 text-left">级别</th>
-                      <th className="px-2 py-1 text-left">类型</th>
-                      <th className="px-2 py-1 text-left">来源</th>
-                      <th className="px-2 py-1 text-left">信息</th>
+                      <th className="px-2 py-1 text-left whitespace-nowrap">时间</th>
+                      <th className="px-2 py-1 text-left whitespace-nowrap">级别</th>
+                      <th className="px-2 py-1 text-left whitespace-nowrap">类型</th>
+                      <th className="px-2 py-1 text-left whitespace-nowrap">来源</th>
+                      <th className="px-2 py-1 text-left whitespace-nowrap">信息</th>
                     </tr>
                   </thead>
                   <tbody className="tabular-nums">
-                    {data.recent_events.map((e) => (
+                    {events.map((e) => (
                       <tr key={e.id} className="border-t border-slate-100 dark:border-white/5">
                         <td className="px-2 py-1 whitespace-nowrap font-mono text-[11px] text-slate-500">
                           {e.created_at ? formatDateTime(e.created_at) : "—"}
@@ -260,6 +308,60 @@ export default function DiagnosticsPage() {
                         <td className="px-2 py-1">{e.event_type}</td>
                         <td className="px-2 py-1 text-slate-500">{e.source}</td>
                         <td className="px-2 py-1">{e.message}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
+              <span className="tabular-nums">已显示 {events.length} / {eventTotal} 条</span>
+              {nextEventOffset !== null && (
+                <button
+                  type="button"
+                  data-testid="diagnostics-load-more"
+                  onClick={() => void loadMoreEvents()}
+                  disabled={loadingMore}
+                  className="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06]"
+                >
+                  {loadingMore ? "加载中…" : "加载更多"}
+                </button>
+              )}
+            </div>
+          </section>
+
+          <section className="mb-4 rounded-xl border border-slate-200 p-3 dark:border-white/10">
+            <h2 className="mb-2 text-sm font-medium">任务运行历史</h2>
+            {jobs.length === 0 ? (
+              <p data-testid="diagnostics-jobs-empty" className="text-xs text-slate-500">
+                暂无任务运行记录。
+              </p>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-white/10">
+                <table data-testid="diagnostics-jobs-table" className="w-full text-xs">
+                  <thead className="text-slate-500">
+                    <tr>
+                      <th className="px-2 py-1 text-left whitespace-nowrap">开始时间</th>
+                      <th className="px-2 py-1 text-left whitespace-nowrap">任务</th>
+                      <th className="px-2 py-1 text-left whitespace-nowrap">状态</th>
+                      <th className="px-2 py-1 text-right whitespace-nowrap">耗时(ms)</th>
+                      <th className="px-2 py-1 text-left">备注</th>
+                    </tr>
+                  </thead>
+                  <tbody className="tabular-nums">
+                    {jobs.map((j) => (
+                      <tr key={j.id} className="border-t border-slate-100 dark:border-white/5">
+                        <td className="px-2 py-1 whitespace-nowrap font-mono text-[11px] text-slate-500">
+                          {j.started_at ? formatDateTime(j.started_at) : "—"}
+                        </td>
+                        <td className="px-2 py-1 whitespace-nowrap">{j.job_name}</td>
+                        <td className="px-2 py-1">
+                          <SeverityBadge severity={j.status} />
+                        </td>
+                        <td className="px-2 py-1 text-right">{j.duration_ms ?? "—"}</td>
+                        <td className="px-2 py-1 text-red-600 dark:text-red-400">
+                          {j.error_message ?? ""}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

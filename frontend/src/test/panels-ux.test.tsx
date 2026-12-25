@@ -49,6 +49,41 @@ describe("U01 diagnostics UX", () => {
           notice: "诊断",
         });
       }
+      if (url.includes("/api/v1/research/analytics/leaderboard")) {
+        return jsonResponse({
+          sort_by: "trend_score",
+          order: "desc",
+          tag: null,
+          limit: 50,
+          total: 0,
+          items: [],
+          notice: "诊断",
+        });
+      }
+      if (url.includes("/api/v1/system/diagnostics/events")) {
+        return jsonResponse({
+          items: summary.recent_events,
+          total: 1,
+          limit: 20,
+          offset: 0,
+          next_offset: null,
+          severity: null,
+          source: null,
+          event_type: null,
+          notice: "诊断",
+        });
+      }
+      if (url.includes("/api/v1/system/diagnostics/jobs")) {
+        return jsonResponse({
+          items: [],
+          total: 0,
+          limit: 10,
+          offset: 0,
+          job_name: null,
+          status: null,
+          notice: "诊断",
+        });
+      }
       if (url.includes("/api/v1/system/diagnostics/summary")) return jsonResponse(summary);
       if (url.includes("/api/v1/auth/me")) return jsonResponse({ auth_required: false, authenticated: false });
       return jsonResponse({});
@@ -68,5 +103,52 @@ describe("U01 diagnostics UX", () => {
     // cancel resets preview
     fireEvent.click(screen.getByTestId("diagnostics-cleanup-confirm-no"));
     expect(screen.queryByTestId("diagnostics-cleanup-confirm")).not.toBeInTheDocument();
+  });
+
+  it("filters events by severity pill and loads more pages", async () => {
+    const events = [
+      { id: 1, event_type: "slow_request", severity: "warning", source: "http", message: "slow 1", payload: {}, created_at: "2026-07-01T00:00:00Z" },
+      { id: 2, event_type: "slow_request", severity: "warning", source: "http", message: "slow 2", payload: {}, created_at: "2026-07-01T01:00:00Z" },
+    ];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/v1/system/diagnostics/events")) {
+        const offset = Number(new URLSearchParams(url.split("?")[1] ?? "").get("offset") ?? "0");
+        const severity = new URLSearchParams(url.split("?")[1] ?? "").get("severity");
+        const rows = severity === "warning" ? events : events.filter((e) => e.severity === "info");
+        return jsonResponse({
+          items: rows.slice(offset, offset + 1),
+          total: rows.length,
+          limit: 1,
+          offset,
+          next_offset: offset + 1 < rows.length ? offset + 1 : null,
+          severity,
+          source: null,
+          event_type: null,
+          notice: "诊断",
+        });
+      }
+      if (url.includes("/api/v1/system/diagnostics/jobs")) {
+        return jsonResponse({ items: [], total: 0, limit: 10, offset: 0, job_name: null, status: null, notice: "诊断" });
+      }
+      if (url.includes("/api/v1/research/analytics/leaderboard")) {
+        return jsonResponse({ sort_by: "trend_score", order: "desc", tag: null, limit: 50, total: 0, items: [], notice: "诊断" });
+      }
+      if (url.includes("/api/v1/system/diagnostics/summary")) return jsonResponse(summary);
+      if (url.includes("/api/v1/auth/me")) return jsonResponse({ auth_required: false, authenticated: false });
+      return jsonResponse({});
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<DiagnosticsPage />);
+    await waitFor(() => expect(screen.getByTestId("diagnostics-severity-pills")).toBeInTheDocument());
+    // Click warning pill -> triggers /events?severity=warning
+    fireEvent.click(screen.getByTestId("severity-pill-warning"));
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some((c) => String(c[0]).includes("severity=warning"))).toBe(true),
+    );
+    await waitFor(() => expect(screen.getByTestId("diagnostics-load-more")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("diagnostics-load-more"));
+    await waitFor(() => expect(screen.getByTestId("diagnostics-events-table")).toHaveTextContent("slow 2"));
   });
 });

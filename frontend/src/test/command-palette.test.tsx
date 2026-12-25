@@ -102,4 +102,32 @@ describe("Phase S command palette", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.queryByTestId("command-palette")).toBeNull());
   });
+
+  it("shows quick navigation group and jumps to /diagnostics via keyboard", async () => {
+    stubFetch();
+    render(<CommandPalette />);
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true }));
+    });
+    await waitFor(() => expect(screen.getByTestId("command-quick-group")).toBeInTheDocument());
+    expect(screen.getByTestId("command-item-page-backtest")).toBeInTheDocument();
+    expect(screen.getByTestId("command-item-page-diagnostics")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByTestId("command-input"), { target: { value: "运维诊断" } });
+    await waitFor(() =>
+      expect(screen.getByTestId("command-item-page-diagnostics")).toBeInTheDocument(),
+    );
+    fireEvent.keyDown(screen.getByTestId("command-input"), { key: "ArrowDown" });
+    fireEvent.keyDown(screen.getByTestId("command-input"), { key: "ArrowUp" });
+    fireEvent.keyDown(screen.getByTestId("command-input"), { key: "Enter" });
+    expect(pushSpy).toHaveBeenCalledWith("/diagnostics");
+    expect(screen.queryByTestId("command-palette")).toBeNull();
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true }));
+    });
+    await waitFor(() => expect(screen.getByTestId("command-palette")).toBeInTheDocument());
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("command-palette")).toBeNull());
+  });
 });

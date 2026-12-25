@@ -2897,6 +2897,83 @@ export function fetchDiagnosticsSummary(params?: {
   );
 }
 
+export interface DiagnosticEventItem {
+  id: number;
+  event_type: string;
+  severity: string;
+  source: string;
+  message: string;
+  payload: Record<string, unknown>;
+  created_at: string | null;
+}
+
+export interface DiagnosticEventsResponse {
+  items: DiagnosticEventItem[];
+  total: number;
+  limit: number;
+  offset: number;
+  next_offset: number | null;
+  severity: string | null;
+  source: string | null;
+  event_type: string | null;
+  notice: string;
+}
+
+export interface DiagnosticJobItem {
+  id: number;
+  job_name: string;
+  trigger_type: string;
+  status: string;
+  started_at: string | null;
+  finished_at: string | null;
+  duration_ms: number | null;
+  records_added: number;
+  records_updated: number;
+  error_message: string | null;
+}
+
+export interface DiagnosticJobsResponse {
+  items: DiagnosticJobItem[];
+  total: number;
+  limit: number;
+  offset: number;
+  job_name: string | null;
+  status: string | null;
+  notice: string;
+}
+
+export function fetchDiagnosticEvents(params?: {
+  severity?: string;
+  source?: string;
+  event_type?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<DiagnosticEventsResponse> {
+  const query = new URLSearchParams();
+  if (params?.severity) query.set("severity", params.severity);
+  if (params?.source) query.set("source", params.source);
+  if (params?.event_type) query.set("event_type", params.event_type);
+  if (params?.limit) query.set("limit", String(params.limit));
+  if (params?.offset) query.set("offset", String(params.offset));
+  const qs = query.toString();
+  return getJson<DiagnosticEventsResponse>(`/api/v1/system/diagnostics/events${qs ? `?${qs}` : ""}`);
+}
+
+export function fetchDiagnosticJobs(params?: {
+  job_name?: string;
+  status?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<DiagnosticJobsResponse> {
+  const query = new URLSearchParams();
+  if (params?.job_name) query.set("job_name", params.job_name);
+  if (params?.status) query.set("status", params.status);
+  if (params?.limit) query.set("limit", String(params.limit));
+  if (params?.offset) query.set("offset", String(params.offset));
+  const qs = query.toString();
+  return getJson<DiagnosticJobsResponse>(`/api/v1/system/diagnostics/jobs${qs ? `?${qs}` : ""}`);
+}
+
 export function cleanupDiagnostics(
   retentionDays = 30,
   dryRun = false,

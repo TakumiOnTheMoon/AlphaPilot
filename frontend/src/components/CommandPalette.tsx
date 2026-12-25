@@ -21,17 +21,18 @@ export interface PaletteItem {
 }
 
 const QUICK_PAGES: PaletteItem[] = [
-  { id: "page-home", label: "市场总览", hint: "行情投研", href: "/" },
-  { id: "page-screener", label: "多因子选股", hint: "行情投研", href: "/screener" },
-  { id: "page-watchlist", label: "自选关注", hint: "行情投研", href: "/watchlist" },
-  { id: "page-digest", label: "每日简报", hint: "行情投研", href: "/digest" },
-  { id: "page-securities", label: "标的搜索", hint: "行情投研", href: "/securities" },
-  { id: "page-backtest", label: "回测实验室", hint: "策略验证", href: "/backtest" },
-  { id: "page-alerts", label: "告警中心", hint: "策略验证", href: "/alerts" },
-  { id: "page-portfolio", label: "组合与多账户", hint: "资产账本", href: "/portfolio" },
-  { id: "page-system", label: "系统状态", hint: "系统与安全", href: "/system" },
-  { id: "page-security", label: "安全设置", hint: "系统与安全", href: "/settings/security" },
-  { id: "page-login", label: "登录", hint: "账户", href: "/login" },
+  { id: "page-home", label: "市场总览", hint: "快速跳转", href: "/" },
+  { id: "page-screener", label: "多因子选股", hint: "快速跳转", href: "/screener" },
+  { id: "page-watchlist", label: "自选关注", hint: "快速跳转", href: "/watchlist" },
+  { id: "page-digest", label: "每日简报", hint: "快速跳转", href: "/digest" },
+  { id: "page-securities", label: "标的搜索", hint: "快速跳转", href: "/securities" },
+  { id: "page-backtest", label: "回测实验室", hint: "快速跳转", href: "/backtest" },
+  { id: "page-alerts", label: "告警中心", hint: "快速跳转", href: "/alerts" },
+  { id: "page-portfolio", label: "组合与多账户", hint: "快速跳转", href: "/portfolio" },
+  { id: "page-system", label: "系统状态", hint: "快速跳转", href: "/system" },
+  { id: "page-diagnostics", label: "运维诊断与数据质量巡检", hint: "快速跳转", href: "/diagnostics" },
+  { id: "page-security", label: "安全设置", hint: "快速跳转", href: "/settings/security" },
+  { id: "page-login", label: "登录", hint: "快速跳转", href: "/login" },
 ];
 
 /** Global command palette: Cmd/Ctrl+K, local security search, quick page jumps. */
@@ -210,6 +211,11 @@ export default function CommandPalette() {
           <kbd className="rounded border border-slate-200 px-1.5 py-0.5 text-[10px] text-slate-400 dark:border-white/10">ESC</kbd>
         </div>
         <div className="max-h-[52vh] overflow-y-auto p-1.5">
+          {items.length > 0 && (
+            <div data-testid="command-quick-group" className="px-3 py-1 text-[11px] font-medium text-slate-400">
+              快速跳转
+            </div>
+          )}
           {items.length === 0 ? (
             <div data-testid="command-empty" className="py-8 text-center text-xs text-slate-500">
               无匹配结果
