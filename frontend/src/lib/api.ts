@@ -2900,3 +2900,57 @@ export function cleanupDiagnostics(retentionDays = 30): Promise<DiagnosticsClean
   );
 }
 
+
+// ---- Phase Y Stage 3: stress test ----
+
+export interface StressMetrics {
+  total_return_pct: number | null;
+  annualized_return_pct: number | null;
+  sharpe_ratio: number | null;
+  max_drawdown_pct: number | null;
+  var_95: number | null;
+  cvar_95: number | null;
+}
+
+export interface StressScenario {
+  scenario: string;
+  label: string;
+  before: StressMetrics;
+  after: StressMetrics;
+  equity_curve: number[];
+}
+
+export interface StressDrawdown {
+  start_date: string;
+  trough_date: string;
+  recovery_date: string | null;
+  depth_pct: number;
+  duration_days: number;
+  recovery_days: number | null;
+  recovered: boolean;
+}
+
+export interface StressTestResponse {
+  security_id: number;
+  code: string;
+  name: string;
+  scenarios: StressScenario[];
+  rolling: Array<{
+    index: number;
+    rolling_volatility_pct: number;
+    rolling_sharpe: number;
+    rolling_max_drawdown_pct: number;
+  }>;
+  top_drawdowns: StressDrawdown[];
+  window: number;
+  notice: string;
+}
+
+export function runRiskStressTest(payload: {
+  security_id: number;
+  window?: number;
+  scenarios?: string[];
+}): Promise<StressTestResponse> {
+  return postJson<StressTestResponse>("/api/v1/research/risk/stress-test", payload);
+}
+

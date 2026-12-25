@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { EvidenceBriefCard } from "@/components/EvidenceBriefCard";
 import { KlineChart } from "@/components/KlineChart";
 import ResearchNotesPanel from "@/components/ResearchNotesPanel";
+import RiskStressPanel from "@/components/RiskStressPanel";
 import SymbolAnalyticsCard from "@/components/SymbolAnalyticsCard";
 import { ErrorState, LoadingState, QualityBadge } from "@/components/StateViews";
 import { quoteKey, useRealtimeQuotes } from "@/hooks/useRealtimeQuotes";
@@ -198,6 +199,7 @@ export default function SecurityDetailPage({ params }: { params: { securityId: s
           )}
           <EvidenceBriefCard securityId={sid} />
           <SymbolAnalyticsCard securityId={sid} />
+          <RiskStressPanel securityId={sid} />
           <ResearchNotesPanel securityId={sid} />
         </>
       )}
