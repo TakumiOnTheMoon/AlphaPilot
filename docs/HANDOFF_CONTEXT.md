@@ -1,7 +1,7 @@
 # AlphaPilot 开发交接上下文（Handoff Context）
 
 > **给下一个开发 Agent 的快速接手文档。** 规范优先级仍是：`AGENTS.md > README.md > docs/`；本文件只是导航与现况快照，**不替代**上述规范。
-> 最后更新：2026-12-25；对应 Git：`origin/main` = `d6a2c4a`（Phase X 已推送；线上最新 `deploy-v0.12.0` / 迁移 `0018_auth_sessions_audit`）；当前 **Phase Y 已完成并自动 push**（严格状态机回测、可观测性诊断 0022、压力测试、数据质量巡检；head 升 `0022_request_metrics_and_alerts`）。**Phase Y 自动 push、未打 deploy tag**。
+> 最后更新：2026-12-25；对应 Git：`origin/main` = `32fa4b0`（`deploy-v0.14.0`；迁移 head `0022_request_metrics_and_alerts`）。**Phase Y 已完成并自动 push**；此后按 `AGENTS.md` §6.1 交付了 `F01–F05`、`A01–A05`、`U01–U05`、`B01–B02` 增量迭代（含 stateful_event 全 5 策略、排行榜/热力图/质量巡检 CSV、告警 Dry-Run 与书签、健康探针与错误码、限流与诊断配置、⌘K 与诊断锚点导航等），`main` 已打 `deploy-v0.13.0` / `deploy-v0.14.0`。**不新增 Alembic 迁移（单一 head 0022）**。
 
 ## 0. 一句话现状
 
@@ -10,7 +10,13 @@
 AlphaPilot（面向个人 A 股投资者的研究/行情分析/风险提示/交易记录平台，**不接券商交易接口**）已完成 **Phase A–O** 全部阶段：
 数据基础（Provider 契约 / Mock / 迁移 / 调度 / 质量）→ MVP 研究工作台 → 策略 / 回测 / AI 证据链与 MCP / 提醒 / 账本 → 容器化部署（GitHub Actions 标签触发上线）→ AKShare 合规启用与每日行情同步 → 受控历史回填与风险调整回测（Phase L）→ 券商 CSV 导入与收益归因（Phase M）→ Phase N（CSV 分红/送转 + 行业/基准归因、BaoStock opt-in 双源兜底、ST ±5% 与多标的等权组合回测、可选登录认证 `AUTH_REQUIRED`）→ **Phase O（可选 TOTP 两步验证、可选 Passkey / WebAuthn 登录与安全设置页、账本 FIFO 交易日志统计 + 区间切换 + CSV 导出、`MA_CROSS`/`VOLUME_SPIKE` 告警规则、只读选股器 `/screener`）** → **Phase P（选股器多选一键带入组合回测与单行一键回测/新建告警/相关笔记深链、策略预设 `strategy_presets` 保存/加载/删除、组合风险体检 CR1/CR3/CR5/HHI/回撤 + 月度收益热力图、账本会计恒等式对账 + CSV/JSON 导出、研究笔记按 symbol 筛选与回测结果沉淀为笔记草稿）** → **Phase Q（多账户账本注册表 `portfolio_accounts` 与账户切换/ALL 汇总、个股 `chart-data`（OHLCV + MA5/10/20/60 + 个人 B/S 标记）与原生 SVG `KlineChart.tsx`、确定性每日简报 `daily_digests`（`/digest` 页面 + `/api/v1/digest/*`））** → **Phase R（多因子横截面评分 `factor_score.py` + 筛选方案 `screener_presets`（0015）与 `/screener` 权重/评分/方案 UI、组合定期再平衡 `rebalance_freq` + 回测诊断（收益分布/VaR、滚动 60 日指标、Top 3 回撤）与 SVG 组件、组合/自选相关性矩阵（共同有效交易日对齐）与数据健康度分析就绪度升级）**。
 
-- 最新阶段报告：`docs/reports/PHASE_V_COMPLETION_REPORT.md`（Phase A–V 报告见 `docs/reports/`）；产品/设计规格见 `docs/specs/`
+- 最新阶段报告：`docs/reports/PHASE_W_COMPLETION_REPORT.md` / `PHASE_X_COMPLETION_REPORT.md` / `PHASE_Y_COMPLETION_REPORT.md`（Phase A–Y 报告见 `docs/reports/`）；验收三件套：`docs/PRODUCT_MANUAL.md`、`docs/PROTOTYPES_AND_IA.md`、`docs/reports/INCREMENTAL_TEST_CASES_W_TO_Y.md`
+- 增量交付报告（`AGENTS.md` §6.1）：
+  - F01 `reports/F01_STATEFUL_ALL_AND_QUALITY_HOOK.md`、F02 `reports/F02_ANALYTICS_LEADERBOARD_AND_MIX_EXPORT.md`、F03 `reports/F03_BATCH_STRESS_AND_QUALITY_EXPORT.md`、F04 `reports/F04_BACKTEST_BOOKMARKS_AND_ALERT_DRYRUN.md`、F05 `reports/F05_ANALYTICS_DIFF_AND_HEATMAP_EXPORT.md`
+  - A01 `reports/A01_DIAGNOSTICS_CACHE_AND_MAINTENANCE.md`、A02 `reports/A02_DIAGNOSTICS_PAGINATION_AND_BOUNDS.md`、A03 `reports/A03_CSV_EXPORT_CONSOLIDATION.md`、A04 `reports/A04_RATE_LIMIT_AND_SAFE_CONFIG_CHECK.md`、A05 `reports/A05_HEALTH_PROBES_AND_ERROR_CODES.md`
+  - U01 `reports/U01_PANELS_UX_AND_EMPTY_STATES.md`、U02 `reports/U02_COMMAND_PALETTE_AND_DIAGNOSTICS_FILTERS.md`、U03 `reports/U03_LEADERBOARD_AND_A11Y_POLISH.md`、U04 `reports/U04_SHORTCUT_HELP_AND_CONFIG_CARD.md`、U05 `reports/U05_DIAGNOSTICS_ANCHORS_AND_DIFF_UI.md`
+  - B01 `fix(B01): make seed_mock_idempotent resilient to prior seeding`、B02 `fix(B02): make leaderboard empty-state test resilient to prior snapshots`
+
 - 架构决策：`docs/adr/README.md`（ADR-0001～0009 均 **Approved**，但"批准 ADR ≠ 批准实现全部能力"）
 - 路线图：`docs/roadmap.md`；待用户决策：`docs/research/OPEN_QUESTIONS.md`
 
@@ -105,11 +111,11 @@ npm run test                    # vitest
 npm run build
 ```
 
-**最近一次本地验证结果（Phase Y，全新 PG17 临时 schema）**：
-- Ruff lint/format 通过（196 files formatted）、Mypy 通过（110 source files）
-- Alembic：单一 head `0022_request_metrics_and_alerts`；`upgrade head → downgrade -2 → upgrade head` 往返通过
-- 后端 `pytest -p no:warnings`：**473 passed / 0 skipped / 0 failed**（57.77s）
-- 前端 typecheck 通过、Vitest **49 文件 / 165 项通过**、build 成功（含 `/diagnostics`，14 app 路由 + `_not-found`）
+**最近一次本地验证结果（`deploy-v0.14.0` / `32fa4b0`，全新 PG16 临时 schema）**：
+- Ruff lint/format 通过（**211 files already formatted**）、Mypy 通过（**114 source files**）
+- Alembic：单一 head `0022_request_metrics_and_alerts`（不新增迁移）；`upgrade head` 通过
+- 后端 `pytest -p no:warnings`：**499 passed / 0 skipped / 0 failed**
+- 前端 typecheck 通过、Vitest **55 文件 / 179 项**、build 成功（14 app 路由 + `_not-found`，13 静态页 + 1 动态页）；注：Node 26 下 `backtest_bookmarks_dryrun.test.tsx` 的 `vi.unstubAllGlobals()` 会清空 `window.localStorage`，U06 已做防御性修复
 - CI 配置在 `.github/workflows/ci.yml`（postgres:16-alpine service，自动 `alembic upgrade head` + `pytest -q`，任何 skipped 即失败）
 
 ---
@@ -133,7 +139,7 @@ npm run build
 - **部署方式**：`.github/workflows/deploy.yml`（**`Deploy (AlphaPilot)`**）—— **tag 触发**（`deploy-v*`，推荐）或手动 `workflow_dispatch`；在服务器上用原生 Docker Compose 构建（无 GHCR），SSH 使用 pinned host key + 专用 deploy key；隔离在 `/opt/alphapilot/AlphaPilot` 与 Compose 项目 `alphapilot`，不改动服务器现有 Nginx/Caddy/其他容器/防火墙。
 - **所需 Secrets**：`SERVER_HOST`、`SERVER_KNOWN_HOSTS`、`SSH_PRIVATE_KEY`；可选 vars：`SERVER_USER`、`SERVER_SSH_PORT`、`ALPHAPILOT_REMOTE_DIR`、`BACKEND_BIND_PORT`、`FRONTEND_BIND_PORT`、`NEXT_PUBLIC_API_BASE_URL`。
 - **部署步骤**：checkout → 预检（compose YAML / smoke_test 语法）→ 打包 tarball → SSH 上传解包 → 确保 `.env.production`（不覆盖）→ `docker compose up -d --build` → `alembic upgrade head` → `seed_mock`（幂等）→ smoke test 与容器健康 → 部署隔离校验（PG 不发布端口）。
-- **已发布 tag**：`deploy-v0.1.0` … `deploy-v0.12.0`；`origin/main` 现为 Phase Y 已推送（`d6a2c4a` 基础上 + Phase Y 提交），未打 `deploy-v0.13.0`，迁移 head `0022_request_metrics_and_alerts`；待用户验收后按需打 `deploy-v0.13.0`。
+- **已发布 tag**：`deploy-v0.1.0` … `deploy-v0.14.0`；`origin/main` 现为 `32fa4b0`（含 F01–F05 / A01–A05 / U01–U05 / B01–B02），迁移 head `0022_request_metrics_and_alerts`；`v0.15.0` 迭代包完成后仅 push main、不打 deploy tag，待用户验收后按需发版。
 - 首次部署/升级/备份/回滚/Nginx 反代片段见 `docs/deployment-guide.md`。
 
 ---
@@ -163,7 +169,7 @@ npm run build
 | `docker-compose.yml` / `docker-compose.prod.yml` | 本地 PostgreSQL（可选）/ 生产编排 |
 | `.github/workflows/ci.yml` | CI（backend: PG service + lint/mypy/alembic/pytest；frontend: tsc/vitest/build） |
 | `.github/workflows/deploy.yml` | 标签触发部署（`Deploy (AlphaPilot)`） |
-| `docs/reports/PHASE_R_COMPLETION_REPORT.md` | **Phase R 交付说明（当前最新）** |
+| `docs/reports/PHASE_Y_COMPLETION_REPORT.md` + `reports/F01_…`～`U05_…` | **最新阶段与增量交付说明（当前基线 `deploy-v0.14.0`）** |
 | `docs/reports/PHASE_A_COMPLETION_REPORT.md` … `PHASE_Q_COMPLETION_REPORT.md` | 各阶段交付说明 |
 | `docs/adr/` | ADR-0001～0009（均已 Approved）+ 0100 模板 |
 | `docs/deployment-guide.md` | 部署/升级/备份/回滚/反代 |
