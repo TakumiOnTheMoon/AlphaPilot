@@ -101,6 +101,9 @@
 | [reports/F04_BACKTEST_BOOKMARKS_AND_ALERT_DRYRUN.md](reports/F04_BACKTEST_BOOKMARKS_AND_ALERT_DRYRUN.md) | **F04 交付报告（本地回测书签 + 告警规则 Dry-Run 预览）** |
 | [reports/A04_RATE_LIMIT_AND_SAFE_CONFIG_CHECK.md](reports/A04_RATE_LIMIT_AND_SAFE_CONFIG_CHECK.md) | **A04 交付报告（进程内限流 + 脱敏运行时配置自检）** |
 | [reports/U04_SHORTCUT_HELP_AND_CONFIG_CARD.md](reports/U04_SHORTCUT_HELP_AND_CONFIG_CARD.md) | **U04 交付报告（快捷键速查弹窗 + 诊断配置卡与移动端打磨）** |
+| [reports/F05_ANALYTICS_DIFF_AND_HEATMAP_EXPORT.md](reports/F05_ANALYTICS_DIFF_AND_HEATMAP_EXPORT.md) | **F05 交付报告（单标的快照 Diff 对比 + 参数热力图 CSV 导出）** |
+| [reports/A05_HEALTH_PROBES_AND_ERROR_CODES.md](reports/A05_HEALTH_PROBES_AND_ERROR_CODES.md) | **A05 交付报告（live/ready 探针 + 统一 error_code）** |
+| [reports/U05_DIAGNOSTICS_ANCHORS_AND_DIFF_UI.md](reports/U05_DIAGNOSTICS_ANCHORS_AND_DIFF_UI.md) | **U05 交付报告（诊断页锚点导航 + 书签对比表收口）** |
 | [HANDOFF_CONTEXT.md](HANDOFF_CONTEXT.md) | **开发交接上下文（给下一个开发 Agent 的现状快照/接手步骤）** |
 
 ### Phase A 工程文档（新增）
