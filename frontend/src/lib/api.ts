@@ -3195,6 +3195,76 @@ export async function exportPortfolioMixCsv(payload: PortfolioMixRequest): Promi
 }
 
 
+// ---- F05: single-symbol analytics snapshot diff ----
+
+export interface AnalyticsSnapshotDiffResponse {
+  symbol: string;
+  has_diff: boolean;
+  from_date: string | null;
+  to_date: string | null;
+  before: Record<string, unknown>;
+  after: Record<string, unknown>;
+  delta: Record<string, number | null>;
+  notice: string;
+}
+
+export function fetchAnalyticsSnapshotDiff(
+  symbol: string | number,
+): Promise<AnalyticsSnapshotDiffResponse> {
+  return getJson<AnalyticsSnapshotDiffResponse>(
+    `/api/v1/research/${encodeURIComponent(String(symbol))}/analytics/diff`,
+  );
+}
+
+
+// ---- F05: parameter heatmap CSV export ----
+
+export interface HeatmapExportPayload {
+  security_id: number;
+  strategy: BacktestStrategy;
+  x_param: string;
+  x_values: number[];
+  y_param: string;
+  y_values: number[];
+  metric?: HeatmapMetric;
+}
+
+export async function exportHeatmapCsv(payload: HeatmapExportPayload): Promise<void> {
+  await exportPostCsv("/api/v1/backtest/heatmap/export.csv", payload, "heatmap_export.csv");
+}
+
+async function exportPostCsv(path: string, payload: unknown, filename: string): Promise<void> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    let code = "export_failed";
+    let message = `HTTP ${response.status}`;
+    try {
+      const data = await response.json();
+      code = data?.error?.code ?? data?.detail?.error?.code ?? code;
+      message = data?.error?.message ?? data?.detail?.error?.message ?? message;
+    } catch {
+      /* ignore */
+    }
+    throw new ApiError(message, code, response.status);
+  }
+  const blob = await response.blob();
+  if (typeof URL.createObjectURL !== "function" || typeof document === "undefined") return;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+
 // ---- U04: redacted runtime config self-check ----
 
 export interface RuntimeConfig {

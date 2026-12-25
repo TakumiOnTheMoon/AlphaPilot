@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import ParameterHeatmap from "@/components/ParameterHeatmap";
 import {
   ApiError,
+  exportHeatmapCsv,
   runParamHeatmap,
   type BacktestStrategy,
   type HeatmapMetric,
@@ -42,6 +43,8 @@ export default function ParameterHeatmapPanel({ securities }: { securities: Secu
   const [metric, setMetric] = useState<HeatmapMetric>("sharpe");
   const [data, setData] = useState<ParamHeatmapResponse | null>(null);
   const [busy, setBusy] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   function changeStrategy(next: BacktestStrategy) {
@@ -105,6 +108,33 @@ export default function ParameterHeatmapPanel({ securities }: { securities: Secu
       setError(errText(err));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function onExport() {
+    const xs = parseNumberList(xValues);
+    const ys = parseNumberList(yValues);
+    if (!securityId || xs.length < 2 || xs.length > 6 || ys.length < 2 || ys.length > 6) {
+      setError("请有效生成热力图后再导出 CSV");
+      return;
+    }
+    setExportBusy(true);
+    setError(null);
+    try {
+      await exportHeatmapCsv({
+        security_id: Number(securityId),
+        strategy,
+        x_param: xParam,
+        x_values: xs,
+        y_param: yParam,
+        y_values: ys,
+        metric,
+      });
+      setNotice("网格 CSV 已导出（UTF-8 BOM + 公式注入防护）。");
+    } catch (err) {
+      setError(errText(err));
+    } finally {
+      setExportBusy(false);
     }
   }
 
@@ -174,6 +204,21 @@ export default function ParameterHeatmapPanel({ securities }: { securities: Secu
         >
           {busy ? "计算中…" : "生成热力图"}
         </button>
+        <button
+          type="button"
+          data-testid="heatmap-export-csv"
+          aria-label="导出网格 CSV"
+          onClick={() => void onExport()}
+          disabled={exportBusy}
+          className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06]"
+        >
+          {exportBusy ? "导出中…" : "导出网格 CSV"}
+        </button>
+        {notice && (
+          <span data-testid="heatmap-notice" className="text-xs text-emerald-600 dark:text-emerald-400">
+            {notice}
+          </span>
+        )}
         {error && (
           <span data-testid="param-heatmap-error" className="text-xs text-red-600 dark:text-red-400">
             {error}

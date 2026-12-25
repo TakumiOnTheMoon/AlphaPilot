@@ -16,6 +16,7 @@ from app.api.deps import CurrentUser, get_db, require_auth
 from app.api.schemas import (
     AnalyticsLeaderboardResponse,
     AnalyticsLeaderboardRow,
+    AnalyticsSnapshotDiffResponse,
     BarPoint,
     BarsResponse,
     DataHealthResponse,
@@ -1068,4 +1069,49 @@ def analytics_leaderboard(
         total=len(rows),
         items=rows[:limit],
         notice=ANALYTICS_NOTE,
+    )
+
+
+# ---------- F05: single-symbol analytics snapshot diff ----------
+
+
+@router.get("/research/{symbol}/analytics/diff", response_model=AnalyticsSnapshotDiffResponse)
+def symbol_analytics_diff(
+    symbol: str,
+    from_date: date | None = Query(default=None),
+    to_date: date | None = Query(default=None),
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> AnalyticsSnapshotDiffResponse:
+    """Compare two persisted snapshots of a symbol (defaults to the latest two)."""
+    from app.domain.analytics import compute_snapshot_diff
+
+    security_id = _analytics_symbol(symbol)
+    _expect(security_id, db)
+    stmt = select(SymbolAnalyticsSnapshot).where(SymbolAnalyticsSnapshot.symbol == str(security_id))
+    if from_date is not None:
+        stmt = stmt.where(SymbolAnalyticsSnapshot.as_of_date >= from_date)
+    if to_date is not None:
+        stmt = stmt.where(SymbolAnalyticsSnapshot.as_of_date <= to_date)
+    rows = list(
+        db.execute(stmt.order_by(SymbolAnalyticsSnapshot.as_of_date.desc())).scalars().all()
+    )
+    if len(rows) < 2:
+        return AnalyticsSnapshotDiffResponse(
+            symbol=str(security_id),
+            has_diff=False,
+            from_date=rows[0].as_of_date if rows else None,
+            to_date=rows[0].as_of_date if rows else None,
+        )
+    after, before = rows[0], rows[1]
+    before_metrics = before.metrics_json or {}
+    after_metrics = after.metrics_json or {}
+    return AnalyticsSnapshotDiffResponse(
+        symbol=str(security_id),
+        has_diff=True,
+        from_date=before.as_of_date,
+        to_date=after.as_of_date,
+        before=before_metrics,
+        after=after_metrics,
+        delta=compute_snapshot_diff(before_metrics, after_metrics),
     )

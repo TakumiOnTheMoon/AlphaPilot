@@ -406,3 +406,37 @@ def compute_symbol_analytics(
     )
     result.metrics = result.to_metrics_json()
     return result
+
+
+# ---- F05: snapshot diff (pure, DB-free) ----
+
+DIFF_METRIC_KEYS: tuple[tuple[str, str], ...] = (
+    ("trend_score", "trend_score"),
+    ("sharpe", "sharpe_ratio"),
+    ("annualized_volatility", "annualized_volatility_pct"),
+    ("max_drawdown", "max_drawdown_pct"),
+    ("beta", "beta"),
+    ("rsi", "rsi_14"),
+)
+
+
+def compute_snapshot_diff(
+    before: dict[str, Any] | None, after: dict[str, Any] | None
+) -> dict[str, float | None]:
+    """Compute per-metric ``after - before``; None on either side yields None (safe)."""
+    if not before or not after:
+        return {name: None for name, _ in DIFF_METRIC_KEYS}
+    deltas: dict[str, float | None] = {}
+    for name, key in DIFF_METRIC_KEYS:
+        b = before.get(key)
+        a = after.get(key)
+        if (
+            b is None
+            or a is None
+            or not isinstance(b, (int, float))
+            or not isinstance(a, (int, float))
+        ):
+            deltas[name] = None
+        else:
+            deltas[name] = round(float(a) - float(b), 4)
+    return deltas

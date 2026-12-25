@@ -206,6 +206,17 @@ class SymbolAnalyticsSnapshotRequest(BaseModel):
     benchmark_symbol: str | None = Field(default=None, max_length=32)
 
 
+class AnalyticsSnapshotDiffResponse(BaseModel):
+    symbol: str
+    has_diff: bool = False
+    from_date: date | None = None
+    to_date: date | None = None
+    before: dict[str, Any] = Field(default_factory=dict)
+    after: dict[str, Any] = Field(default_factory=dict)
+    delta: dict[str, float | None] = Field(default_factory=dict)
+    notice: str = "单标的快照差异对比仅基于已入库可信日线，用于研究辅助，不构成投资建议。"
+
+
 class AnalyticsLeaderboardRow(BaseModel):
     symbol: str
     security_id: int | None = None

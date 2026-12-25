@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ApiError,
+  fetchAnalyticsSnapshotDiff,
   fetchSymbolAnalyticsHistory,
   saveSymbolAnalyticsSnapshot,
+  type AnalyticsSnapshotDiffResponse,
   type SymbolAnalyticsHistoryResponse,
   type SymbolAnalyticsSnapshot,
 } from "@/lib/api";
@@ -46,13 +48,18 @@ export default function SymbolAnalyticsCard({ securityId }: { securityId: number
   const [error, setError] = useState<string | null>(null);
   const [benchmark, setBenchmark] = useState("");
   const [trendMetric, setTrendMetric] = useState<TrendMetric>("trend_score");
+  const [diff, setDiff] = useState<AnalyticsSnapshotDiffResponse | null>(null);
 
   const loadHistory = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetchSymbolAnalyticsHistory(securityId, 30, "asc");
+      const [res, diffRes] = await Promise.all([
+        fetchSymbolAnalyticsHistory(securityId, 30, "asc"),
+        fetchAnalyticsSnapshotDiff(securityId).catch(() => null),
+      ]);
       setHistory(res);
+      setDiff(diffRes);
       const items = res.items ?? [];
       setLatest(items.length > 0 ? items[items.length - 1] : null);
     } catch (err) {
@@ -264,7 +271,55 @@ export default function SymbolAnalyticsCard({ securityId }: { securityId: number
           </div>
         </div>
       )}
+
+      {diff?.has_diff && (
+        <div
+          data-testid="analytics-diff-bar"
+          className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-2 text-xs dark:border-white/10"
+        >
+          <span className="font-medium text-slate-500">较上期变化</span>
+          <DiffPill label="趋势" value={diff.delta.trend_score} digits={1} />
+          <DiffPill label="夏普" value={diff.delta.sharpe} digits={2} />
+          <DiffPill label="波动率" value={diff.delta.annualized_volatility} digits={1} suffix="%" />
+          <DiffPill label="回撤" value={diff.delta.max_drawdown} digits={1} suffix="%" />
+          <DiffPill label="Beta" value={diff.delta.beta} digits={2} />
+          <span className="ml-auto text-[11px] text-slate-400">
+            {diff.from_date} → {diff.to_date}
+          </span>
+        </div>
+      )}
     </section>
+  );
+}
+
+function DiffPill({
+  label,
+  value,
+  digits,
+  suffix = "",
+}: {
+  label: string;
+  value: number | null | undefined;
+  digits: number;
+  suffix?: string;
+}) {
+  const cls =
+    value === null || value === undefined
+      ? "text-slate-400"
+      : value > 0
+        ? "text-emerald-600 dark:text-emerald-400"
+        : value < 0
+          ? "text-red-500 dark:text-red-400"
+          : "";
+  return (
+    <span className="rounded-full bg-slate-100 px-2 py-0.5 tabular-nums dark:bg-white/10">
+      <span className="text-slate-500">{label}</span>{" "}
+      <span className={cls}>
+        {value === null || value === undefined
+          ? "—"
+          : `${value > 0 ? "+" : ""}${value.toFixed(digits)}${suffix}`}
+      </span>
+    </span>
   );
 }
 

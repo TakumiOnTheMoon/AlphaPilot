@@ -1279,3 +1279,30 @@ def export_execution_fills_csv(
         for f in getattr(result, "simulated_fills", []) or []
     ]
     return safe_csv_response(f"execution_fills_{sec.code}.csv", headers, rows)
+
+
+# ---- F05: parameter heatmap CSV export ----
+
+
+@router.post("/backtest/heatmap/export.csv")
+def heatmap_export_csv(
+    payload: ParamHeatmapRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> Response:
+    """Flatten the 2D parameter grid into a safe CSV (BOM + formula-injection guard)."""
+    result = param_heatmap(payload, db)
+    headers = ["param_x", "param_y", "sharpe", "total_return", "max_drawdown"]
+    rows = [
+        [
+            cell.get("x"),
+            cell.get("y"),
+            cell.get("sharpe_ratio"),
+            cell.get("total_return_pct"),
+            cell.get("max_drawdown_pct"),
+        ]
+        for cell in result.cells
+    ]
+    return safe_csv_response(
+        f"heatmap_{result.strategy}_{result.x_param}_{result.y_param}.csv", headers, rows
+    )
