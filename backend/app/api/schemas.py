@@ -316,6 +316,8 @@ class LatestSignalsResponse(BaseModel):
     name: str | None = None
     as_of_date: str | None = None
     data_source: str | None = None
+    execution_mode: str = "stateless"
+    methodology_note: str = ""
     items: list[StrategySignalOut] = Field(default_factory=list)
     notice: str
 

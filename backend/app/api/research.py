@@ -1205,10 +1205,21 @@ def analytics_leaderboard_export_csv(
 @router.get("/research/{symbol}/signals/latest", response_model=LatestSignalsResponse)
 def symbol_latest_signals(
     symbol: str,
+    execution_mode: str = Query(default="stateless", pattern="^(stateless|stateful_event)$"),
     db: Session = Depends(get_db),
     _auth: CurrentUser = Depends(require_auth),
 ) -> LatestSignalsResponse:
     """Latest default-parameter target status across all 5 strategies (read-only)."""
+    from app.services.signal_cache import (
+        get_cached_signal,
+        set_cached_signal,
+        signal_cache_key,
+    )
+
+    cache_key = signal_cache_key("latest", [symbol], execution_mode)
+    cached = get_cached_signal(cache_key)
+    if cached is not None:
+        return LatestSignalsResponse(**cached)
     security_id = _analytics_symbol(symbol)
     sec = _expect(security_id, db)
     bars = _trusted_analytics_bars(db, security_id)
@@ -1221,16 +1232,25 @@ def symbol_latest_signals(
         )
         for b in bars
     ]
-    outcome = compute_latest_signals(str(security_id), signal_bars)
-    return LatestSignalsResponse(
+    outcome = compute_latest_signals(str(security_id), signal_bars, execution_mode=execution_mode)
+    methodology_note = (
+        "严格状态机口径：逐 bar 维护真实持仓状态（stateful_event），持仓不因滑窗过期被提前踢出；"
+        if execution_mode == "stateful_event"
+        else "无状态目标仓位口径：每根日线按可见窗口重算目标状态（stateless）；"
+    ) + "仅基于最新可信日线与默认参数，不构成买卖指令。"
+    response = LatestSignalsResponse(
         symbol=outcome.symbol,
         code=sec.code,
         name=sec.name,
         as_of_date=outcome.as_of_date,
         data_source=bars[-1].source if bars else None,
+        execution_mode=execution_mode,
+        methodology_note=methodology_note,
         items=[StrategySignalOut(**item.__dict__) for item in outcome.items],
         notice=LATEST_SIGNALS_NOTICE,
     )
+    set_cached_signal(cache_key, response.model_dump())
+    return response
 
 
 # ---- F07: multi-symbol 5-strategy signal matrix ----
@@ -1316,7 +1336,22 @@ def signal_matrix(
     _auth: CurrentUser = Depends(require_auth),
 ) -> SignalMatrixResponse:
     """Multi-symbol 5-strategy signal matrix with long-resonance ranking (read-only)."""
-    return _signal_matrix_response(payload, db)
+    from app.services.signal_cache import (
+        get_cached_signal,
+        set_cached_signal,
+        signal_cache_key,
+    )
+
+    key_ids = (
+        list(payload.symbols) if payload.symbols else ["__all__" if not payload.tag else "__tag__"]
+    )
+    cache_key = signal_cache_key("matrix", key_ids, payload.execution_mode, tag=payload.tag)
+    cached = get_cached_signal(cache_key)
+    if cached is not None:
+        return SignalMatrixResponse(**cached)
+    response = _signal_matrix_response(payload, db)
+    set_cached_signal(cache_key, response.model_dump())
+    return response
 
 
 @router.post("/research/signals/matrix/export.csv")

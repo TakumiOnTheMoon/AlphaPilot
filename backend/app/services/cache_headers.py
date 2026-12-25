@@ -18,10 +18,12 @@ READONLY_CACHE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"^/api/v1/system/diagnostics/config$"),
     re.compile(r"^/api/v1/research/analytics/leaderboard$"),
     re.compile(r"^/api/v1/research/[^/]+/analytics/diff$"),
+    re.compile(r"^/api/v1/research/[^/]+/signals/latest$"),
 )
 
 NO_STORE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\.csv$"),
+    re.compile(r"^/api/v1/research/signals/matrix/export\.csv$"),
     re.compile(r"^/api/v1/research/alerts/dry-run$"),
     re.compile(r"^/health"),
     re.compile(r"^/ready$"),
