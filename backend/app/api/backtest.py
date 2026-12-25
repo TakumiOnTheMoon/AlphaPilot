@@ -6,11 +6,13 @@ and NEVER triggers broker orders.
 
 from __future__ import annotations
 
+import json
 from dataclasses import asdict
 from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -18,6 +20,9 @@ from app.api.backtest_schemas import (
     BacktestCompareResponse,
     BacktestRunCreate,
     BacktestRunOut,
+    CompareStrategiesRequest,
+    CompareStrategiesResponse,
+    CompareStrategyRowOut,
     FanPointOut,
     GridCandidateOut,
     GridSearchRequest,
@@ -56,11 +61,13 @@ from app.domain.backtest import (
 from app.domain.backtest_analytics import build_backtest_analytics, equity_returns_pct
 from app.domain.backtest_compare import CompareRunInput, build_backtest_comparison
 from app.domain.backtest_robustness import run_monte_carlo, run_walk_forward
+from app.domain.export import render_csv
 from app.domain.portfolio_strategy_backtest import (
     CombineRunInput,
     build_parameter_heatmap,
     combine_strategy_runs,
 )
+from app.domain.strategy_compare import StrategyConfig, compare_strategies_on_symbol
 
 router = APIRouter(tags=["backtest"])
 
@@ -896,3 +903,142 @@ def param_heatmap(
     except ValueError as exc:
         raise _error(422, "validation_error", str(exc)) from exc
     return ParamHeatmapResponse(**result)
+
+
+# ---- Phase X: multi-strategy comparison on a single symbol ----
+
+
+def _compare_strategies(payload: CompareStrategiesRequest, db: Session) -> tuple[Any, Any]:
+    """Shared compute for the JSON + CSV compare-strategies endpoints."""
+    sec = db.get(SecurityMaster, payload.security_id)
+    if sec is None:
+        raise _error(404, "not_found", f"security {payload.security_id} not found")
+    if payload.start_date and payload.end_date and payload.start_date > payload.end_date:
+        raise _error(422, "validation_error", "start_date 不能晚于 end_date")
+    bars = _load_bars(db, payload.security_id, payload.start_date, payload.end_date)
+    configs: list[StrategyConfig] | None = None
+    if payload.strategies:
+        configs = []
+        for item in payload.strategies:
+            try:
+                params = validate_backtest_params(item.strategy.value, item.params)
+            except ValueError as exc:
+                raise _error(422, "validation_error", str(exc)) from exc
+            configs.append(StrategyConfig(strategy=item.strategy.value, params=params))
+    risk_free_rate = _resolve_risk_free_rate(payload.risk_free_rate)
+    try:
+        result = compare_strategies_on_symbol(
+            bars,
+            configs=configs,
+            security_id=payload.security_id,
+            code=sec.code,
+            name=sec.name,
+            start=payload.start_date,
+            end=payload.end_date,
+            initial_cash=payload.initial_cash,
+            fee_rate=payload.fee_rate,
+            slippage_bps=payload.slippage_bps,
+            risk_free_rate=risk_free_rate,
+            data_source=get_settings().market_data_provider,
+            market_rules=payload.market_rules,
+            fee_model=payload.fee_model,
+        )
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
+    return sec, result
+
+
+def _compare_response(result: Any, risk_free_rate: float) -> CompareStrategiesResponse:
+    return CompareStrategiesResponse(
+        security_id=result.security_id,
+        code=result.code,
+        name=result.name,
+        rows=[
+            CompareStrategyRowOut(
+                strategy=r.strategy,
+                label=r.label,
+                params=r.params,
+                execution_model=r.execution_model,
+                caveat=r.caveat,
+                metrics=r.metrics,
+                equity_curve=r.equity_curve,
+                trades=r.trades,
+            )
+            for r in result.rows
+        ],
+        best_sharpe=result.best_sharpe,
+        lowest_drawdown=result.lowest_drawdown,
+        execution_model=result.execution_model,
+        risk_free_rate=risk_free_rate,
+        notice=result.note,
+    )
+
+
+@router.post("/backtest/compare-strategies", response_model=CompareStrategiesResponse)
+def compare_strategies(
+    payload: CompareStrategiesRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> CompareStrategiesResponse:
+    """Compare all whitelisted strategies on one symbol (read-only simulation)."""
+    _sec, result = _compare_strategies(payload, db)
+    return _compare_response(result, _resolve_risk_free_rate(payload.risk_free_rate))
+
+
+@router.post("/backtest/compare-strategies/export.csv")
+def compare_strategies_export_csv(
+    payload: CompareStrategiesRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> Response:
+    """Export the multi-strategy comparison as a formula-safe UTF-8 (BOM) CSV."""
+    sec, result = _compare_strategies(payload, db)
+    headers = [
+        "strategy",
+        "label",
+        "execution_model",
+        "total_return_pct",
+        "annualized_return_pct",
+        "sharpe_ratio",
+        "calmar_ratio",
+        "max_drawdown_pct",
+        "win_rate_pct",
+        "trade_count",
+        "final_cash",
+        "bar_count",
+        "params",
+        "caveat",
+    ]
+    rows = []
+    for r in result.rows:
+        m = r.metrics
+        rows.append(
+            [
+                r.strategy,
+                r.label,
+                r.execution_model,
+                m.get("total_return_pct"),
+                m.get("annualized_return_pct"),
+                m.get("sharpe_ratio"),
+                m.get("calmar_ratio"),
+                m.get("max_drawdown_pct"),
+                m.get("win_rate_pct"),
+                m.get("trade_count"),
+                m.get("final_cash"),
+                m.get("bar_count"),
+                json.dumps(r.params, ensure_ascii=False, sort_keys=True),
+                r.caveat,
+            ]
+        )
+    csv_body = render_csv(headers, rows)
+    # UTF-8 BOM helps spreadsheet apps detect the encoding (content already formula-safe).
+    content = "\ufeff" + csv_body
+    return Response(
+        content=content,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="compare_strategies_{sec.code}.csv"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+        },
+    )

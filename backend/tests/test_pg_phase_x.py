@@ -95,3 +95,42 @@ def test_snapshot_with_benchmark_persists_and_is_idempotent():
     item = next(it for it in hbody["items"] if it["id"] == body["id"])
     assert item["benchmark_symbol"] == "000001"
     assert item["correlation_to_benchmark"] is not None
+
+
+def test_compare_strategies_api_and_csv_export():
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    from app.worker.seed_mock import seed_mock_data
+
+    seed_mock_data()
+    client = TestClient(app)
+    items = client.get("/api/v1/securities", params={"limit": 20}).json()["items"]
+    sec_id = next(i["security_id"] for i in items if i["security_type"] == "stock")
+
+    resp = client.post("/api/v1/backtest/compare-strategies", json={"security_id": sec_id})
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["execution_model"] == "stateless_target_weight"
+    assert len(body["rows"]) == 5
+    for row in body["rows"]:
+        assert row["execution_model"] == "stateless_target_weight"
+        assert row["caveat"]
+        assert "sharpe_ratio" in row["metrics"]
+    assert body["best_sharpe"] in {r["strategy"] for r in body["rows"]}
+
+    # CSV export: UTF-8 BOM + header + 5 rows, formula-safe.
+    csv_resp = client.post(
+        "/api/v1/backtest/compare-strategies/export.csv", json={"security_id": sec_id}
+    )
+    assert csv_resp.status_code == 200, csv_resp.text
+    assert csv_resp.headers["content-type"].startswith("text/csv")
+    text = csv_resp.content.decode("utf-8")
+    assert text.startswith("\ufeff")
+    lines = [ln for ln in text.lstrip("\ufeff").splitlines() if ln]
+    assert lines[0].startswith("strategy,label,execution_model")
+    assert len(lines) == 6  # header + 5 strategies
+
+    # Unknown security -> 404.
+    missing = client.post("/api/v1/backtest/compare-strategies", json={"security_id": 999999})
+    assert missing.status_code == 404

@@ -10,6 +10,7 @@ import PortfolioBacktestPanel from "@/components/PortfolioBacktestPanel";
 import ParameterHeatmapPanel from "@/components/ParameterHeatmapPanel";
 import RobustnessPanel from "@/components/RobustnessPanel";
 import StrategyCombinePanel from "@/components/StrategyCombinePanel";
+import StrategyComparePanel from "@/components/StrategyComparePanel";
 import ReturnDistributionChart from "@/components/ReturnDistributionChart";
 import TopDrawdownsTable from "@/components/TopDrawdownsTable";
 import { EmptyState, ErrorState, LoadingState } from "@/components/StateViews";
@@ -59,7 +60,7 @@ function errText(err: unknown): string {
 export default function BacktestPage() {
   const [state, setState] = useState<LoadState>("loading");
   const [tab, setTab] = useState<
-    "single" | "portfolio" | "robustness" | "combine" | "heatmap"
+    "single" | "portfolio" | "robustness" | "combine" | "heatmap" | "compare"
   >("single");
   const [error, setError] = useState<string | null>(null);
   const [strategies, setStrategies] = useState<StrategyDefinition[]>([]);
@@ -512,6 +513,20 @@ export default function BacktestPage() {
           >
             参数热力图
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "compare"}
+            data-testid="tab-compare"
+            onClick={() => setTab("compare")}
+            className={`rounded px-3 py-1.5 text-sm ${
+              tab === "compare"
+                ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                : "border border-slate-300 dark:border-white/10"
+            }`}
+          >
+            多策略对比
+          </button>
         </div>
       )}
 
@@ -594,6 +609,10 @@ export default function BacktestPage() {
 
       {state === "ok" && tab === "heatmap" && (
         <ParameterHeatmapPanel securities={securities} />
+      )}
+
+      {state === "ok" && tab === "compare" && (
+        <StrategyComparePanel securities={securities} />
       )}
 
       {state === "ok" && tab === "single" && (
@@ -772,6 +791,16 @@ export default function BacktestPage() {
                 <h2 className="text-lg font-medium">
                   回测结果 #{current.id} · {current.strategy_name} · {current.code} {current.name}
                 </h2>
+                {(current.strategy_name === "turtle_breakout" ||
+                  current.strategy_name === "rsi_reversion") && (
+                  <span
+                    data-testid="stateless-approx-badge"
+                    title="无状态近似口径：非跨 bar 持仓状态机，详见「多策略对比」中的口径说明"
+                    className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-200"
+                  >
+                    无状态近似口径
+                  </span>
+                )}
                 <button
                   type="button"
                   data-testid="export-backtest-csv"

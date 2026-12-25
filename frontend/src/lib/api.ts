@@ -2656,5 +2656,77 @@ export function fetchSymbolAnalyticsHistory(
   );
 }
 
+// ---- Phase X: multi-strategy comparison on a single symbol ----
+
+export interface CompareStrategyRow {
+  strategy: BacktestStrategy;
+  label: string;
+  params: Record<string, number>;
+  execution_model: string;
+  caveat: string;
+  metrics: BacktestMetrics;
+  equity_curve: EquityPoint[];
+  trades: SimulatedTrade[];
+}
+
+export interface CompareStrategiesResponse {
+  security_id: number;
+  code: string | null;
+  name: string | null;
+  rows: CompareStrategyRow[];
+  best_sharpe: string | null;
+  lowest_drawdown: string | null;
+  execution_model: string;
+  risk_free_rate: number;
+  notice: string;
+}
+
+export interface CompareStrategiesPayload {
+  security_id: number;
+  start_date?: string;
+  end_date?: string;
+  initial_cash?: number;
+  fee_rate?: number;
+  slippage_bps?: number;
+}
+
+export function compareStrategies(
+  payload: CompareStrategiesPayload,
+): Promise<CompareStrategiesResponse> {
+  return postJson<CompareStrategiesResponse>("/api/v1/backtest/compare-strategies", payload);
+}
+
+export async function exportCompareStrategiesCsv(
+  payload: CompareStrategiesPayload,
+): Promise<void> {
+  const response = await fetch(`${API_BASE}/api/v1/backtest/compare-strategies/export.csv`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    let code = "export_failed";
+    let message = `HTTP ${response.status}`;
+    try {
+      const data = await response.json();
+      code = data?.detail?.error?.code ?? code;
+      message = data?.detail?.error?.message ?? message;
+    } catch {
+      /* ignore */
+    }
+    throw new ApiError(message, code, response.status);
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "compare_strategies.csv";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 
 

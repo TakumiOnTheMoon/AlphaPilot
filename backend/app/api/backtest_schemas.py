@@ -381,3 +381,47 @@ class ParamHeatmapResponse(BaseModel):
     plateau_analysis: dict[str, Any] = Field(default_factory=dict)
     risk_free_rate: float = DEFAULT_RISK_FREE_RATE
     notice: str
+
+
+# ---- Phase X: multi-strategy comparison on a single symbol ----
+
+
+class CompareStrategyConfig(BaseModel):
+    strategy: StrategyName
+    params: dict[str, Any] = Field(default_factory=dict)
+
+
+class CompareStrategiesRequest(BaseModel):
+    security_id: int = Field(ge=1)
+    strategies: list[CompareStrategyConfig] | None = None
+    start_date: date | None = None
+    end_date: date | None = None
+    initial_cash: float = Field(default=100000.0, gt=0, le=100000000.0)
+    fee_rate: float = Field(default=0.0003, ge=0, le=0.05)
+    slippage_bps: float = Field(default=5.0, ge=0, le=500)
+    risk_free_rate: float | None = Field(default=None, ge=0, le=0.2)
+    market_rules: dict[str, Any] = Field(default_factory=dict)
+    fee_model: dict[str, Any] = Field(default_factory=dict)
+
+
+class CompareStrategyRowOut(BaseModel):
+    strategy: str
+    label: str
+    params: dict[str, Any] = Field(default_factory=dict)
+    execution_model: str
+    caveat: str
+    metrics: dict[str, Any] = Field(default_factory=dict)
+    equity_curve: list[dict[str, Any]] = Field(default_factory=list)
+    trades: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class CompareStrategiesResponse(BaseModel):
+    security_id: int
+    code: str | None = None
+    name: str | None = None
+    rows: list[CompareStrategyRowOut] = Field(default_factory=list)
+    best_sharpe: str | None = None
+    lowest_drawdown: str | None = None
+    execution_model: str
+    risk_free_rate: float = DEFAULT_RISK_FREE_RATE
+    notice: str
