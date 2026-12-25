@@ -721,24 +721,22 @@ export default function BacktestPage() {
                   </Field>
                 </>
               )}
-              {(form.strategy === "turtle_breakout" || form.strategy === "rsi_reversion") && (
-                <Field label="执行模式">
-                  <select
-                    data-testid="execution-model-select"
-                    value={form.execution_model}
-                    onChange={(e) =>
-                      setField(
-                        "execution_model",
-                        e.target.value as "stateless_target_weight" | "stateful_event",
-                      )
-                    }
-                    className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
-                  >
-                    <option value="stateless_target_weight">无状态近似（默认）</option>
-                    <option value="stateful_event">严格状态机（逐 bar 持仓）</option>
-                  </select>
-                </Field>
-              )}
+              <Field label="执行模式">
+                <select
+                  data-testid="execution-model-select"
+                  value={form.execution_model}
+                  onChange={(e) =>
+                    setField(
+                      "execution_model",
+                      e.target.value as "stateless_target_weight" | "stateful_event",
+                    )
+                  }
+                  className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]"
+                >
+                  <option value="stateless_target_weight">无状态目标仓位（默认）</option>
+                  <option value="stateful_event">严格状态机（逐 bar 持仓）</option>
+                </select>
+              </Field>
               <Field label="开始日期">
                 <input type="date" value={form.start_date} onChange={(e) => setField("start_date", e.target.value)} className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm dark:border-white/10 dark:bg-white/[0.04]" />
               </Field>
@@ -828,16 +826,21 @@ export default function BacktestPage() {
                 <h2 className="text-lg font-medium">
                   回测结果 #{current.id} · {current.strategy_name} · {current.code} {current.name}
                 </h2>
-                {(current.strategy_name === "turtle_breakout" ||
-                  current.strategy_name === "rsi_reversion") && (
-                  <span
-                    data-testid="stateless-approx-badge"
-                    title="无状态近似口径：非跨 bar 持仓状态机，详见「多策略对比」中的口径说明"
-                    className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-200"
-                  >
-                    无状态近似口径
-                  </span>
-                )}
+                <span
+                  data-testid="execution-model-badge"
+                  title={
+                    current.execution_model === "stateful_event"
+                      ? "严格状态机：逐 bar 维护真实持仓状态，持仓期不被滑窗提前踢出"
+                      : "无状态目标仓位：每 bar 依据可见滑窗独立重算目标仓位"
+                  }
+                  className={`rounded px-2 py-0.5 text-xs font-medium ${
+                    current.execution_model === "stateful_event"
+                      ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200"
+                      : "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300"
+                  }`}
+                >
+                  {current.execution_model === "stateful_event" ? "严格状态机" : "无状态目标仓位"}
+                </span>
                 <button
                   type="button"
                   data-testid="export-backtest-csv"
@@ -905,9 +908,9 @@ export default function BacktestPage() {
                       </div>
                     </div>
                   </div>
-                  {(current.simulated_fills ?? []).length > 0 && (
+                  {(current.simulated_fills ?? []).length > 0 ? (
                     <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-white/10">
-                      <table data-testid="execution-fills-table" className="w-full text-xs">
+                      <table data-testid="execution-fills-table" className="w-full text-xs tabular-nums">
                         <thead className="text-slate-500">
                           <tr>
                             <th className="px-2 py-1 text-left">日期</th>
@@ -919,21 +922,34 @@ export default function BacktestPage() {
                             <th className="px-2 py-1 text-right">已实现盈亏</th>
                           </tr>
                         </thead>
-                        <tbody className="tabular-nums">
+                        <tbody>
                           {(current.simulated_fills ?? []).map((f, idx) => (
-                            <tr key={`${f.date}-${idx}`} className="border-t border-slate-100 dark:border-white/5">
-                              <td className="px-2 py-1">{f.date}</td>
-                              <td className="px-2 py-1">{f.side}</td>
-                              <td className="px-2 py-1 text-right">{f.price}</td>
+                            <tr
+                              key={`${f.date}-${idx}`}
+                              className="border-t border-slate-100 dark:border-white/5"
+                            >
+                              <td className="px-2 py-1 whitespace-nowrap">{f.date}</td>
+                              <td className="px-2 py-1 font-medium">{f.side}</td>
+                              <td className="px-2 py-1 text-right">{f.price.toFixed(2)}</td>
                               <td className="px-2 py-1 text-right">{f.quantity}</td>
-                              <td className="px-2 py-1">{f.reason}</td>
+                              <td className="px-2 py-1">
+                                <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-600 dark:bg-white/10 dark:text-slate-300">
+                                  {f.reason}
+                                </span>
+                              </td>
                               <td className="px-2 py-1 text-right">{f.holding_days ?? "—"}</td>
-                              <td className="px-2 py-1 text-right">{f.realized_pnl ?? "—"}</td>
+                              <td className="px-2 py-1 text-right">
+                                {f.realized_pnl === null ? "—" : f.realized_pnl.toFixed(2)}
+                              </td>
                             </tr>
                           ))}
                         </tbody>
                       </table>
                     </div>
+                  ) : (
+                    <p data-testid="execution-fills-empty" className="rounded-lg border border-dashed border-slate-200 p-3 text-xs text-slate-500 dark:border-white/10">
+                      区间内暂无严格状态机成交；可调整参数或扩大回测区间后重跑。
+                    </p>
                   )}
                   {current.simulated_fills_truncated && (
                     <p className="mt-1 text-[11px] text-slate-500">成交明细已截断至 200 条，导出 CSV 获取完整记录。</p>

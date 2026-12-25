@@ -7,10 +7,10 @@ function errText(err: unknown): string {
   return err instanceof ApiError ? `${err.code}: ${err.message}` : "unknown error";
 }
 
-const SEVERITY_COLORS: Record<string, string> = {
-  critical: "text-red-600 dark:text-red-400",
-  warning: "text-amber-600 dark:text-amber-400",
-  info: "text-slate-500",
+const SEVERITY_BADGE_STYLES: Record<string, string> = {
+  critical: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-200",
+  warning: "bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200",
+  info: "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300",
 };
 
 interface FlatIssue {
@@ -100,9 +100,14 @@ export default function DataQualityAuditPanel() {
 
       {data && (
         <>
-          <div data-testid="dq-summary" className="mb-2 flex flex-wrap gap-3 text-xs">
+          <div data-testid="dq-summary" className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+            {Object.entries(data.summary_counts ?? {}).map(([level, count]) => (
+              <span key={`sev-${level}`} className="rounded border border-slate-200 px-2 py-0.5 tabular-nums dark:border-white/10">
+                {level}: {count}
+              </span>
+            ))}
             {Object.entries(data.by_code).map(([code, count]) => (
-              <span key={code} className="rounded bg-slate-100 px-2 py-0.5 dark:bg-white/10">
+              <span key={code} className="rounded bg-slate-100 px-2 py-0.5 tabular-nums dark:bg-white/10">
                 {code}: {count}
               </span>
             ))}
@@ -143,17 +148,25 @@ export default function DataQualityAuditPanel() {
                     <th className="px-2 py-1 text-left">建议</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="tabular-nums">
                   {flatIssues.map((i, idx) => (
                     <tr
                       key={`${i.symbolId}-${i.issueCode}-${idx}`}
                       className="border-t border-slate-100 dark:border-white/5"
                     >
                       <td className="px-2 py-1">{i.symbolLabel}</td>
-                      <td className="px-2 py-1">{i.tradeDate}</td>
-                      <td className="px-2 py-1">{i.issueCode}</td>
-                      <td className={`px-2 py-1 ${SEVERITY_COLORS[i.severity] ?? ""}`}>
-                        {i.severity}
+                      <td className="px-2 py-1 whitespace-nowrap font-mono text-[11px] text-slate-500">
+                        {i.tradeDate}
+                      </td>
+                      <td className="px-2 py-1 font-mono text-[11px]">{i.issueCode}</td>
+                      <td className="px-2 py-1">
+                        <span
+                          className={`rounded px-1.5 py-0.5 font-mono text-[11px] ${
+                            SEVERITY_BADGE_STYLES[i.severity] ?? SEVERITY_BADGE_STYLES.info
+                          }`}
+                        >
+                          {i.severity}
+                        </span>
                       </td>
                       <td className="px-2 py-1">{i.message}</td>
                       <td className="px-2 py-1">
@@ -161,7 +174,7 @@ export default function DataQualityAuditPanel() {
                           type="button"
                           data-testid="dq-copy-fix"
                           onClick={() => copyFix(i.fixCode, i.symbolLabel)}
-                          className="rounded border border-slate-300 px-2 py-0.5 hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
+                          className="rounded border border-slate-300 px-2 py-0.5 font-mono text-[11px] hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
                         >
                           {i.fixCode}
                         </button>

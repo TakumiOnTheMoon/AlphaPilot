@@ -63,8 +63,15 @@ export default function RiskStressPanel({ securityId }: { securityId: number }) 
         </p>
       )}
 
+      {busy && !data && (
+        <div data-testid="stress-skeleton" className="space-y-2">
+          <div className="h-24 animate-pulse rounded-lg border border-slate-200 bg-slate-100 dark:border-white/10 dark:bg-white/[0.04]" />
+          <div className="h-10 animate-pulse rounded-lg border border-slate-200 bg-slate-100 dark:border-white/10 dark:bg-white/[0.04]" />
+        </div>
+      )}
+
       {!data && !busy && (
-        <p data-testid="stress-empty" className="text-sm text-slate-500">
+        <p data-testid="stress-empty" className="rounded-lg border border-dashed border-slate-200 p-3 text-sm text-slate-500 dark:border-white/10">
           点击「运行压力测试」查看 4 类情景下的抗压能力与回撤来源。
         </p>
       )}
@@ -79,7 +86,12 @@ export default function RiskStressPanel({ securityId }: { securityId: number }) 
                   <th className="px-2 py-1 text-right">总收益(前→后)</th>
                   <th className="px-2 py-1 text-right">夏普(前→后)</th>
                   <th className="px-2 py-1 text-right">最大回撤(前→后)</th>
-                  <th className="px-2 py-1 text-right">VaR95→CVaR95(后)</th>
+                  <th
+                    className="px-2 py-1 text-right"
+                    title="VaR95：日收益左尾 5% 分位；CVaR95：尾部平均损失（通常 CVaR ≤ VaR，负值表示损失）"
+                  >
+                    VaR95→CVaR95(后)
+                  </th>
                 </tr>
               </thead>
               <tbody className="tabular-nums">
@@ -141,8 +153,8 @@ export default function RiskStressPanel({ securityId }: { securityId: number }) 
 
 function RollingChart({ points, label }: { points: number[]; label: string }) {
   const width = 620;
-  const height = 120;
-  const pad = 16;
+  const height = 128;
+  const pad = 20;
   if (points.length < 2) return null;
   const minV = Math.min(...points);
   const maxV = Math.max(...points);

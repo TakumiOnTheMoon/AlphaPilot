@@ -137,9 +137,14 @@ export default function SymbolAnalyticsCard({ securityId }: { securityId: number
       )}
 
       {loading && !latest && (
-        <p data-testid="analytics-loading" className="text-xs text-slate-500">
-          加载中…
-        </p>
+        <div data-testid="analytics-skeleton" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div
+              key={i}
+              className="h-14 animate-pulse rounded-lg border border-slate-200 bg-slate-100 dark:border-white/10 dark:bg-white/[0.04]"
+            />
+          ))}
+        </div>
       )}
 
       {m ? (
@@ -148,7 +153,7 @@ export default function SymbolAnalyticsCard({ securityId }: { securityId: number
             截至 {latest?.as_of_date} · {m.bar_count} 个交易日 · 数据源 {latest?.data_source}
             {latest?.benchmark_symbol ? ` · 基准 ${latest.benchmark_symbol}` : ""}
           </p>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-6">
             <Metric label="年化波动率" value={fmtPct(m.annualized_volatility_pct)} />
             <Metric
               label="Beta"
@@ -264,14 +269,17 @@ export default function SymbolAnalyticsCard({ securityId }: { securityId: number
 }
 
 function Metric({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  const missing = value === "—";
   return (
     <div
-      className="rounded-lg border border-slate-200 p-2 dark:border-white/10"
-      title={hint}
+      className="min-w-0 rounded-lg border border-slate-200 p-2 dark:border-white/10"
+      title={hint ?? (missing ? "当前指标暂无数据（可能缺少基准或样本不足）" : undefined)}
       data-hint={hint}
     >
-      <div className="text-xs text-slate-500">{label}</div>
-      <div className="mt-0.5 font-semibold tabular-nums">{value}</div>
+      <div className="truncate text-xs text-slate-500">{label}</div>
+      <div className={`mt-0.5 truncate font-semibold tabular-nums ${missing ? "text-slate-400" : ""}`}>
+        {value}
+      </div>
     </div>
   );
 }
@@ -286,8 +294,8 @@ function TrendChart({
     value: number;
   }[];
   const width = 640;
-  const height = 140;
-  const pad = 24;
+  const height = 148;
+  const pad = 28;
   if (valid.length < 2) {
     return (
       <p data-testid="trend-chart-empty" className="text-xs text-slate-500">

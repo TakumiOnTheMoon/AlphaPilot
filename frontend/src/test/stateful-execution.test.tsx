@@ -170,6 +170,7 @@ describe("Phase Y stateful execution UI", () => {
     expect(screen.getByTestId("execution-fills-table")).toBeInTheDocument();
     expect(screen.getByText("breakout_entry")).toBeInTheDocument();
     expect(screen.getByText("channel_exit")).toBeInTheDocument();
+    expect(screen.getByTestId("execution-model-badge")).toHaveTextContent("严格状态机");
     // The stats panel shows avg holding days (9) and profit factor (2.5) within the panel.
     const panel = screen.getByTestId("stateful-execution-panel");
     expect(panel).toHaveTextContent("9");

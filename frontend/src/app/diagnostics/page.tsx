@@ -30,6 +30,21 @@ export default function DiagnosticsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [cleaning, setCleaning] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [preview, setPreview] = useState<{ cooldowns: number; events: number } | null>(null);
+
+  async function onDryRun() {
+    setCleaning(true);
+    setNotice(null);
+    try {
+      const res = await cleanupDiagnostics(30, true);
+      setPreview({ cooldowns: res.expired_cooldowns_removed, events: res.old_events_removed });
+      setConfirming(true);
+    } catch (err) {
+      setNotice(errText(err));
+    } finally {
+      setCleaning(false);
+    }
+  }
 
   const load = useCallback(
     async (showLoading = true) => {
@@ -64,10 +79,15 @@ export default function DiagnosticsPage() {
     setNotice(null);
     try {
       const res = await cleanupDiagnostics(30);
-      setNotice(
-        `已清理过期冷却键 ${res.expired_cooldowns_removed} 条、超期运行事件 ${res.old_events_removed} 条。`,
-      );
+      if (res.status === "skipped") {
+        setNotice(`本次清理已跳过（${res.reason ?? "节流/锁保护"}），未删除记录。`);
+      } else {
+        setNotice(
+          `已清理过期冷却键 ${res.expired_cooldowns_removed} 条、超期运行事件 ${res.old_events_removed} 条。`,
+        );
+      }
       setConfirming(false);
+      setPreview(null);
       await load(false);
     } catch (err) {
       setNotice(errText(err));
@@ -152,10 +172,19 @@ export default function DiagnosticsPage() {
               />
               <button
                 type="button"
+                data-testid="diagnostics-cleanup-preview"
+                onClick={() => void onDryRun()}
+                disabled={cleaning}
+                className="ml-auto rounded border border-slate-300 px-3 py-1 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06]"
+              >
+                预览待清理行数
+              </button>
+              <button
+                type="button"
                 data-testid="diagnostics-cleanup"
                 onClick={() => setConfirming(true)}
                 disabled={cleaning}
-                className="ml-auto rounded border border-red-400 px-3 py-1 text-xs text-red-700 hover:bg-red-50 disabled:opacity-40 dark:text-red-300"
+                className="rounded border border-red-400 px-3 py-1 text-xs text-red-700 hover:bg-red-50 disabled:opacity-40 dark:text-red-300"
               >
                 一键清理过期记录
               </button>
@@ -166,7 +195,11 @@ export default function DiagnosticsPage() {
                 data-testid="diagnostics-cleanup-confirm"
                 className="mb-2 flex flex-wrap items-center gap-2 rounded border border-amber-300 bg-amber-50 p-2 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200"
               >
-                <span>确认清理过期 alert_cooldowns 与超过 30 天的运行事件？</span>
+                <span>
+                  {preview
+                    ? `预览结果：过期冷却键 ${preview.cooldowns} 条、超 30 天运行事件 ${preview.events} 条。确认清理？`
+                    : "确认清理过期 alert_cooldowns 与超过 30 天的运行事件？"}
+                </span>
                 <button
                   type="button"
                   data-testid="diagnostics-cleanup-confirm-yes"
@@ -179,7 +212,10 @@ export default function DiagnosticsPage() {
                 <button
                   type="button"
                   data-testid="diagnostics-cleanup-confirm-no"
-                  onClick={() => setConfirming(false)}
+                  onClick={() => {
+                    setConfirming(false);
+                    setPreview(null);
+                  }}
                   className="rounded border border-slate-300 px-2 py-1 dark:border-white/10"
                 >
                   取消
@@ -209,13 +245,17 @@ export default function DiagnosticsPage() {
                       <th className="px-2 py-1 text-left">信息</th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="tabular-nums">
                     {data.recent_events.map((e) => (
                       <tr key={e.id} className="border-t border-slate-100 dark:border-white/5">
-                        <td className="px-2 py-1">{e.created_at ? formatDateTime(e.created_at) : "—"}</td>
-                        <td className="px-2 py-1">{e.severity}</td>
+                        <td className="px-2 py-1 whitespace-nowrap font-mono text-[11px] text-slate-500">
+                          {e.created_at ? formatDateTime(e.created_at) : "—"}
+                        </td>
+                        <td className="px-2 py-1">
+                          <SeverityBadge severity={e.severity} />
+                        </td>
                         <td className="px-2 py-1">{e.event_type}</td>
-                        <td className="px-2 py-1">{e.source}</td>
+                        <td className="px-2 py-1 text-slate-500">{e.source}</td>
                         <td className="px-2 py-1">{e.message}</td>
                       </tr>
                     ))}
@@ -269,6 +309,24 @@ function SyncCard({
         </div>
       </div>
     </div>
+  );
+}
+
+
+const SEVERITY_STYLES: Record<string, string> = {
+  critical: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-200",
+  error: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-200",
+  warning: "bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200",
+  info: "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300",
+};
+
+function SeverityBadge({ severity }: { severity: string }) {
+  return (
+    <span
+      className={`rounded px-1.5 py-0.5 font-mono text-[11px] ${SEVERITY_STYLES[severity] ?? SEVERITY_STYLES.info}`}
+    >
+      {severity}
+    </span>
   );
 }
 

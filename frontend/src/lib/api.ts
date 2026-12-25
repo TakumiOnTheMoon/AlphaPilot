@@ -2872,9 +2872,11 @@ export interface DiagnosticsSummary {
 }
 
 export interface DiagnosticsCleanupResponse {
+  status?: string;
   expired_cooldowns_removed: number;
   old_events_removed: number;
   retention_days: number;
+  reason?: string | null;
   notice: string;
 }
 
@@ -2882,20 +2884,25 @@ export function fetchDiagnosticsSummary(params?: {
   severity?: string;
   source?: string;
   limit?: number;
+  force_refresh?: boolean;
 }): Promise<DiagnosticsSummary> {
   const query = new URLSearchParams();
   if (params?.severity) query.set("severity", params.severity);
   if (params?.source) query.set("source", params.source);
   if (params?.limit) query.set("limit", String(params.limit));
+  if (params?.force_refresh) query.set("force_refresh", "true");
   const qs = query.toString();
   return getJson<DiagnosticsSummary>(
     `/api/v1/system/diagnostics/summary${qs ? `?${qs}` : ""}`,
   );
 }
 
-export function cleanupDiagnostics(retentionDays = 30): Promise<DiagnosticsCleanupResponse> {
+export function cleanupDiagnostics(
+  retentionDays = 30,
+  dryRun = false,
+): Promise<DiagnosticsCleanupResponse> {
   return postJson<DiagnosticsCleanupResponse>(
-    `/api/v1/system/diagnostics/cleanup?retention_days=${retentionDays}`,
+    `/api/v1/system/diagnostics/cleanup?retention_days=${retentionDays}&dry_run=${dryRun}`,
     {},
   );
 }
@@ -2983,6 +2990,7 @@ export interface DataQualityAuditResponse {
   total_issues: number;
   by_severity: Record<string, number>;
   by_code: Record<string, number>;
+  summary_counts?: Record<string, number>;
   reports: DataQualityReport[];
   generated_at: string | null;
   notice: string;

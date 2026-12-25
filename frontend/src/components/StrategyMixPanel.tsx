@@ -142,6 +142,11 @@ export default function StrategyMixPanel({ runs }: { runs: BacktestRun[] }) {
             <span data-testid="mix-weight-sum" className="text-xs text-slate-500 tabular-nums">
               当前权重和：{weightSum.toFixed(0)}
             </span>
+            {weightSum <= 0 && (
+              <span data-testid="mix-weight-hint" className="text-xs text-amber-600 dark:text-amber-400">
+                请至少为一条已选回测设置大于 0 的权重
+              </span>
+            )}
             {busy && <span className="text-xs text-slate-500">计算中…</span>}
             {error && (
               <span data-testid="mix-error" className="text-xs text-red-600 dark:text-red-400">
