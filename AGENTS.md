@@ -19,8 +19,9 @@
 > **Phase S（PRD/UI 规格补齐 + 自适应深浅色金融终端 UI + Walk-Forward/蒙特卡洛稳健性检验 + 回测横向对比 + ⌘K 命令面板 + 自选标签/备注）**、
 > **Phase T（盘后自动同步流水线 + 双模式实时报价 Direct/Ingest + SSE）**、
 > **Phase U（权限收口 + Telegram 实时告警 + 会话安全中心 + 组合策略权重回测/参数热力图 + 安全 CSV 导出）**、
-> **Phase V（FIFO 交易复盘盈亏归因 + 选股自定义因子权重 + 系统数据健康体检）** 与
-> **Phase W（策略库扩展 bollinger/turtle/rsi + 单标的 Analytics 快照持久化 0019 + 告警冷却/实时报价广播 Protocol 抽象层）**；
+> **Phase V（FIFO 交易复盘盈亏归因 + 选股自定义因子权重 + 系统数据健康体检）**、
+> **Phase W（策略库扩展 bollinger/turtle/rsi + 单标的 Analytics 快照持久化 0019 + 告警冷却/实时报价广播 Protocol 抽象层）** 与
+> **Phase X（Analytics 基准 Beta/相关/Alpha 增强 0020 + 多策略对比/组合微调 + PG 冷却后端 0021 + 快照批量刷新）**；
 > 当前代码默认单用户 Mock 基线，线上实例已由用户授权启用 AKShare（仅限个人研究/非商用）。规范与红线持续有效。
 
 ---
@@ -147,6 +148,8 @@
 
 | 日期 | 记录 |
 |------|------|
+| 2026-12-25 | **Phase X 完成（Analytics 基准增强 + 多策略对比/组合微调 + PG 冷却后端 + 快照批量刷新，本地待验收）**：Stage 1 迁移 `0020_analytics_benchmark_fields`（`benchmark_symbol`/`alpha_annualized`/`correlation_to_benchmark`/`benchmark_window_days` 可空列）、`domain/analytics.py` date-aligned Beta/相关系数/年化 Alpha（重叠≥20、零方差→None）、`POST/GET /research/{symbol}/analytics/snapshot|history` 支持 `benchmark_symbol`/`order`/`limit≤180`、`SymbolAnalyticsCard` 增指标+SVG 趋势图（切换 趋势评分/夏普/年化波动率）+空态生成按钮；Stage 2 `domain/strategy_compare.py`（5 策略对比 + `execution_model`/`caveat`）、`POST /backtest/compare-strategies` 与 `/export.csv`（BOM+防注入）、`StrategyComparePanel` + 单策略口径徽标；Stage 3 迁移 `0021_alert_cooldowns`、`PostgresCooldownStore`（原子 `try_acquire` + `cleanup_expired`）、`ALERT_COOLDOWN_BACKEND=memory|db`（默认 memory）、lifespan 注入；Stage 4 `services/snapshot_batch.py` + `POST /research/snapshots/batch`（advisory lock + `sync_job_runs` + 单标的容错 + dry_run）+ `GET .../batch/status`；Stage 5 `domain/portfolio_mix.py` + `POST /backtest/portfolio-mix`（纯模拟）+ `StrategyMixPanel` 相关性矩阵。本地门禁（全新 PG17 临时 schema）：ruff/format 182 文件、mypy 103 源文件、Alembic `0020`/`0021` 往返通过（单一 head `0021_alert_cooldowns`）、`pytest -p no:warnings` **448 passed / 0 skipped / 0 failed**、`tsc` + Vitest **45 文件 / 161 项** + build 14 页通过；**本地 commit（`b044209`/`4a0cea8`/`9c04817`/`33ba2bb`/`4dd0b94` + 文档提交）后自动 push、未打 deploy tag**。详见 `docs/reports/PHASE_X_COMPLETION_REPORT.md`。 |
+
 | 2026-12-25 | **Phase W 完成（策略库扩展 + 单标的 Analytics 快照持久化 + 告警冷却/实时报价广播抽象层，本地待验收）**：Stage 1 `domain/backtest.py` 新增 `bollinger_reversion`/`turtle_breakout`/`rsi_reversion`（`generate_signal` 支持可选 `visible_highs/lows`、参数跨字段校验、`DEFAULT_PARAM_GRIDS`、`StrategyOut.label`），`backtest_robustness.run_walk_forward` 白名单改 `STRATEGY_SCHEMAS` 成员；前端 `BacktestStrategy` 扩展、`backtest-form.ts` 5 策略校验/载荷/网格映射、`/backtest` 参数表单与 `ParameterHeatmapPanel` 支持新策略；Stage 2 可逆迁移 `0019_symbol_analytics_snapshots`（`symbol_analytics_snapshots` 唯一约束 `(symbol,as_of_date)`）、纯函数 `domain/analytics.py`（波动率/Beta/夏普/回撤/均线排列/RSI/布林位置/趋势评分）、`POST/GET /research/{symbol}/analytics/snapshot|history`（`require_auth`）、`SymbolAnalyticsCard` 接入个股详情；Stage 3 `services/quote_abstractions.py`（`AlertCooldownStore`/`QuoteBroadcaster` Protocol + `InMemory*` 默认实现 + 替换钩子），`realtime_quotes` 改为委托 Protocol、行为性能不变。本地门禁（全新 PG17 临时 schema）：ruff/format 174 文件、mypy 100 源文件、Alembic `0018↔0019` 往返通过、`pytest -p no:warnings` **426 passed / 0 skipped / 0 failed**、`tsc` + Vitest **43 文件 / 158 项** + build 13 路由通过；**仅本地 commit（`66b9296`/`94313db`/`c4363eb` + 文档提交），未 push、未打 deploy tag**。详见 `docs/reports/PHASE_W_COMPLETION_REPORT.md`。 |
 | 2026-12-25 | **Phase V 完成（FIFO 交易复盘盈亏归因 + 选股自定义因子权重 + 系统数据健康体检，本地待验收）**：Stage 1 纯函数 `domain/trade_review.py`（按月盈亏/胜率/笔数、持仓天数分桶、连胜/连亏、盈亏比与极值）+ `GET /portfolio/trade-review`（`require_auth`）+ `/portfolio`「交易复盘」Tab（KPI、原生 SVG 月度盈亏柱状图、持仓分桶表）；Stage 2 `GET /market/screener` 可选自定义因子权重 JSON（归一化 0~100 重算）+ `/screener` 滑块/数字权重、归一化百分比、350ms 防抖自动重算、得分变化与预设联动；Stage 3 纯函数 `domain/data_health.py` + `GET /system/data-health`（`require_auth`，本地库规模/日期覆盖/近期缺失交易日/近 7 天同步成功率与告警命中）+ `/system`「数据健康体检」卡片与一键刷新。无新迁移（head `0018_auth_sessions_audit`）；本地门禁（全新 PG16 临时 schema）：ruff/format 168 文件、mypy 98 源文件、Alembic `0017↔0018` 往返通过、`pytest -p no:warnings` **407 passed / 0 skipped / 0 failed**、`tsc` + Vitest **41 文件 / 152 项** + build 13 路由通过；**仅本地 commit（`ca27958`/`62e97a0`/`4a2c057` + 门禁修复/文档提交），未 push、未打 deploy tag**。详见 `docs/reports/PHASE_V_COMPLETION_REPORT.md`。 |
 

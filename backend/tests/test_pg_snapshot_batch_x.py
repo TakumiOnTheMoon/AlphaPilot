@@ -49,6 +49,7 @@ def test_batch_dry_run_returns_targets_without_writes():
     items = client.get("/api/v1/securities", params={"limit": 5}).json()["items"]
     ids = [i["security_id"] for i in items[:2]]
 
+    before = client.get(f"/api/v1/research/{ids[0]}/analytics/history").json()["total"]
     resp = client.post(
         "/api/v1/research/snapshots/batch",
         json={"symbols": ids, "dry_run": True},
@@ -60,10 +61,9 @@ def test_batch_dry_run_returns_targets_without_writes():
     assert body["lock_acquired"] is True
     assert body["targets"] == ids
     assert body["succeeded"] == 0
-    # dry_run must not write snapshot rows.
-    hist = client.get(f"/api/v1/research/{ids[0]}/analytics/history")
-    assert hist.status_code == 200
-    assert hist.json()["total"] == 0
+    # dry_run must not write snapshot rows (history count unchanged).
+    after = client.get(f"/api/v1/research/{ids[0]}/analytics/history").json()["total"]
+    assert after == before
 
 
 def test_batch_partial_fault_tolerance_and_job_record():
