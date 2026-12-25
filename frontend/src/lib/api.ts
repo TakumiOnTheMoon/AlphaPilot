@@ -3195,6 +3195,24 @@ export async function exportPortfolioMixCsv(payload: PortfolioMixRequest): Promi
 }
 
 
+// ---- U04: redacted runtime config self-check ----
+
+export interface RuntimeConfig {
+  app_version: string;
+  auth_required: boolean;
+  auto_sync_enabled: boolean;
+  auto_sync_quality_audit_enabled: boolean;
+  realtime_quotes_mode: string;
+  alert_cooldown_backend: string;
+  request_log_slow_ms: number;
+  rate_limit_enabled: boolean;
+}
+
+export function fetchRuntimeConfig(): Promise<RuntimeConfig> {
+  return getJson<RuntimeConfig>("/api/v1/system/diagnostics/config");
+}
+
+
 // ---- F04: read-only alert dry-run preview ----
 
 export interface AlertDryRunItem {

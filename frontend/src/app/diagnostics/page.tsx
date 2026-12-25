@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import AuthRequiredNotice from "@/components/AuthRequiredNotice";
+import RuntimeConfigCard from "@/components/RuntimeConfigCard";
 import AnalyticsLeaderboard from "@/components/AnalyticsLeaderboard";
 import AlertDryRunPanel from "@/components/AlertDryRunPanel";
 import BatchStressCompare from "@/components/BatchStressCompare";
@@ -162,6 +163,8 @@ export default function DiagnosticsPage() {
       {state === "ok" && data && (
         <>
           {authRequired && <AuthRequiredNotice what="运维诊断与清理" />}
+
+          <RuntimeConfigCard />
 
           <section className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Card label="DB 延迟(ms)" value={data.db_latency_ms !== null ? String(data.db_latency_ms) : "—"} />

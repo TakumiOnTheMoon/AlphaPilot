@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import ShortcutHelpModal, { isEditable } from "@/components/ShortcutHelpModal";
 import {
   fetchAuthMe,
   fetchDailyDigests,
@@ -39,6 +40,7 @@ const QUICK_PAGES: PaletteItem[] = [
 export default function CommandPalette() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const [stocks, setStocks] = useState<MarketSearchItem[]>([]);
@@ -74,8 +76,12 @@ export default function CommandPalette() {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setOpen((prev) => !prev);
+      } else if (event.key === "?" && !isEditable(event.target)) {
+        event.preventDefault();
+        setHelpOpen(true);
       } else if (event.key === "Escape") {
         setOpen(false);
+        setHelpOpen(false);
       }
     }
     function onOpenEvent() {
@@ -183,9 +189,16 @@ export default function CommandPalette() {
     }
   }
 
-  if (!open) return null;
+  if (!open) {
+    return (
+      <ShortcutHelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
+    );
+  }
 
   return (
+    <>
+      <ShortcutHelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
+      {open && (
     <div data-testid="command-palette" className="fixed inset-0 z-[60] flex items-start justify-center px-3 pt-[12vh]">
       <button
         type="button"
@@ -242,10 +255,12 @@ export default function CommandPalette() {
           )}
         </div>
         <div className="flex items-center justify-between border-t border-slate-200 px-3.5 py-2 text-[11px] text-slate-400 dark:border-white/10">
-          <span>↑↓ 选择 · Enter 打开 · ESC 关闭</span>
+          <span>↑↓ 选择 · Enter 打开 · ESC 关闭 · ? 快捷键</span>
           <span>AlphaPilot Command</span>
         </div>
       </div>
     </div>
+      )}
+    </>
   );
 }
