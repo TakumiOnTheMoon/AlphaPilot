@@ -257,9 +257,10 @@ export default function DiagnosticsPage() {
                 <button
                   type="button"
                   data-testid="diagnostics-cleanup-confirm-yes"
+                  aria-label="确认执行过期记录清理"
                   onClick={() => void onCleanup()}
                   disabled={cleaning}
-                  className="rounded bg-slate-900 px-2 py-1 text-white disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900"
+                  className="rounded bg-slate-900 px-2 py-1 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900"
                 >
                   {cleaning ? "清理中…" : "确认清理"}
                 </button>

@@ -49,9 +49,10 @@ export default function RiskStressPanel({ securityId }: { securityId: number }) 
         <button
           type="button"
           data-testid="run-stress-test"
+          aria-label="运行压力测试"
           onClick={() => void onRun()}
           disabled={busy}
-          className="ml-auto rounded bg-slate-900 px-3 py-1.5 text-xs text-white disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900"
+          className="ml-auto rounded bg-slate-900 px-3 py-1.5 text-xs text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900"
         >
           {busy ? "计算中…" : "运行压力测试"}
         </button>

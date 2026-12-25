@@ -156,3 +156,37 @@ describe("F02 strategy mix CSV export", () => {
     expect(fetchMock.mock.calls.some((c) => String(c[0]).includes("portfolio-mix/export.csv"))).toBe(true);
   });
 });
+
+describe("U03 leaderboard empty state & a11y", () => {
+  it("shows reset tag button when tag filter yields no results and exposes aria labels", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        const tag = new URLSearchParams(url.split("?")[1] ?? "").get("tag");
+        return jsonResponse({
+          sort_by: "trend_score",
+          order: "desc",
+          tag,
+          limit: 50,
+          total: 0,
+          items: [],
+          notice: "研究辅助",
+        });
+      }),
+    );
+    render(<AnalyticsLeaderboard />);
+    await waitFor(() => expect(screen.getByTestId("leaderboard-empty")).toBeInTheDocument());
+    expect(screen.getByLabelText("自选标签筛选")).toBeInTheDocument();
+    expect(screen.getByLabelText("刷新排行榜")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByTestId("leaderboard-tag"), { target: { value: "none" } });
+    await waitFor(() =>
+      expect(screen.getByTestId("leaderboard-reset-tag")).toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByTestId("leaderboard-reset-tag"));
+    await waitFor(() =>
+      expect(screen.getByTestId("leaderboard-tag")).toHaveValue(""),
+    );
+  });
+});

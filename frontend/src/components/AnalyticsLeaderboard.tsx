@@ -17,6 +17,13 @@ function fmt(value: number | null | undefined, digits = 2): string {
   return value.toFixed(digits);
 }
 
+function signedClass(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "text-slate-400";
+  if (value > 0) return "text-emerald-600 dark:text-emerald-400";
+  if (value < 0) return "text-red-500 dark:text-red-400";
+  return "";
+}
+
 const SORT_OPTIONS = [
   { value: "trend_score", label: "趋势评分" },
   { value: "sharpe", label: "夏普比率" },
@@ -68,7 +75,8 @@ export default function AnalyticsLeaderboard() {
           data-testid="leaderboard-sort"
           value={sortBy}
           onChange={(e) => setSortBy(e.target.value)}
-          className="rounded border border-slate-300 px-2 py-1 text-xs dark:border-white/10 dark:bg-white/[0.04]"
+          aria-label="排行榜排序字段"
+          className="rounded border border-slate-300 px-2 py-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-white/10 dark:bg-white/[0.04]"
         >
           {SORT_OPTIONS.map((opt) => (
             <option key={opt.value} value={opt.value}>
@@ -80,7 +88,8 @@ export default function AnalyticsLeaderboard() {
           type="button"
           data-testid="leaderboard-order"
           onClick={() => setOrder((o) => (o === "desc" ? "asc" : "desc"))}
-          className="rounded border border-slate-300 px-2 py-1 text-xs dark:border-white/10"
+          aria-label="切换排行榜升降序"
+          className="rounded border border-slate-300 px-2 py-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-white/10"
         >
           {order === "desc" ? "降序 ↓" : "升序 ↑"}
         </button>
@@ -88,15 +97,17 @@ export default function AnalyticsLeaderboard() {
           data-testid="leaderboard-tag"
           value={tag}
           onChange={(e) => setTag(e.target.value)}
+          aria-label="自选标签筛选"
           placeholder="自选标签（可选）"
-          className="w-36 rounded border border-slate-300 px-2 py-1 text-xs dark:border-white/10 dark:bg-white/[0.04]"
+          className="w-36 rounded border border-slate-300 px-2 py-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-white/10 dark:bg-white/[0.04]"
         />
         <button
           type="button"
           data-testid="leaderboard-refresh"
+          aria-label="刷新排行榜"
           onClick={() => void load()}
           disabled={busy}
-          className="ml-auto rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06]"
+          className="ml-auto rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06]"
         >
           {busy ? "加载中…" : "刷新"}
         </button>
@@ -109,21 +120,31 @@ export default function AnalyticsLeaderboard() {
       )}
 
       {data && data.items.length === 0 ? (
-        <p data-testid="leaderboard-empty" className="text-xs text-slate-500">
-          暂无分析快照；可在标的详情页生成快照后再查看榜单。
-        </p>
+        <div data-testid="leaderboard-empty" className="rounded-lg border border-dashed border-slate-200 p-3 text-xs text-slate-500 dark:border-white/10">
+          <p>{tag.trim() ? "当前标签筛选下暂无分析快照。" : "暂无分析快照；可在标的详情页生成快照后再查看榜单。"}</p>
+          {tag.trim() && (
+            <button
+              type="button"
+              data-testid="leaderboard-reset-tag"
+              onClick={() => setTag("")}
+              className="mt-2 rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-white/10 dark:hover:bg-white/[0.06]"
+            >
+              清空标签筛选
+            </button>
+          )}
+        </div>
       ) : data && (
         <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-white/10">
           <table data-testid="leaderboard-table" className="w-full text-xs tabular-nums">
             <thead className="text-slate-500">
               <tr>
-                <th className="px-2 py-1 text-left">标的</th>
-                <th className="px-2 py-1 text-right">趋势评分</th>
-                <th className="px-2 py-1 text-right">夏普</th>
-                <th className="px-2 py-1 text-right">年化波动率</th>
-                <th className="px-2 py-1 text-right">最大回撤</th>
-                <th className="px-2 py-1 text-right">Beta</th>
-                <th className="px-2 py-1 text-left">截至</th>
+                <th className="px-2 py-1 text-left whitespace-nowrap">标的</th>
+                <th className="px-2 py-1 text-right whitespace-nowrap">趋势评分</th>
+                <th className="px-2 py-1 text-right whitespace-nowrap">夏普</th>
+                <th className="px-2 py-1 text-right whitespace-nowrap">年化波动率</th>
+                <th className="px-2 py-1 text-right whitespace-nowrap">最大回撤</th>
+                <th className="px-2 py-1 text-right whitespace-nowrap">Beta</th>
+                <th className="px-2 py-1 text-left whitespace-nowrap">截至</th>
               </tr>
             </thead>
             <tbody>
@@ -133,7 +154,7 @@ export default function AnalyticsLeaderboard() {
                     {row.security_id ? (
                       <Link
                         href={`/securities/${row.security_id}`}
-                        className="text-blue-600 hover:underline dark:text-blue-400"
+                        className="text-blue-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-400"
                       >
                         {row.code ?? row.symbol} {row.name ?? ""}
                       </Link>
@@ -141,10 +162,16 @@ export default function AnalyticsLeaderboard() {
                       row.code ?? row.symbol
                     )}
                   </td>
-                  <td className="px-2 py-1 text-right">{fmt(row.trend_score)}</td>
-                  <td className="px-2 py-1 text-right">{fmt(row.sharpe_ratio)}</td>
+                  <td className={`px-2 py-1 text-right ${signedClass(row.trend_score)}`}>
+                    {fmt(row.trend_score)}
+                  </td>
+                  <td className={`px-2 py-1 text-right ${signedClass(row.sharpe_ratio)}`}>
+                    {fmt(row.sharpe_ratio)}
+                  </td>
                   <td className="px-2 py-1 text-right">{fmt(row.annualized_volatility_pct)}%</td>
-                  <td className="px-2 py-1 text-right">{fmt(row.max_drawdown_pct)}%</td>
+                  <td className="px-2 py-1 text-right text-slate-500">
+                    {fmt(row.max_drawdown_pct)}%
+                  </td>
                   <td className="px-2 py-1 text-right">{fmt(row.beta, 3)}</td>
                   <td className="px-2 py-1 whitespace-nowrap text-slate-500">{row.as_of_date}</td>
                 </tr>

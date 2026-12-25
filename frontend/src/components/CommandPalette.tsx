@@ -190,7 +190,7 @@ export default function CommandPalette() {
       <button
         type="button"
         aria-label="关闭命令面板"
-        className="absolute inset-0 bg-slate-950/55 backdrop-blur-sm"
+        className="absolute inset-0 bg-slate-950/55 backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
         onClick={close}
       />
       <div className="relative w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#131722]">
@@ -202,11 +202,12 @@ export default function CommandPalette() {
           <input
             ref={inputRef}
             data-testid="command-input"
+            aria-label="命令搜索与快速跳转"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={onInputKeyDown}
             placeholder="搜索股票代码/名称，或跳转页面…"
-            className="w-full bg-transparent text-sm outline-none placeholder:text-slate-400"
+            className="w-full bg-transparent text-sm outline-none placeholder:text-slate-400 focus-visible:ring-2 focus-visible:ring-blue-500"
           />
           <kbd className="rounded border border-slate-200 px-1.5 py-0.5 text-[10px] text-slate-400 dark:border-white/10">ESC</kbd>
         </div>

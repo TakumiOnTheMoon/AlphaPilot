@@ -97,20 +97,22 @@ export default function DataQualityAuditPanel() {
         <button
           type="button"
           data-testid="run-data-quality-audit"
+          aria-label="运行数据质量巡检"
           onClick={() => void onRun()}
           disabled={busy}
-          className="ml-auto rounded bg-slate-900 px-3 py-1 text-xs text-white disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900"
+          className="ml-auto rounded bg-slate-900 px-3 py-1 text-xs text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900"
         >
           {busy ? "巡检中…" : "运行数据质量巡检"}
         </button>
         <button
           type="button"
           data-testid="export-data-quality-csv"
+          aria-label="导出巡检 CSV"
           onClick={() => void onExport()}
           disabled={busy}
-          className="rounded border border-slate-300 px-3 py-1 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06]"
+          className="rounded border border-slate-300 px-3 py-1 text-xs hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06]"
         >
-          导出巡检 CSV
+          {busy ? "导出中…" : "导出巡检 CSV"}
         </button>
       </div>
 
