@@ -25,6 +25,10 @@ from app.api.schemas import (
     SecurityDetail,
     SecurityListResponse,
     SecuritySummary,
+    SnapshotBatchError,
+    SnapshotBatchRequest,
+    SnapshotBatchResponse,
+    SnapshotBatchStatusResponse,
     SymbolAnalyticsHistoryResponse,
     SymbolAnalyticsSnapshotOut,
     SymbolAnalyticsSnapshotRequest,
@@ -868,4 +872,85 @@ def get_symbol_analytics_history(
         total=len(rows),
         limit=limit,
         notice=ANALYTICS_NOTE,
+    )
+
+
+# ---------- Phase X Stage 4: batch analytics snapshot refresh ----------
+
+SNAPSHOT_BATCH_NOTE = (
+    "批量分析快照刷新：对多个标的复用同一分析函数并幂等 upsert；"
+    "使用 PostgreSQL advisory lock 防并发重入，单标的失败记录到 errors[] 不中断整体。"
+    "仅研究辅助，不构成投资建议。"
+)
+
+
+@router.post("/research/snapshots/batch", response_model=SnapshotBatchResponse)
+def batch_analytics_snapshots(
+    payload: SnapshotBatchRequest | None = None,
+    symbols: str | None = Query(default=None, description="comma-separated security_ids"),
+    tag: str | None = Query(default=None, description="watchlist tag filter"),
+    benchmark_symbol: str | None = Query(default=None),
+    dry_run: bool = Query(default=False),
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> SnapshotBatchResponse:
+    """Batch compute+upsert analytics snapshots (advisory-lock guarded, per-symbol tolerant)."""
+    from app.services.snapshot_batch import run_snapshot_batch
+
+    body = payload or SnapshotBatchRequest()
+    sym_list: list[int] | None = None
+    if symbols:
+        sym_list = [int(s) for s in symbols.split(",") if s.strip().isdigit()]
+    if body.symbols:
+        sym_list = list(body.symbols)
+    eff_tag = tag or body.tag
+    eff_benchmark = benchmark_symbol or body.benchmark_symbol
+    eff_dry_run = bool(dry_run or body.dry_run)
+    outcome = run_snapshot_batch(
+        symbols=sym_list,
+        tag=eff_tag,
+        benchmark_symbol=eff_benchmark,
+        dry_run=eff_dry_run,
+    )
+    return SnapshotBatchResponse(
+        status=outcome.status,
+        dry_run=outcome.dry_run,
+        lock_acquired=outcome.lock_acquired,
+        requested=outcome.requested,
+        succeeded=outcome.succeeded,
+        failed=outcome.failed,
+        skipped=outcome.skipped,
+        targets=outcome.targets,
+        errors=[SnapshotBatchError(**e) for e in outcome.errors],
+        results=outcome.results,
+        run_id=outcome.run_id,
+        duration_ms=outcome.duration_ms,
+        details=outcome.details,
+        notice=SNAPSHOT_BATCH_NOTE,
+    )
+
+
+@router.get("/research/snapshots/batch/status", response_model=SnapshotBatchStatusResponse)
+def batch_analytics_snapshots_status(
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> SnapshotBatchStatusResponse:
+    """Most recent batch snapshot job summary (for UI display)."""
+    from app.services.snapshot_batch import latest_batch_run
+
+    run = latest_batch_run(db)
+    if run is None:
+        return SnapshotBatchStatusResponse(has_run=False, notice=SNAPSHOT_BATCH_NOTE)
+    return SnapshotBatchStatusResponse(
+        has_run=True,
+        status=run.status,
+        run_id=run.id,
+        trigger_type=run.trigger_type,
+        started_at=run.started_at,
+        finished_at=run.finished_at,
+        duration_ms=run.duration_ms,
+        records_added=run.records_added,
+        error_message=run.error_message,
+        details=run.details_json or {},
+        notice=SNAPSHOT_BATCH_NOTE,
     )

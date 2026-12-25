@@ -212,3 +212,48 @@ class SymbolAnalyticsHistoryResponse(BaseModel):
     total: int
     limit: int = 30
     notice: str | None = None
+
+
+class SnapshotBatchRequest(BaseModel):
+    """Optional body for POST /research/snapshots/batch."""
+
+    symbols: list[int] | None = None
+    tag: str | None = Field(default=None, max_length=64)
+    benchmark_symbol: str | None = Field(default=None, max_length=32)
+    dry_run: bool = False
+
+
+class SnapshotBatchError(BaseModel):
+    symbol: int
+    error: str
+
+
+class SnapshotBatchResponse(BaseModel):
+    status: str
+    dry_run: bool = False
+    lock_acquired: bool = True
+    requested: int = 0
+    succeeded: int = 0
+    failed: int = 0
+    skipped: int = 0
+    targets: list[int] = Field(default_factory=list)
+    errors: list[SnapshotBatchError] = Field(default_factory=list)
+    results: list[dict[str, Any]] = Field(default_factory=list)
+    run_id: int | None = None
+    duration_ms: int = 0
+    details: dict[str, Any] = Field(default_factory=dict)
+    notice: str | None = None
+
+
+class SnapshotBatchStatusResponse(BaseModel):
+    has_run: bool = False
+    status: str | None = None
+    run_id: int | None = None
+    trigger_type: str | None = None
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    duration_ms: int | None = None
+    records_added: int = 0
+    error_message: str | None = None
+    details: dict[str, Any] = Field(default_factory=dict)
+    notice: str | None = None
