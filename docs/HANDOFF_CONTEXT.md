@@ -1,7 +1,7 @@
 # AlphaPilot 开发交接上下文（Handoff Context）
 
 > **给下一个开发 Agent 的快速接手文档。** 规范优先级仍是：`AGENTS.md > README.md > docs/`；本文件只是导航与现况快照，**不替代**上述规范。
-> 最后更新：2026-12-26；对应 Git：`origin/main` = `2d4eca7`（`deploy-v0.15.0`；迁移 head `0022_request_metrics_and_alerts`）。**Phase Y 已完成并自动 push**；此后按 `AGENTS.md` §6.1 交付了 `F01–F10`、`A01–A07`、`U01–U08`、`B01–B02` 增量迭代（v0.15.0 收官：排行榜/信号矩阵/相关性矩阵 CSV、5 策略最新信号与同台 PK、权重叠加净值曲线、统一缓存头与批量上限守卫、30s 信号 TTL 缓存、健康微点与热力矩阵/多曲线 UI），`main` 已打 `deploy-v0.13.0` / `deploy-v0.14.0` / `deploy-v0.15.0`。**本周期零新增 Alembic 迁移（单一 head 0022）**。
+> 最后更新：2026-12-26；对应 Git：`origin/main` = `a81bf7a`（v0.15.0 最终代码提交，`deploy-v0.15.0` 标签含后续交接文档提交；迁移 head `0022_request_metrics_and_alerts`）。**Phase Y 已完成并自动 push**；此后按 `AGENTS.md` §6.1 交付了 `F01–F10`、`A01–A07`、`U01–U08`、`B01–B02` 增量迭代（v0.15.0 收官：排行榜/信号矩阵/相关性矩阵 CSV、5 策略最新信号与同台 PK、权重叠加净值曲线、统一缓存头与批量上限守卫、30s 信号 TTL 缓存、健康微点与热力矩阵/多曲线 UI），`main` 已打 `deploy-v0.13.0` / `deploy-v0.14.0` / `deploy-v0.15.0`。**本周期零新增 Alembic 迁移（单一 head 0022）**。
 
 ## 0. 一句话现状
 
@@ -115,7 +115,7 @@ npm run test                    # vitest
 npm run build
 ```
 
-**最近一次本地验证结果（`deploy-v0.15.0` / `2d4eca7`，全新 PG16 临时 schema）**：
+**最近一次本地验证结果（`deploy-v0.15.0` / `a81bf7a`，全新 PG16 临时 schema）**：
 - Ruff lint/format 通过（**223 files already formatted**）、Mypy 通过（**119 source files**）
 - Alembic：单一 head `0022_request_metrics_and_alerts`（本周期零新增迁移）；`upgrade head → downgrade -1 → upgrade head` 往返通过
 - 后端 `pytest -p no:warnings`：**526 passed / 0 skipped / 0 failed**
