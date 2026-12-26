@@ -16,10 +16,8 @@ from typing import Any
 from app.domain.backtest import (
     DEFAULT_RISK_FREE_RATE,
     STRATEGY_SCHEMAS,
-    TRADING_DAYS_PER_YEAR,
     BacktestBar,
     StrategyName,
-    compute_sharpe_ratio,
     run_backtest,
 )
 from app.domain.backtest_stateful import (
@@ -84,36 +82,9 @@ class BlendBacktestResult:
 def _metrics_from_curve(
     curve: Sequence[float], *, initial_cash: float, risk_free_rate: float
 ) -> dict[str, Any]:
-    if not curve:
-        return {
-            "total_return_pct": 0.0,
-            "annualized_return_pct": 0.0,
-            "sharpe_ratio": 0.0,
-            "max_drawdown_pct": 0.0,
-            "final_equity": float(initial_cash),
-            "bar_count": 0,
-        }
-    peak = 0.0
-    max_dd = 0.0
-    for eq in curve:
-        peak = max(peak, eq)
-        if peak > 0:
-            max_dd = max(max_dd, (peak - eq) / peak * 100.0)
-    final = float(curve[-1])
-    total_return = (final - initial_cash) / initial_cash * 100.0 if initial_cash > 0 else 0.0
-    annualized = (
-        ((final / initial_cash) ** (TRADING_DAYS_PER_YEAR / len(curve)) - 1) * 100.0
-        if initial_cash > 0 and final > 0
-        else 0.0
-    )
-    return {
-        "total_return_pct": round(total_return, 2),
-        "annualized_return_pct": round(annualized, 2),
-        "sharpe_ratio": compute_sharpe_ratio(curve, risk_free_rate=risk_free_rate),
-        "max_drawdown_pct": round(max_dd, 2),
-        "final_equity": round(final, 2),
-        "bar_count": len(curve),
-    }
+    from app.domain.equity_metrics import compute_equity_metrics
+
+    return compute_equity_metrics(curve, initial_cash=initial_cash, risk_free_rate=risk_free_rate)
 
 
 def blend_equity_curves(

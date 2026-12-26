@@ -198,59 +198,22 @@ def compute_top_drawdowns(
     equity_curve: Sequence[Mapping[str, Any]], *, top_n: int = 3
 ) -> list[DrawdownPeriod]:
     """Top drawdown episodes: peak -> trough depth, dates, recovery date/days."""
+    from app.domain.equity_metrics import extract_drawdown_periods
+
     points = _curve_points(equity_curve)
-    if len(points) < 2:
-        return []
-    peak_value = points[0][1]
-    peak_date = points[0][0]
-    in_drawdown = False
-    trough_value = peak_value
-    trough_date = peak_date
-    episodes: list[DrawdownPeriod] = []
-
-    def _append_episode(recovery_date: str | None) -> None:
-        if peak_value <= EPS:
-            return
-        depth = (peak_value - trough_value) / peak_value * 100.0
-        if depth <= EPS:
-            return
-        end_date = recovery_date or points[-1][0]
-        recovery_days = _days_between(trough_date, end_date)
-        episodes.append(
-            DrawdownPeriod(
-                depth_pct=round(depth, 2),
-                start_date=peak_date,
-                trough_date=trough_date,
-                recovery_date=recovery_date,
-                recovery_days=recovery_days,
-                recovered=recovery_date is not None,
-            )
+    return [
+        DrawdownPeriod(
+            depth_pct=ep["depth_pct"],
+            start_date=ep["start_date"],
+            trough_date=ep["trough_date"],
+            recovery_date=ep["recovery_date"],
+            recovery_days=ep["recovery_days"],
+            recovered=ep["status"] == "recovered",
         )
-
-    for date, value in points[1:]:
-        if not in_drawdown:
-            if value < peak_value - EPS:
-                in_drawdown = True
-                trough_value = value
-                trough_date = date
-            elif value > peak_value:
-                peak_value = value
-                peak_date = date
-            continue
-        if value < trough_value:
-            trough_value = value
-            trough_date = date
-        if value >= peak_value - EPS:
-            _append_episode(date)
-            in_drawdown = False
-            if value > peak_value:
-                peak_value = value
-                peak_date = date
-    if in_drawdown:
-        _append_episode(None)
-
-    episodes.sort(key=lambda ep: (-ep.depth_pct, ep.start_date, ep.trough_date))
-    return episodes[: max(0, int(top_n))]
+        for ep in extract_drawdown_periods(
+            [d for d, _ in points], [v for _, v in points], top_n=top_n
+        )
+    ]
 
 
 def _days_between(start: str, end: str) -> int:
