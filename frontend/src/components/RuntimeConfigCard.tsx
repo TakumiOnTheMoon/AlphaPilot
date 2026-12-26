@@ -34,6 +34,7 @@ export default function RuntimeConfigCard() {
           <Badge label="认证" value={config.auth_required ? "on" : "off"} />
           <Badge label="自动同步" value={config.auto_sync_enabled ? "on" : "off"} />
           <Badge label="同步巡检" value={config.auto_sync_quality_audit_enabled ? "on" : "off"} />
+          <Badge label="摘要推送" value={config.watchlist_digest_telegram_enabled ? "on" : "off"} />
           <Badge label="实时报价" value={config.realtime_quotes_mode} />
           <Badge label="冷却后端" value={config.alert_cooldown_backend} />
           <Badge label="慢请求阈值" value={`${config.request_log_slow_ms}ms`} />

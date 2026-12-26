@@ -72,6 +72,9 @@ class Settings(BaseSettings):
     # F01: optional post-sync lightweight data-quality audit hook (only when auto_sync_enabled).
     auto_sync_quality_audit_enabled: bool = False
 
+    # A09: optional daily watchlist digest Telegram push at sync end (default off, 1/day).
+    watchlist_digest_telegram_enabled: bool = False
+
     # A04: optional in-process rate limiter for heavy endpoints (default off = zero overhead).
     rate_limit_enabled: bool = False
 

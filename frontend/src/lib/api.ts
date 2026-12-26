@@ -3283,6 +3283,7 @@ export interface RuntimeConfig {
   auth_required: boolean;
   auto_sync_enabled: boolean;
   auto_sync_quality_audit_enabled: boolean;
+  watchlist_digest_telegram_enabled: boolean;
   realtime_quotes_mode: string;
   alert_cooldown_backend: string;
   request_log_slow_ms: number;

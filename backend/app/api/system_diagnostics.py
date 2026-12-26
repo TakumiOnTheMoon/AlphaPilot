@@ -397,6 +397,7 @@ class SafeRuntimeConfigOut(BaseModel):
     auth_required: bool
     auto_sync_enabled: bool
     auto_sync_quality_audit_enabled: bool
+    watchlist_digest_telegram_enabled: bool
     realtime_quotes_mode: str
     alert_cooldown_backend: str
     request_log_slow_ms: int
@@ -414,6 +415,7 @@ def diagnostics_config(
         auth_required=settings.auth_required,
         auto_sync_enabled=settings.auto_sync_enabled,
         auto_sync_quality_audit_enabled=settings.auto_sync_quality_audit_enabled,
+        watchlist_digest_telegram_enabled=settings.watchlist_digest_telegram_enabled,
         realtime_quotes_mode=settings.realtime_quotes_mode,
         alert_cooldown_backend=settings.alert_cooldown_backend,
         request_log_slow_ms=settings.request_log_slow_ms,

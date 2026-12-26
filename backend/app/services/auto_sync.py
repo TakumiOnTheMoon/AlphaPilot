@@ -121,6 +121,11 @@ def _default_steps(session: Session, *, started: datetime, trigger_type: str) ->
         from app.services.quality_audit_hook import run_post_sync_quality_audit
 
         details["quality_audit"] = run_post_sync_quality_audit(session)
+    # A09: optional daily watchlist digest Telegram push (never blocks sync main flow).
+    if settings.watchlist_digest_telegram_enabled:
+        from app.services.digest_sync_hook import run_post_sync_digest_hook
+
+        details["watchlist_digest_push"] = run_post_sync_digest_hook(session)
     return {"details": details, "records_added": added, "records_updated": updated}
 
 
