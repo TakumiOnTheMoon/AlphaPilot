@@ -108,6 +108,7 @@ def test_diagnostics_config_strict_whitelist_and_auth(monkeypatch):
         "auth_required",
         "auto_sync_enabled",
         "auto_sync_quality_audit_enabled",
+        "watchlist_digest_telegram_enabled",
         "realtime_quotes_mode",
         "alert_cooldown_backend",
         "request_log_slow_ms",

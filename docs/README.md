@@ -112,6 +112,12 @@
 | [reports/A07_SIGNAL_CACHE_AND_MODE_ALIGNMENT.md](reports/A07_SIGNAL_CACHE_AND_MODE_ALIGNMENT.md) | **A07 交付报告（信号 TTL 缓存 + execution_mode 与缓存头对齐）** |
 | [reports/U07_SIGNAL_MATRIX_AND_STRATEGY_PK_UI.md](reports/U07_SIGNAL_MATRIX_AND_STRATEGY_PK_UI.md) | **U07 交付报告（信号矩阵面板 + 五策略 PK 视图）** |
 | [reports/U08_CORRELATION_HEATMAP_AND_BLEND_CURVES_UI.md](reports/U08_CORRELATION_HEATMAP_AND_BLEND_CURVES_UI.md) | **U08 交付报告（相关性热力矩阵 + 策略叠加净值曲线视图）** |
+| [reports/A08_EQUITY_METRICS_HELPER.md](reports/A08_EQUITY_METRICS_HELPER.md) | **A08 交付报告（净值指标与回撤区间 helper 收敛）** |
+| [reports/F11_BACKTEST_REPORT_EXPORT.md](reports/F11_BACKTEST_REPORT_EXPORT.md) | **F11 交付报告（Markdown 回测研究报告导出）** |
+| [reports/F12_RISK_ATTRIBUTION_AND_DRAWDOWNS.md](reports/F12_RISK_ATTRIBUTION_AND_DRAWDOWNS.md) | **F12 交付报告（组合风险归因、月度收益矩阵与 Top 3 回撤）** |
+| [reports/U09_REPORT_EXPORT_AND_ATTRIBUTION_UI.md](reports/U09_REPORT_EXPORT_AND_ATTRIBUTION_UI.md) | **U09 交付报告（报告导出/打印与风险归因视图）** |
+| [reports/F13_WATCHLIST_DIGEST_PREVIEW.md](reports/F13_WATCHLIST_DIGEST_PREVIEW.md) | **F13 交付报告（自选股每日巡检摘要零副作用预览）** |
+| [reports/A09_OPTIONAL_DIGEST_SYNC_HOOK.md](reports/A09_OPTIONAL_DIGEST_SYNC_HOOK.md) | **A09 交付报告（可选定时巡检 Telegram 推送钩子）** |
 | [HANDOFF_CONTEXT.md](HANDOFF_CONTEXT.md) | **开发交接上下文（给下一个开发 Agent 的现状快照/接手步骤）** |
 
 ### Phase A 工程文档（新增）
