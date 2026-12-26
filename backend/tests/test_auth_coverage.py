@@ -69,6 +69,8 @@ PROTECTED_EXPECTED = [
     ("GET", "/api/v1/research/1/signals/latest"),
     ("POST", "/api/v1/research/signals/matrix"),
     ("POST", "/api/v1/research/signals/matrix/export.csv"),
+    ("POST", "/api/v1/research/correlation/matrix"),
+    ("POST", "/api/v1/research/correlation/matrix/export.csv"),
 ]
 
 

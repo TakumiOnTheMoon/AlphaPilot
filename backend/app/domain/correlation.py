@@ -12,6 +12,7 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
+from typing import Any
 
 MIN_CORRELATION_SYMBOLS = 2
 MAX_CORRELATION_SYMBOLS = 15
@@ -147,3 +148,76 @@ def compute_correlation_matrix(
     result.high_correlation_pairs = high_pairs
     result.insufficient_data = False
     return result
+
+
+@dataclass(frozen=True)
+class CorrelationMatrixSummary:
+    avg_pairwise_corr: float | None = None
+    max_pair: dict[str, Any] | None = None
+    min_pair: dict[str, Any] | None = None
+    overlap_days: int = 0
+
+
+@dataclass(frozen=True)
+class CorrelationMatrixAnalysis:
+    symbols: list[str]
+    matrix: list[list[float | None]]
+    summary: CorrelationMatrixSummary
+    overlap_days: int = 0
+    min_overlap: int = 20
+
+
+def compute_correlation_analysis(
+    returns_by_symbol: Mapping[str, Mapping[date, float]],
+    *,
+    min_overlap: int = 20,
+    ordered_symbols: Sequence[str] | None = None,
+) -> CorrelationMatrixAnalysis:
+    """Pairwise Pearson correlation over date-aligned daily returns with safe degradation.
+
+    Diagonal is always 1.0. Any cell with fewer than ``min_overlap`` common dates or zero
+    variance returns ``None`` — never raises ``ZeroDivisionError``.
+    """
+    labels = list(ordered_symbols) if ordered_symbols else list(returns_by_symbol.keys())
+    count = len(labels)
+    date_sets = [
+        {d for d, v in returns_by_symbol.get(label, {}).items() if math.isfinite(float(v))}
+        for label in labels
+    ]
+    overlap_days = len(set.intersection(*date_sets)) if date_sets else 0
+    matrix: list[list[float | None]] = [[None for _ in range(count)] for _ in range(count)]
+    for i in range(count):
+        matrix[i][i] = 1.0
+    valid_pairs: list[tuple[str, str, float]] = []
+    for i in range(count):
+        for j in range(i + 1, count):
+            common_dates = sorted(date_sets[i] & date_sets[j])
+            if len(common_dates) < min_overlap:
+                continue
+            left = returns_by_symbol[labels[i]]
+            right = returns_by_symbol[labels[j]]
+            corr = pearson_correlation(
+                [float(left[d]) for d in common_dates],
+                [float(right[d]) for d in common_dates],
+            )
+            matrix[i][j] = corr
+            matrix[j][i] = corr
+            if corr is not None:
+                valid_pairs.append((labels[i], labels[j], corr))
+
+    avg_corr = round(sum(p[2] for p in valid_pairs) / len(valid_pairs), 4) if valid_pairs else None
+    best = max(valid_pairs, key=lambda p: p[2]) if valid_pairs else None
+    worst = min(valid_pairs, key=lambda p: p[2]) if valid_pairs else None
+    summary = CorrelationMatrixSummary(
+        avg_pairwise_corr=avg_corr,
+        max_pair=({"a": best[0], "b": best[1], "correlation": best[2]} if best else None),
+        min_pair=({"a": worst[0], "b": worst[1], "correlation": worst[2]} if worst else None),
+        overlap_days=overlap_days,
+    )
+    return CorrelationMatrixAnalysis(
+        symbols=labels,
+        matrix=matrix,
+        summary=summary,
+        overlap_days=overlap_days,
+        min_overlap=min_overlap,
+    )

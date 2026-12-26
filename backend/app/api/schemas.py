@@ -350,3 +350,34 @@ class SignalMatrixResponse(BaseModel):
     total_flat: int = 0
     total_insufficient: int = 0
     notice: str
+
+
+# ---- F09: multi-symbol return correlation matrix ----
+
+
+class CorrelationMatrixRequest(BaseModel):
+    symbols: list[int] = Field(default_factory=list, max_length=100)
+    lookback_days: int = Field(default=120, ge=20, le=750)
+
+
+class CorrelationPairSummary(BaseModel):
+    a: str
+    b: str
+    correlation: float
+
+
+class CorrelationMatrixSummaryOut(BaseModel):
+    avg_pairwise_corr: float | None = None
+    max_pair: CorrelationPairSummary | None = None
+    min_pair: CorrelationPairSummary | None = None
+    overlap_days: int = 0
+
+
+class CorrelationMatrixResponse(BaseModel):
+    symbols: list[str] = Field(default_factory=list)
+    security_ids: list[int] = Field(default_factory=list)
+    matrix: list[list[float | None]] = Field(default_factory=list)
+    summary: CorrelationMatrixSummaryOut = Field(default_factory=CorrelationMatrixSummaryOut)
+    overlap_days: int = 0
+    lookback_days: int = 120
+    notice: str

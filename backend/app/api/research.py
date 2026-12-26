@@ -20,6 +20,10 @@ from app.api.schemas import (
     AnalyticsSnapshotDiffResponse,
     BarPoint,
     BarsResponse,
+    CorrelationMatrixRequest,
+    CorrelationMatrixResponse,
+    CorrelationMatrixSummaryOut,
+    CorrelationPairSummary,
     DataHealthResponse,
     JobRunOut,
     LatestSignalsResponse,
@@ -1375,3 +1379,91 @@ def signal_matrix_export_csv(
         for r in result.items
     ]
     return safe_csv_response("signal_matrix.csv", headers, rows)
+
+
+# ---- F09: multi-symbol return correlation matrix ----
+
+CORRELATION_MATRIX_NOTE = (
+    "基于已入库可信日线计算日收益率 Pearson 相关系数（对齐共同交易日）；"
+    "重叠交易日 < 20 或方差为 0 的单元格返回 null。仅研究辅助，不构成投资建议，不写账本。"
+)
+
+
+def _correlation_matrix_response(
+    payload: CorrelationMatrixRequest, db: Session
+) -> CorrelationMatrixResponse:
+    """Shared correlation computation for JSON + CSV endpoints (bounded by batch_guards)."""
+    from app.domain.correlation import compute_correlation_analysis
+    from app.services.batch_guards import enforce_batch_limit
+
+    ids = enforce_batch_limit(
+        list(dict.fromkeys(payload.symbols)), name="symbols", min_items=2, max_items=20
+    )
+    secs = {
+        s.security_id: s
+        for s in db.execute(select(SecurityMaster).where(SecurityMaster.security_id.in_(ids)))
+        .scalars()
+        .all()
+    }
+    for sid in ids:
+        if sid not in secs:
+            raise HTTPException(
+                status_code=404,
+                detail={"error": {"code": "not_found", "message": f"security {sid} not found"}},
+            )
+    labels: list[str] = []
+    returns_by_symbol: dict[str, dict[date, float]] = {}
+    for sid in ids:
+        label = secs[sid].code or str(sid)
+        labels.append(label)
+        bars = _trusted_analytics_bars(db, sid)[-(payload.lookback_days + 1) :]
+        daily_returns: dict[date, float] = {}
+        for i in range(1, len(bars)):
+            prev_close = float(bars[i - 1].close)
+            if prev_close > 0:
+                daily_returns[bars[i].trade_date] = (float(bars[i].close) - prev_close) / prev_close
+        returns_by_symbol[label] = daily_returns
+    analysis = compute_correlation_analysis(
+        returns_by_symbol, min_overlap=20, ordered_symbols=labels
+    )
+    summary = analysis.summary
+    return CorrelationMatrixResponse(
+        symbols=analysis.symbols,
+        security_ids=list(ids),
+        matrix=analysis.matrix,
+        summary=CorrelationMatrixSummaryOut(
+            avg_pairwise_corr=summary.avg_pairwise_corr,
+            max_pair=CorrelationPairSummary(**summary.max_pair) if summary.max_pair else None,
+            min_pair=CorrelationPairSummary(**summary.min_pair) if summary.min_pair else None,
+            overlap_days=summary.overlap_days,
+        ),
+        overlap_days=analysis.overlap_days,
+        lookback_days=payload.lookback_days,
+        notice=CORRELATION_MATRIX_NOTE,
+    )
+
+
+@router.post("/research/correlation/matrix", response_model=CorrelationMatrixResponse)
+def correlation_matrix(
+    payload: CorrelationMatrixRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> CorrelationMatrixResponse:
+    """Multi-symbol daily-return Pearson correlation matrix with summary metrics."""
+    return _correlation_matrix_response(payload, db)
+
+
+@router.post("/research/correlation/matrix/export.csv")
+def correlation_matrix_export_csv(
+    payload: CorrelationMatrixRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> Response:
+    """Export the square correlation matrix as a formula-safe UTF-8 (BOM) CSV."""
+    result = _correlation_matrix_response(payload, db)
+    headers = ["symbol", *result.symbols]
+    rows = [
+        [label, *matrix_row]
+        for label, matrix_row in zip(result.symbols, result.matrix, strict=True)
+    ]
+    return safe_csv_response("correlation_matrix.csv", headers, rows)
