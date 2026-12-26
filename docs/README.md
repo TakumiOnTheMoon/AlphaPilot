@@ -118,6 +118,10 @@
 | [reports/U09_REPORT_EXPORT_AND_ATTRIBUTION_UI.md](reports/U09_REPORT_EXPORT_AND_ATTRIBUTION_UI.md) | **U09 交付报告（报告导出/打印与风险归因视图）** |
 | [reports/F13_WATCHLIST_DIGEST_PREVIEW.md](reports/F13_WATCHLIST_DIGEST_PREVIEW.md) | **F13 交付报告（自选股每日巡检摘要零副作用预览）** |
 | [reports/A09_OPTIONAL_DIGEST_SYNC_HOOK.md](reports/A09_OPTIONAL_DIGEST_SYNC_HOOK.md) | **A09 交付报告（可选定时巡检 Telegram 推送钩子）** |
+| [reports/A10_FACTOR_ENGINE_CORE.md](reports/A10_FACTOR_ENGINE_CORE.md) | **A10 交付报告（纯函数多因子截面评分引擎）** |
+| [reports/F14_MULTI_FACTOR_SCORECARD_API.md](reports/F14_MULTI_FACTOR_SCORECARD_API.md) | **F14 交付报告（多因子选股评分卡 API）** |
+| [reports/F15_FACTOR_VALIDATION_AND_EXPORT.md](reports/F15_FACTOR_VALIDATION_AND_EXPORT.md) | **F15 交付报告（因子分组验证与评分卡 CSV 导出）** |
+| [reports/U10_FACTOR_LAB_WORKBENCH_UI.md](reports/U10_FACTOR_LAB_WORKBENCH_UI.md) | **U10 交付报告（交互式因子实验室工作台）** |
 | [HANDOFF_CONTEXT.md](HANDOFF_CONTEXT.md) | **开发交接上下文（给下一个开发 Agent 的现状快照/接手步骤）** |
 
 ### Phase A 工程文档（新增）
