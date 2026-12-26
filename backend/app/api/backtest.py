@@ -20,6 +20,7 @@ from app.api.backtest_schemas import (
     BacktestCompareResponse,
     BacktestRunCreate,
     BacktestRunOut,
+    BlendAttributionResponse,
     BlendStrategiesRequest,
     BlendStrategiesResponse,
     CompareStrategiesRequest,
@@ -1522,4 +1523,74 @@ def export_backtest_report_md(
             "Cache-Control": "no-store",
             "X-Content-Type-Options": "nosniff",
         },
+    )
+
+
+# ---- F12: portfolio risk attribution & drawdown diagnosis ----
+
+
+@router.post("/backtest/blend-strategies/attribution", response_model=BlendAttributionResponse)
+def blend_strategies_attribution(
+    payload: BlendStrategiesRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> BlendAttributionResponse:
+    """Top drawdowns, monthly return matrix and weighted strategy return contributions."""
+    from app.services.batch_guards import enforce_compute_limit
+
+    sid = payload.security_id or payload.symbol
+    assert sid is not None
+    sec = db.get(SecurityMaster, sid)
+    if sec is None:
+        raise _error(404, "not_found", f"security {sid} not found")
+    if payload.start_date and payload.end_date:
+        if payload.start_date > payload.end_date:
+            raise _error(422, "validation_error", "start_date 不能晚于 end_date")
+        enforce_compute_limit(
+            (payload.end_date - payload.start_date).days, name="date_range_days", max_items=2000
+        )
+    bars = _load_bars(db, sid, payload.start_date, payload.end_date)
+    try:
+        blend = run_strategy_blend(
+            bars,
+            payload.weights,
+            execution_mode=payload.execution_mode,
+            initial_cash=payload.initial_cash,
+            fee_rate=payload.fee_rate,
+            slippage_bps=payload.slippage_bps,
+            risk_free_rate=DEFAULT_RISK_FREE_RATE,
+            start=payload.start_date,
+            end=payload.end_date,
+            data_source=get_settings().market_data_provider,
+            market_rules=payload.market_rules,
+            fee_model=payload.fee_model,
+            code=sec.code,
+            name=sec.name,
+        )
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
+    from app.domain.risk_attribution import compute_risk_attribution
+
+    result = compute_risk_attribution(
+        blend.dates,
+        blend.blended_curve,
+        blend.strategy_curves,
+        blend.normalized_weights,
+        top_n=3,
+    )
+    return BlendAttributionResponse(
+        symbol=sid,
+        execution_model=blend.execution_model,
+        dates=blend.dates,
+        top_drawdowns=result.top_drawdowns,
+        monthly={
+            "years": result.monthly.years,
+            "months": result.monthly.months,
+            "matrix": result.monthly.matrix,
+            "items": result.monthly.items,
+        },
+        contributions=result.contributions,
+        blended_total_return_pct=result.blended_total_return_pct,
+        total_contribution_pct=result.total_contribution_pct,
+        notice="组合风险归因：月度收益、Top 3 回撤区间与加权贡献度；仅历史模拟研究辅助，不构成投资建议。",
     )

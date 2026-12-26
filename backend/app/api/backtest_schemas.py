@@ -573,3 +573,18 @@ class BlendStrategiesResponse(BaseModel):
     strategy_curves: dict[str, list[float]] = Field(default_factory=dict)
     degraded_strategies: list[str] = Field(default_factory=list)
     notice: str
+
+
+# ---- F12: portfolio risk attribution ----
+
+
+class BlendAttributionResponse(BaseModel):
+    symbol: int
+    execution_model: str
+    dates: list[str] = Field(default_factory=list)
+    top_drawdowns: list[dict[str, Any]] = Field(default_factory=list)
+    monthly: dict[str, Any] = Field(default_factory=dict)
+    contributions: list[dict[str, Any]] = Field(default_factory=list)
+    blended_total_return_pct: float = 0.0
+    total_contribution_pct: float = 0.0
+    notice: str
