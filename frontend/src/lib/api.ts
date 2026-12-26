@@ -3577,3 +3577,91 @@ export function fetchBlendAttribution(
   );
 }
 
+
+
+// ---- U10 / A10-F15: interactive factor lab ----
+
+export const FACTOR_ENGINE_NAMES = [
+  "trend_score",
+  "sharpe",
+  "annualized_volatility",
+  "max_drawdown",
+  "alpha",
+  "signal_confluence",
+] as const;
+
+export type FactorEngineName = (typeof FACTOR_ENGINE_NAMES)[number];
+export type FactorEngineWeights = Record<FactorEngineName, number>;
+
+export const FACTOR_ENGINE_LABELS: Record<FactorEngineName, string> = {
+  trend_score: "趋势评分",
+  sharpe: "夏普比率",
+  annualized_volatility: "年化波动率(低优)",
+  max_drawdown: "最大回撤(低优)",
+  alpha: "年化 Alpha",
+  signal_confluence: "5策略共振",
+};
+
+export interface FactorPayload {
+  symbols?: number[];
+  tag?: string;
+  weights: Partial<FactorEngineWeights>;
+  normalization?: "zscore" | "minmax";
+  filters?: Record<string, number>;
+}
+
+export interface FactorBreakdownItem {
+  raw: number | null;
+  score: number | null;
+  weight: number;
+}
+
+export interface FactorScorecardRow {
+  symbol: string;
+  code: string | null;
+  name: string | null;
+  rank: number | null;
+  total_score: number;
+  passed_filters: boolean;
+  rsi: number | null;
+  factor_breakdown: Record<string, FactorBreakdownItem>;
+}
+
+export interface FactorScorecardResponse {
+  scored_rows: FactorScorecardRow[];
+  filtered_out_count: number;
+  factor_coverage: Record<string, number>;
+  weights: Record<string, number>;
+  normalization: string;
+  filters: Record<string, number>;
+  notice: string;
+}
+
+export interface FactorValidationResponse {
+  has_validation: boolean;
+  reason: string | null;
+  total_symbols: number;
+  groups: {
+    group: string;
+    count: number;
+    symbols: string[];
+    avg_return_pct: number | null;
+    avg_sharpe: number | null;
+    avg_drawdown_pct: number | null;
+  }[];
+  top_vs_bottom_spread_pct: number | null;
+  notice: string;
+}
+
+export function scoreFactorScorecard(payload: FactorPayload): Promise<FactorScorecardResponse> {
+  return postJson<FactorScorecardResponse>("/api/v1/research/factors/score", payload);
+}
+
+export function validateFactorScorecard(payload: FactorPayload): Promise<FactorValidationResponse> {
+  return postJson<FactorValidationResponse>("/api/v1/research/factors/validate", payload);
+}
+
+export async function exportFactorScorecardCsv(payload: FactorPayload): Promise<void> {
+  await exportPostCsv("/api/v1/research/factors/export.csv", payload, "factor_scorecard.csv");
+}
+

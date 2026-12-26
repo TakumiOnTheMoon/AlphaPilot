@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import FactorLabPanel from "@/components/FactorLabPanel";
 import { EmptyState, ErrorState, LoadingState, QualityBadge } from "@/components/StateViews";
 import {
   ApiError,
@@ -62,6 +63,7 @@ function filterNumber(value: unknown): string {
 
 /** Phase O/R stock screener: read-only filters + multi-factor scoring over stored daily bars. */
 export default function ScreenerPage() {
+  const [view, setView] = useState<"classic" | "lab">("classic");
   const [state, setState] = useState<"loading" | "ok" | "error">("loading");
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<ScreenerScoreResponse | null>(null);
@@ -344,6 +346,39 @@ export default function ScreenerPage() {
           "对已入库标准化日线做只读筛选（板块含 ST、涨跌幅区间、N 日动量、是否站上 MA20、排序），不联网、不触发交易。"}
       </p>
 
+      <div className="mb-4 flex gap-2" role="tablist" aria-label="选股视图">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === "classic"}
+          data-testid="screener-view-classic"
+          onClick={() => setView("classic")}
+          className={`rounded px-3 py-1.5 text-sm ${
+            view === "classic"
+              ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+              : "border border-slate-300 dark:border-white/10"
+          }`}
+        >
+          经典选股器
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === "lab"}
+          data-testid="screener-view-lab"
+          onClick={() => setView("lab")}
+          className={`rounded px-3 py-1.5 text-sm ${
+            view === "lab"
+              ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+              : "border border-slate-300 dark:border-white/10"
+          }`}
+        >
+          因子实验室
+        </button>
+      </div>
+
+      {view === "classic" && (
+        <>
       <form
         data-testid="screener-form"
         onSubmit={(e) => {
@@ -761,6 +796,9 @@ export default function ScreenerPage() {
           )}
         </>
       )}
+        </>
+      )}
+      {view === "lab" && <FactorLabPanel />}
     </main>
   );
 }
