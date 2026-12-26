@@ -381,3 +381,21 @@ class CorrelationMatrixResponse(BaseModel):
     overlap_days: int = 0
     lookback_days: int = 120
     notice: str
+
+
+# ---- F13: zero-side-effect watchlist daily digest preview ----
+
+
+class DigestPreviewRequest(BaseModel):
+    symbols: list[int] | None = Field(default=None, max_length=100)
+    tag: str | None = Field(default=None, max_length=64)
+
+
+class DigestPreviewResponse(BaseModel):
+    as_of: str
+    symbols: list[str] = Field(default_factory=list)
+    resonance: list[dict[str, Any]] = Field(default_factory=list)
+    snapshot_changes: list[dict[str, Any]] = Field(default_factory=list)
+    quality_audit: dict[str, Any] = Field(default_factory=dict)
+    markdown_summary: str
+    notice: str

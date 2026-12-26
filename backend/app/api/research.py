@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import dataclasses
 from datetime import date, datetime
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
@@ -25,6 +26,8 @@ from app.api.schemas import (
     CorrelationMatrixSummaryOut,
     CorrelationPairSummary,
     DataHealthResponse,
+    DigestPreviewRequest,
+    DigestPreviewResponse,
     JobRunOut,
     LatestSignalsResponse,
     MarketOverview,
@@ -57,10 +60,16 @@ from app.db.models import (
     MarketBar,
     SecurityMaster,
     SymbolAnalyticsSnapshot,
+    SystemRuntimeEvent,
     Watchlist,
     WatchlistItem,
 )
-from app.domain.analytics import ANALYTICS_NOTE, AnalyticsBar, compute_symbol_analytics
+from app.domain.analytics import (
+    ANALYTICS_NOTE,
+    AnalyticsBar,
+    compute_snapshot_diff,
+    compute_symbol_analytics,
+)
 from app.domain.latest_signals import (
     LATEST_SIGNALS_NOTICE,
     SIGNAL_ORDER,
@@ -68,6 +77,10 @@ from app.domain.latest_signals import (
     SignalMatrixInput,
     compute_latest_signals,
     compute_signal_matrix,
+)
+from app.domain.watchlist_digest import (
+    DIGEST_PREVIEW_NOTICE,
+    build_watchlist_digest_preview,
 )
 from app.domain.watchlist_tags import (
     append_tags,
@@ -1467,3 +1480,151 @@ def correlation_matrix_export_csv(
         for label, matrix_row in zip(result.symbols, result.matrix, strict=True)
     ]
     return safe_csv_response("correlation_matrix.csv", headers, rows)
+
+
+# ---- F13: zero-side-effect watchlist daily digest preview ----
+
+
+def build_watchlist_digest_preview_data(
+    db: Session,
+    *,
+    symbols: list[int] | None = None,
+    tag: str | None = None,
+) -> dict[str, Any]:
+    """Read-only aggregation of resonance, snapshot diffs and last quality audit."""
+    from app.services.batch_guards import enforce_batch_limit
+
+    ids = list(dict.fromkeys(symbols)) if symbols else []
+    if not ids:
+        items = db.execute(select(WatchlistItem)).scalars().all()
+        norm = tag.strip().lstrip("#").lower() if tag else None
+        ids = [
+            int(item.security_id)
+            for item in items
+            if norm is None or norm in [str(t).lower() for t in (item.tags_json or [])]
+        ]
+    if not ids:
+        empty = build_watchlist_digest_preview([], [], [])
+        return {
+            "as_of": date.today().isoformat(),
+            "symbols": [],
+            "resonance": [],
+            "snapshot_changes": [],
+            "quality_audit": empty.quality_audit,
+            "markdown_summary": empty.markdown_summary,
+            "notice": DIGEST_PREVIEW_NOTICE,
+        }
+    selected = enforce_batch_limit(ids, name="symbols", max_items=30)
+    secs = {
+        s.security_id: s
+        for s in db.execute(select(SecurityMaster).where(SecurityMaster.security_id.in_(selected)))
+        .scalars()
+        .all()
+    }
+    labels = [secs[sid].code or str(sid) for sid in selected if sid in secs]
+    entries = [
+        SignalMatrixInput(
+            symbol=str(sid), bars=_signal_bars(db, sid), code=secs[sid].code, name=secs[sid].name
+        )
+        for sid in selected
+        if sid in secs
+    ]
+    matrix = compute_signal_matrix(entries, execution_mode="stateless")
+    resonance_rows = [
+        {
+            "symbol": row.code or row.symbol,
+            "long_count": row.long_count,
+            "as_of_date": row.as_of_date,
+        }
+        for row in matrix.items
+    ]
+
+    snapshot_diffs: list[dict[str, Any]] = []
+    for sid in selected:
+        if sid not in secs:
+            continue
+        label = secs[sid].code or str(sid)
+        snaps = list(
+            db.execute(
+                select(SymbolAnalyticsSnapshot)
+                .where(SymbolAnalyticsSnapshot.symbol == str(sid))
+                .order_by(SymbolAnalyticsSnapshot.as_of_date.desc())
+                .limit(2)
+            )
+            .scalars()
+            .all()
+        )
+        if len(snaps) < 2:
+            continue
+        delta = compute_snapshot_diff(snaps[1].metrics_json or {}, snaps[0].metrics_json or {})
+        score = sum(abs(float(v)) for v in delta.values() if isinstance(v, (int, float)))
+        if score > 0:
+            snapshot_diffs.append(
+                {
+                    "symbol": label,
+                    "from_date": snaps[1].as_of_date.isoformat(),
+                    "to_date": snaps[0].as_of_date.isoformat(),
+                    "delta": delta,
+                    "score": round(score, 4),
+                }
+            )
+
+    audit_event = (
+        db.execute(
+            select(SystemRuntimeEvent)
+            .where(SystemRuntimeEvent.event_type == "data_quality_audit")
+            .order_by(SystemRuntimeEvent.id.desc())
+            .limit(1)
+        )
+        .scalars()
+        .first()
+    )
+    quality_audit: dict[str, Any] = {
+        "has_audit": False,
+        "total_issues": 0,
+        "by_severity": {},
+        "top_issues": [],
+    }
+    if audit_event is not None:
+        summary = dict((audit_event.payload or {}).get("summary") or {})
+        issues: list[dict[str, Any]] = []
+        for report in summary.get("reports") or []:
+            for issue in report.get("issues") or []:
+                issues.append(
+                    {
+                        "symbol": report.get("code") or report.get("symbol"),
+                        "code": issue.get("code"),
+                        "severity": issue.get("severity"),
+                        "message": issue.get("message"),
+                    }
+                )
+        quality_audit = {
+            "has_audit": True,
+            "total_issues": int(summary.get("total_issues") or 0),
+            "by_severity": summary.get("by_severity") or {},
+            "top_issues": issues[:10],
+        }
+
+    result = build_watchlist_digest_preview(labels, resonance_rows, snapshot_diffs, quality_audit)
+    return {
+        "as_of": date.today().isoformat(),
+        "symbols": result.symbols,
+        "resonance": result.resonance,
+        "snapshot_changes": result.snapshot_changes,
+        "quality_audit": result.quality_audit,
+        "markdown_summary": result.markdown_summary,
+        "notice": DIGEST_PREVIEW_NOTICE,
+    }
+
+
+@router.post("/research/digest/preview", response_model=DigestPreviewResponse)
+def watchlist_digest_preview(
+    payload: DigestPreviewRequest | None = None,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> DigestPreviewResponse:
+    """Zero-side-effect daily watchlist digest preview (read-only, no notification)."""
+    body = payload or DigestPreviewRequest()
+    return DigestPreviewResponse(
+        **build_watchlist_digest_preview_data(db, symbols=body.symbols, tag=body.tag)
+    )
