@@ -41,6 +41,7 @@ from app.api.backtest_schemas import (
     PortfolioMixRequest,
     PortfolioMixResponse,
     PortfolioSymbolOut,
+    ReportExportRequest,
     StrategyOut,
     StrategyPresetCreate,
     StrategyPresetOut,
@@ -66,6 +67,7 @@ from app.domain.backtest import (
 from app.domain.backtest_analytics import build_backtest_analytics, equity_returns_pct
 from app.domain.backtest_compare import CompareRunInput, build_backtest_comparison
 from app.domain.backtest_robustness import run_monte_carlo, run_walk_forward
+from app.domain.equity_metrics import extract_drawdown_periods
 from app.domain.portfolio_strategy_backtest import (
     CombineRunInput,
     build_parameter_heatmap,
@@ -1377,4 +1379,147 @@ def blend_strategies(
         strategy_curves=result.strategy_curves,
         degraded_strategies=result.degraded_strategies,
         notice=BLEND_NOTICE,
+    )
+
+
+# ---- F11: one-click Markdown backtest research report export ----
+
+
+def _fmt_pct(value: Any) -> str:
+    if value is None or not isinstance(value, (int, float)):
+        return "--"
+    return f"{float(value):.2f}%"
+
+
+@router.post("/backtest/report/export.md")
+def export_backtest_report_md(
+    payload: ReportExportRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> Response:
+    """Generate a structured Markdown research report (read-only, no-store)."""
+    from app.services.batch_guards import enforce_compute_limit
+
+    sid = payload.security_id or payload.symbol
+    assert sid is not None
+    sec = db.get(SecurityMaster, sid)
+    if sec is None:
+        raise _error(404, "not_found", f"security {sid} not found")
+    if payload.start_date and payload.end_date and payload.start_date > payload.end_date:
+        raise _error(422, "validation_error", "start_date 不能晚于 end_date")
+    if payload.weights is not None:
+        enforce_compute_limit(len(payload.weights), name="weights", max_items=5)
+    bars = _load_bars(db, sid, payload.start_date, payload.end_date)
+    risk_free_rate = _resolve_risk_free_rate(None)
+    try:
+        compare = compare_strategies_pure(
+            bars,
+            security_id=sid,
+            code=sec.code,
+            name=sec.name,
+            start=payload.start_date,
+            end=payload.end_date,
+            initial_cash=100000.0,
+            risk_free_rate=risk_free_rate,
+            data_source=get_settings().market_data_provider,
+            execution_model=payload.execution_mode,
+            tolerate_insufficient_data=True,
+            sort_by_sharpe=True,
+        )
+        blend = (
+            run_strategy_blend(
+                bars,
+                payload.weights,
+                execution_mode=payload.execution_mode,
+                risk_free_rate=risk_free_rate,
+                start=payload.start_date,
+                end=payload.end_date,
+                data_source=get_settings().market_data_provider,
+                code=sec.code,
+                name=sec.name,
+            )
+            if payload.weights and len(payload.weights) >= 2
+            else None
+        )
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
+
+    dates = blend.dates if blend else []
+    curve = blend.blended_curve if blend else []
+    if not curve:
+        for row in compare.rows:
+            if row.status == "ok" and row.equity_curve:
+                dates = [str(p["date"]) for p in row.equity_curve]
+                curve = [float(p["equity"]) for p in row.equity_curve]
+                break
+    drawdowns = extract_drawdown_periods(dates, curve, top_n=3)
+
+    lines = [
+        "# AlphaPilot 回测研究报告",
+        "",
+        f"> 标的：{sec.code} {sec.name}（security_id={sid}） · 执行口径：`{payload.execution_mode}` · 数据源：`{get_settings().market_data_provider}`",
+        "> **用途声明：本报告仅为历史数据研究辅助，不构成投资建议、收益承诺或买卖指令；不接入券商交易，不写入真实账本。**",
+        "",
+        "## 参数摘要",
+        "",
+        f"- 区间：{payload.start_date or '全部'} ~ {payload.end_date or '全部'}（共 {len(bars)} 个交易日）",
+        "- 默认参数：5 个内置策略（`MA_CROSS` / `MOMENTUM` / `bollinger_reversion` / `turtle_breakout` / `rsi_reversion`）",
+        f"- 无风险利率：{risk_free_rate * 100:.2f}% · 最优夏普：`{compare.best_sharpe_strategy or '--'}` · 最低回撤：`{compare.lowest_drawdown_strategy or '--'}`",
+        f"- 组合权重：{'、'.join(f'{k}={v}' for k, v in blend.normalized_weights.items()) if blend else '未启用权重叠加'}",
+        "",
+        "## 绩效指标表",
+        "",
+        "| 策略 | 状态 | 总收益 | 年化收益 | 夏普 | 最大回撤 | 胜率 | 交易次数 |",
+        "|------|------|--------|----------|------|----------|------|----------|",
+    ]
+    for row in compare.rows:
+        m = row.metrics
+        lines.append(
+            f"| {row.strategy} ({row.label}) | {row.status} | {_fmt_pct(m.get('total_return_pct'))} | "
+            f"{_fmt_pct(m.get('annualized_return_pct'))} | {m.get('sharpe_ratio', '--')} | "
+            f"{_fmt_pct(m.get('max_drawdown_pct'))} | {_fmt_pct(m.get('win_rate_pct'))} | {m.get('trade_count', '--')} |"
+        )
+    if blend:
+        bm = blend.blended_metrics
+        lines += [
+            "",
+            "### 权重叠加组合",
+            "",
+            f"- 组合总收益 {_fmt_pct(bm.get('total_return_pct'))} · 年化 {_fmt_pct(bm.get('annualized_return_pct'))} · 夏普 {bm.get('sharpe_ratio')} · 最大回撤 {_fmt_pct(bm.get('max_drawdown_pct'))} · 年化波动率 {_fmt_pct(bm.get('annualized_volatility_pct'))}",
+        ]
+        if blend.degraded_strategies:
+            lines.append(f"- 数据不足已跳过：{', '.join(blend.degraded_strategies)}")
+    lines += [
+        "",
+        "## 最大回撤区间（Top 3）",
+        "",
+        "| 起始日期 | 谷底日期 | 修复日期 | 回撤深度 | 持续天数 | 修复天数 | 状态 |",
+        "|----------|----------|----------|----------|----------|----------|------|",
+    ]
+    if drawdowns:
+        for ep in drawdowns:
+            lines.append(
+                f"| {ep['start_date']} | {ep['trough_date']} | {ep['recovery_date'] or '--'} | "
+                f"{_fmt_pct(ep['depth_pct'])} | {ep['duration_days']} | {ep['recovery_days']} | {ep['status']} |"
+            )
+    else:
+        lines.append("| -- | -- | -- | -- | -- | -- | 无显著回撤或数据不足 |")
+    lines += [
+        "",
+        "## 风险提示",
+        "",
+        "- 历史模拟基于已入库日线与确定性规则，A 股 T+1 / 涨跌停 / 停牌 / 费用与滑点按既有模型撮合，不能代表未来表现。",
+        "- `turtle_breakout` / `rsi_reversion` 在 `stateless_target_weight` 下为无状态近似；如需逐 bar 真实持仓状态请使用 `stateful_event`。",
+        "- 请自行核验行情、公告与交易规则，并在券商官方渠道手动下单；本系统不承担任何投资决策责任。",
+        "",
+    ]
+    content = "\n".join(lines)
+    return Response(
+        content=content,
+        media_type="text/markdown; charset=utf-8",
+        headers={
+            "Content-Disposition": 'attachment; filename="backtest_report.md"',
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
     )

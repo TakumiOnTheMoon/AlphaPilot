@@ -536,6 +536,33 @@ class BlendStrategiesRequest(BaseModel):
         return self
 
 
+# ---- F11: Markdown backtest research report export ----
+
+
+class ReportExportRequest(BaseModel):
+    symbol: int | None = Field(default=None, ge=1)
+    security_id: int | None = Field(default=None, ge=1)
+    start_date: date | None = None
+    end_date: date | None = None
+    weights: dict[str, float] | None = None
+    execution_mode: str = Field(
+        default="stateless_target_weight",
+        pattern="^(stateless_target_weight|stateful_event|stateless|stateful)$",
+    )
+
+    @model_validator(mode="after")
+    def _normalize(self) -> ReportExportRequest:
+        if self.security_id is None:
+            self.security_id = self.symbol
+        if self.security_id is None:
+            raise ValueError("必须提供 symbol 或 security_id")
+        if self.execution_mode == "stateless":
+            self.execution_mode = "stateless_target_weight"
+        elif self.execution_mode == "stateful":
+            self.execution_mode = "stateful_event"
+        return self
+
+
 class BlendStrategiesResponse(BaseModel):
     symbol: int
     execution_model: str

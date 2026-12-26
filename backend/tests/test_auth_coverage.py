@@ -72,6 +72,7 @@ PROTECTED_EXPECTED = [
     ("POST", "/api/v1/research/correlation/matrix"),
     ("POST", "/api/v1/research/correlation/matrix/export.csv"),
     ("POST", "/api/v1/backtest/blend-strategies"),
+    ("POST", "/api/v1/backtest/report/export.md"),
 ]
 
 
