@@ -20,6 +20,8 @@ from app.api.backtest_schemas import (
     BacktestCompareResponse,
     BacktestRunCreate,
     BacktestRunOut,
+    BlendStrategiesRequest,
+    BlendStrategiesResponse,
     CompareStrategiesRequest,
     CompareStrategiesResponse,
     CompareStrategyRowOut,
@@ -69,6 +71,7 @@ from app.domain.portfolio_strategy_backtest import (
     build_parameter_heatmap,
     combine_strategy_runs,
 )
+from app.domain.strategy_blend import BLEND_NOTICE, run_strategy_blend
 from app.domain.strategy_compare import StrategyConfig, compare_strategies_pure
 from app.services.batch_guards import enforce_compute_limit
 from app.services.csv_export import safe_csv_response
@@ -1324,4 +1327,54 @@ def heatmap_export_csv(
     ]
     return safe_csv_response(
         f"heatmap_{result.strategy}_{result.x_param}_{result.y_param}.csv", headers, rows
+    )
+
+
+# ---- F10: multi-strategy weighted blend & equity curve comparison ----
+
+
+@router.post("/backtest/blend-strategies", response_model=BlendStrategiesResponse)
+def blend_strategies(
+    payload: BlendStrategiesRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> BlendStrategiesResponse:
+    """Blend weighted default-parameter strategy equity curves on one symbol (read-only)."""
+    sid = payload.security_id or payload.symbol
+    assert sid is not None
+    sec = db.get(SecurityMaster, sid)
+    if sec is None:
+        raise _error(404, "not_found", f"security {sid} not found")
+    if payload.start_date and payload.end_date and payload.start_date > payload.end_date:
+        raise _error(422, "validation_error", "start_date 不能晚于 end_date")
+    bars = _load_bars(db, sid, payload.start_date, payload.end_date)
+    try:
+        result = run_strategy_blend(
+            bars,
+            payload.weights,
+            execution_mode=payload.execution_mode,
+            initial_cash=payload.initial_cash,
+            fee_rate=payload.fee_rate,
+            slippage_bps=payload.slippage_bps,
+            risk_free_rate=DEFAULT_RISK_FREE_RATE,
+            start=payload.start_date,
+            end=payload.end_date,
+            data_source=get_settings().market_data_provider,
+            market_rules=payload.market_rules,
+            fee_model=payload.fee_model,
+            code=sec.code,
+            name=sec.name,
+        )
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
+    return BlendStrategiesResponse(
+        symbol=sid,
+        execution_model=result.execution_model,
+        normalized_weights=result.normalized_weights,
+        blended_metrics=result.blended_metrics,
+        dates=result.dates,
+        blended_curve=result.blended_curve,
+        strategy_curves=result.strategy_curves,
+        degraded_strategies=result.degraded_strategies,
+        notice=BLEND_NOTICE,
     )

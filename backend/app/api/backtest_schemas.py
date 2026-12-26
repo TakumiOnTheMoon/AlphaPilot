@@ -494,3 +494,55 @@ class PortfolioMixResponse(BaseModel):
     correlation_labels: list[str] = Field(default_factory=list)
     risk_free_rate: float = DEFAULT_RISK_FREE_RATE
     notice: str
+
+
+# ---- F10: multi-strategy weighted blend ----
+
+
+class BlendStrategiesRequest(BaseModel):
+    symbol: int | None = Field(default=None, ge=1)
+    security_id: int | None = Field(default=None, ge=1)
+    start_date: date | None = None
+    end_date: date | None = None
+    weights: dict[str, float] = Field(default_factory=dict)
+    execution_mode: str = Field(
+        default="stateless_target_weight",
+        pattern="^(stateless_target_weight|stateful_event|stateless|stateful)$",
+    )
+    initial_cash: float = Field(default=100000.0, gt=0, le=100000000.0)
+    initial_capital: float | None = Field(default=None, gt=0, le=100000000.0)
+    fee_rate: float = Field(default=0.0003, ge=0, le=0.05)
+    fee_bps: float | None = Field(default=None, ge=0, le=500)
+    slippage_bps: float = Field(default=5.0, ge=0, le=500)
+    market_rules: dict[str, Any] = Field(default_factory=dict)
+    fee_model: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _normalize(self) -> BlendStrategiesRequest:
+        if self.security_id is None:
+            self.security_id = self.symbol
+        if self.security_id is None:
+            raise ValueError("必须提供 symbol 或 security_id")
+        if len(self.weights) < 2:
+            raise ValueError("weights 至少需要 2 个策略")
+        if self.initial_capital is not None:
+            self.initial_cash = self.initial_capital
+        if self.fee_bps is not None:
+            self.fee_rate = self.fee_bps / 10000.0
+        if self.execution_mode == "stateless":
+            self.execution_mode = "stateless_target_weight"
+        elif self.execution_mode == "stateful":
+            self.execution_mode = "stateful_event"
+        return self
+
+
+class BlendStrategiesResponse(BaseModel):
+    symbol: int
+    execution_model: str
+    normalized_weights: dict[str, float] = Field(default_factory=dict)
+    blended_metrics: dict[str, Any] = Field(default_factory=dict)
+    dates: list[str] = Field(default_factory=list)
+    blended_curve: list[float] = Field(default_factory=list)
+    strategy_curves: dict[str, list[float]] = Field(default_factory=dict)
+    degraded_strategies: list[str] = Field(default_factory=list)
+    notice: str
