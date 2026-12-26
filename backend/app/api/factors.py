@@ -5,20 +5,29 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentUser, get_db, require_auth
 from app.api.research import _signal_bars, _trusted_analytics_bars
-from app.api.schemas import FactorScoreRequest, FactorScoreResponse, FactorScoreRowOut
+from app.api.schemas import (
+    FactorScoreRequest,
+    FactorScoreResponse,
+    FactorScoreRowOut,
+    FactorValidationResponse,
+)
 from app.db.models import SecurityMaster, SymbolAnalyticsSnapshot, WatchlistItem
 from app.domain.analytics import AnalyticsBar, compute_symbol_analytics
 from app.domain.factor_engine import (
     FACTOR_ENGINE_NOTE,
+    FACTOR_NAMES,
+    compute_factor_quantile_validation,
     normalize_engine_weights,
     score_universe,
 )
 from app.domain.latest_signals import compute_latest_signals
+from app.services.csv_export import safe_csv_response
 
 router = APIRouter(tags=["research"])
 
@@ -152,3 +161,66 @@ def factor_scorecard(
 ) -> FactorScoreResponse:
     """Cross-sectional multi-factor scorecard over the watchlist (read-only, zero writes)."""
     return score_factor_request(db, payload)
+
+
+# ---- F15: Top/Mid/Bottom quantile validation & scorecard CSV ----
+
+
+@router.post("/research/factors/validate", response_model=FactorValidationResponse)
+def factor_validate(
+    payload: FactorScoreRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> FactorValidationResponse:
+    """Validate factor-weight discrimination via Top/Mid/Bottom return groups (read-only)."""
+    try:
+        normalize_engine_weights(payload.weights)
+        rows = build_factor_rows(db, symbols=payload.symbols, tag=payload.tag)
+        result = score_universe(
+            rows,
+            payload.weights,
+            normalization=payload.normalization,
+            filters=payload.filters,
+        )
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
+    recent_by_symbol = {str(r["symbol"]): r.get("recent_return_pct") for r in rows}
+    enriched = [
+        {**row, "recent_return_pct": recent_by_symbol.get(row["symbol"])}
+        for row in result.scored_rows
+    ]
+    validation = compute_factor_quantile_validation(enriched)
+    return FactorValidationResponse(
+        has_validation=validation["has_validation"],
+        reason=validation["reason"],
+        total_symbols=validation["total_symbols"],
+        groups=validation["groups"],
+        top_vs_bottom_spread_pct=validation["top_vs_bottom_spread_pct"],
+        notice=FACTOR_ENGINE_NOTE,
+    )
+
+
+@router.post("/research/factors/export.csv")
+def factor_export_csv(
+    payload: FactorScoreRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> Response:
+    """Export the factor scorecard as a formula-safe UTF-8 (BOM) CSV."""
+    result = score_factor_request(db, payload)
+    headers = ["rank", "symbol", "total_score", "passed_filters"]
+    for factor in FACTOR_NAMES:
+        headers.extend([f"{factor}_raw", f"{factor}_score"])
+    rows = []
+    for item in result.scored_rows:
+        row: list[Any] = [
+            item.rank,
+            item.symbol,
+            item.total_score,
+            "true" if item.passed_filters else "false",
+        ]
+        for factor in FACTOR_NAMES:
+            detail = item.factor_breakdown.get(factor) or {}
+            row.extend([detail.get("raw"), detail.get("score")])
+        rows.append(row)
+    return safe_csv_response("factor_scorecard.csv", headers, rows)

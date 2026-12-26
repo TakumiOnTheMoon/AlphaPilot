@@ -433,3 +433,12 @@ class FactorScoreResponse(BaseModel):
     normalization: str = "zscore"
     filters: dict[str, float] = Field(default_factory=dict)
     notice: str
+
+
+class FactorValidationResponse(BaseModel):
+    has_validation: bool = False
+    reason: str | None = None
+    total_symbols: int = 0
+    groups: list[dict[str, Any]] = Field(default_factory=list)
+    top_vs_bottom_spread_pct: float | None = None
+    notice: str

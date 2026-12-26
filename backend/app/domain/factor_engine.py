@@ -231,3 +231,72 @@ def score_universe(
         normalization=normalization,
         filters=norm_filters,
     )
+
+
+def compute_factor_quantile_validation(
+    scored_rows: Sequence[Mapping[str, Any]],
+    *,
+    min_symbols: int = 6,
+) -> dict[str, Any]:
+    """Split scored rows into Top/Mid/Bottom groups and compute spread diagnostics."""
+    passing = [r for r in scored_rows if r.get("passed_filters", True)]
+    pool = passing if passing else list(scored_rows)
+    pool = sorted(
+        [r for r in pool if r.get("total_score") is not None],
+        key=lambda r: (-float(r["total_score"]), str(r.get("symbol", ""))),
+    )
+    if len(pool) < min_symbols:
+        return {
+            "has_validation": False,
+            "reason": f"有效标的仅 {len(pool)} 只（需 ≥ {min_symbols} 只），暂不做 Top/Mid/Bottom 分组验证",
+            "total_symbols": len(pool),
+            "groups": [],
+            "top_vs_bottom_spread_pct": None,
+        }
+    third = len(pool) // 3
+    slices = [
+        ("Top", pool[:third]),
+        ("Mid", pool[third : len(pool) - third]),
+        ("Bottom", pool[len(pool) - third :]),
+    ]
+    groups: list[dict[str, Any]] = []
+    for name, items in slices:
+        returns: list[float] = [
+            v for r in items if (v := _finite(r.get("recent_return_pct"))) is not None
+        ]
+        sharpes: list[float] = [
+            v
+            for r in items
+            if (v := _finite((r.get("factor_breakdown") or {}).get("sharpe", {}).get("raw")))
+            is not None
+        ]
+        drawdowns: list[float] = [
+            v
+            for r in items
+            if (v := _finite((r.get("factor_breakdown") or {}).get("max_drawdown", {}).get("raw")))
+            is not None
+        ]
+        groups.append(
+            {
+                "group": name,
+                "count": len(items),
+                "symbols": [str(r.get("symbol", "")) for r in items],
+                "avg_return_pct": round(sum(returns) / len(returns), 4) if returns else None,
+                "avg_sharpe": round(sum(sharpes) / len(sharpes), 4) if sharpes else None,
+                "avg_drawdown_pct": round(sum(drawdowns) / len(drawdowns), 4)
+                if drawdowns
+                else None,
+            }
+        )
+    top_ret = groups[0]["avg_return_pct"]
+    bottom_ret = groups[-1]["avg_return_pct"]
+    spread = (
+        round(top_ret - bottom_ret, 4) if top_ret is not None and bottom_ret is not None else None
+    )
+    return {
+        "has_validation": True,
+        "reason": None,
+        "total_symbols": len(pool),
+        "groups": groups,
+        "top_vs_bottom_spread_pct": spread,
+    }
