@@ -111,6 +111,7 @@
 | [reports/F08_MULTI_STRATEGY_COMPARE.md](reports/F08_MULTI_STRATEGY_COMPARE.md) | **F08 交付报告（单标的五策略同台回测对决）** |
 | [reports/A07_SIGNAL_CACHE_AND_MODE_ALIGNMENT.md](reports/A07_SIGNAL_CACHE_AND_MODE_ALIGNMENT.md) | **A07 交付报告（信号 TTL 缓存 + execution_mode 与缓存头对齐）** |
 | [reports/U07_SIGNAL_MATRIX_AND_STRATEGY_PK_UI.md](reports/U07_SIGNAL_MATRIX_AND_STRATEGY_PK_UI.md) | **U07 交付报告（信号矩阵面板 + 五策略 PK 视图）** |
+| [reports/U08_CORRELATION_HEATMAP_AND_BLEND_CURVES_UI.md](reports/U08_CORRELATION_HEATMAP_AND_BLEND_CURVES_UI.md) | **U08 交付报告（相关性热力矩阵 + 策略叠加净值曲线视图）** |
 | [HANDOFF_CONTEXT.md](HANDOFF_CONTEXT.md) | **开发交接上下文（给下一个开发 Agent 的现状快照/接手步骤）** |
 
 ### Phase A 工程文档（新增）

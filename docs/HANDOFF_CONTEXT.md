@@ -1,7 +1,7 @@
 # AlphaPilot 开发交接上下文（Handoff Context）
 
 > **给下一个开发 Agent 的快速接手文档。** 规范优先级仍是：`AGENTS.md > README.md > docs/`；本文件只是导航与现况快照，**不替代**上述规范。
-> 最后更新：2026-12-25；对应 Git：`origin/main` = `32fa4b0`（`deploy-v0.14.0`；迁移 head `0022_request_metrics_and_alerts`）。**Phase Y 已完成并自动 push**；此后按 `AGENTS.md` §6.1 交付了 `F01–F05`、`A01–A05`、`U01–U05`、`B01–B02` 增量迭代（含 stateful_event 全 5 策略、排行榜/热力图/质量巡检 CSV、告警 Dry-Run 与书签、健康探针与错误码、限流与诊断配置、⌘K 与诊断锚点导航等），`main` 已打 `deploy-v0.13.0` / `deploy-v0.14.0`。**不新增 Alembic 迁移（单一 head 0022）**。
+> 最后更新：2026-12-26；对应 Git：`origin/main` = `2d4eca7`（`deploy-v0.15.0`；迁移 head `0022_request_metrics_and_alerts`）。**Phase Y 已完成并自动 push**；此后按 `AGENTS.md` §6.1 交付了 `F01–F10`、`A01–A07`、`U01–U08`、`B01–B02` 增量迭代（v0.15.0 收官：排行榜/信号矩阵/相关性矩阵 CSV、5 策略最新信号与同台 PK、权重叠加净值曲线、统一缓存头与批量上限守卫、30s 信号 TTL 缓存、健康微点与热力矩阵/多曲线 UI），`main` 已打 `deploy-v0.13.0` / `deploy-v0.14.0` / `deploy-v0.15.0`。**本周期零新增 Alembic 迁移（单一 head 0022）**。
 
 ## 0. 一句话现状
 
@@ -16,6 +16,10 @@ AlphaPilot（面向个人 A 股投资者的研究/行情分析/风险提示/交�
   - A01 `reports/A01_DIAGNOSTICS_CACHE_AND_MAINTENANCE.md`、A02 `reports/A02_DIAGNOSTICS_PAGINATION_AND_BOUNDS.md`、A03 `reports/A03_CSV_EXPORT_CONSOLIDATION.md`、A04 `reports/A04_RATE_LIMIT_AND_SAFE_CONFIG_CHECK.md`、A05 `reports/A05_HEALTH_PROBES_AND_ERROR_CODES.md`
   - U01 `reports/U01_PANELS_UX_AND_EMPTY_STATES.md`、U02 `reports/U02_COMMAND_PALETTE_AND_DIAGNOSTICS_FILTERS.md`、U03 `reports/U03_LEADERBOARD_AND_A11Y_POLISH.md`、U04 `reports/U04_SHORTCUT_HELP_AND_CONFIG_CARD.md`、U05 `reports/U05_DIAGNOSTICS_ANCHORS_AND_DIFF_UI.md`
   - B01 `fix(B01): make seed_mock_idempotent resilient to prior seeding`、B02 `fix(B02): make leaderboard empty-state test resilient to prior snapshots`
+- **v0.15.0 周期增量报告（`deploy-v0.15.0`）**：
+  - F06 `reports/F06_LEADERBOARD_EXPORT_AND_LATEST_SIGNALS.md`、F07 `reports/F07_MULTI_SYMBOL_SIGNAL_MATRIX.md`、F08 `reports/F08_MULTI_STRATEGY_COMPARE.md`、F09 `reports/F09_CORRELATION_MATRIX_AND_EXPORT.md`、F10 `reports/F10_STRATEGY_BLEND_AND_EQUITY_CURVES.md`
+  - A06 `reports/A06_CACHE_HEADERS_AND_BATCH_GUARDS.md`、A07 `reports/A07_SIGNAL_CACHE_AND_MODE_ALIGNMENT.md`
+  - U06 `reports/U06_HEALTH_DOT_AND_EMPTY_CTAS.md`、U07 `reports/U07_SIGNAL_MATRIX_AND_STRATEGY_PK_UI.md`、U08 `reports/U08_CORRELATION_HEATMAP_AND_BLEND_CURVES_UI.md`
 
 - 架构决策：`docs/adr/README.md`（ADR-0001～0009 均 **Approved**，但"批准 ADR ≠ 批准实现全部能力"）
 - 路线图：`docs/roadmap.md`；待用户决策：`docs/research/OPEN_QUESTIONS.md`
@@ -111,11 +115,12 @@ npm run test                    # vitest
 npm run build
 ```
 
-**最近一次本地验证结果（`deploy-v0.14.0` / `32fa4b0`，全新 PG16 临时 schema）**：
-- Ruff lint/format 通过（**211 files already formatted**）、Mypy 通过（**114 source files**）
-- Alembic：单一 head `0022_request_metrics_and_alerts`（不新增迁移）；`upgrade head` 通过
-- 后端 `pytest -p no:warnings`：**499 passed / 0 skipped / 0 failed**
-- 前端 typecheck 通过、Vitest **55 文件 / 179 项**、build 成功（14 app 路由 + `_not-found`，13 静态页 + 1 动态页）；注：Node 26 下 `backtest_bookmarks_dryrun.test.tsx` 的 `vi.unstubAllGlobals()` 会清空 `window.localStorage`，U06 已做防御性修复
+**最近一次本地验证结果（`deploy-v0.15.0` / `2d4eca7`，全新 PG16 临时 schema）**：
+- Ruff lint/format 通过（**223 files already formatted**）、Mypy 通过（**119 source files**）
+- Alembic：单一 head `0022_request_metrics_and_alerts`（本周期零新增迁移）；`upgrade head → downgrade -1 → upgrade head` 往返通过
+- 后端 `pytest -p no:warnings`：**526 passed / 0 skipped / 0 failed**
+- 前端 typecheck 通过、Vitest **60 文件 / 189 项通过**、build 成功（14 app 路由 + `_not-found`，13 静态页 + 1 动态页）
+- 已知口径说明：`services/signal_cache.py` 为进程内 30s TTL（多实例不共享）；`domain/strategy_compare.py` 默认保持 `stateless_target_weight` 零回归，可选 `stateful_event`；`signal_cache` / `BatchGuard` 仅缓存或守卫 200 成功响应
 - CI 配置在 `.github/workflows/ci.yml`（postgres:16-alpine service，自动 `alembic upgrade head` + `pytest -q`，任何 skipped 即失败）
 
 ---
@@ -139,7 +144,7 @@ npm run build
 - **部署方式**：`.github/workflows/deploy.yml`（**`Deploy (AlphaPilot)`**）—— **tag 触发**（`deploy-v*`，推荐）或手动 `workflow_dispatch`；在服务器上用原生 Docker Compose 构建（无 GHCR），SSH 使用 pinned host key + 专用 deploy key；隔离在 `/opt/alphapilot/AlphaPilot` 与 Compose 项目 `alphapilot`，不改动服务器现有 Nginx/Caddy/其他容器/防火墙。
 - **所需 Secrets**：`SERVER_HOST`、`SERVER_KNOWN_HOSTS`、`SSH_PRIVATE_KEY`；可选 vars：`SERVER_USER`、`SERVER_SSH_PORT`、`ALPHAPILOT_REMOTE_DIR`、`BACKEND_BIND_PORT`、`FRONTEND_BIND_PORT`、`NEXT_PUBLIC_API_BASE_URL`。
 - **部署步骤**：checkout → 预检（compose YAML / smoke_test 语法）→ 打包 tarball → SSH 上传解包 → 确保 `.env.production`（不覆盖）→ `docker compose up -d --build` → `alembic upgrade head` → `seed_mock`（幂等）→ smoke test 与容器健康 → 部署隔离校验（PG 不发布端口）。
-- **已发布 tag**：`deploy-v0.1.0` … `deploy-v0.14.0`；`origin/main` 现为 `32fa4b0`（含 F01–F05 / A01–A05 / U01–U05 / B01–B02），迁移 head `0022_request_metrics_and_alerts`；`v0.15.0` 迭代包完成后仅 push main、不打 deploy tag，待用户验收后按需发版。
+- **已发布 tag**：`deploy-v0.1.0` … `deploy-v0.15.0`；`origin/main` 现为 `deploy-v0.15.0` 收官提交（含 F06–F10 / A06–A07 / U06–U08），迁移 head `0022_request_metrics_and_alerts`；后续新任务继续按 `Fxx/Axx/Uxx/Bxx` 编号，验收后按需打新发版 tag。
 - 首次部署/升级/备份/回滚/Nginx 反代片段见 `docs/deployment-guide.md`。
 
 ---
@@ -169,7 +174,7 @@ npm run build
 | `docker-compose.yml` / `docker-compose.prod.yml` | 本地 PostgreSQL（可选）/ 生产编排 |
 | `.github/workflows/ci.yml` | CI（backend: PG service + lint/mypy/alembic/pytest；frontend: tsc/vitest/build） |
 | `.github/workflows/deploy.yml` | 标签触发部署（`Deploy (AlphaPilot)`） |
-| `docs/reports/PHASE_Y_COMPLETION_REPORT.md` + `reports/F01_…`～`U05_…` | **最新阶段与增量交付说明（当前基线 `deploy-v0.14.0`）** |
+| `docs/reports/PHASE_Y_COMPLETION_REPORT.md` + `reports/F01_…`～`U08_…` | **最新阶段与增量交付说明（当前基线 `deploy-v0.15.0`）** |
 | `docs/reports/PHASE_A_COMPLETION_REPORT.md` … `PHASE_Q_COMPLETION_REPORT.md` | 各阶段交付说明 |
 | `docs/adr/` | ADR-0001～0009（均已 Approved）+ 0100 模板 |
 | `docs/deployment-guide.md` | 部署/升级/备份/回滚/反代 |
