@@ -3492,3 +3492,87 @@ export function runBlendStrategies(
   return postJson<BlendStrategiesResponse>("/api/v1/backtest/blend-strategies", payload);
 }
 
+
+
+// ---- U09 / F11-F12: Markdown report export & blend risk attribution ----
+
+export interface ReportExportPayload {
+  symbol?: number;
+  security_id?: number;
+  start_date?: string;
+  end_date?: string;
+  execution_mode?: "stateless_target_weight" | "stateful_event";
+  weights?: Record<string, number>;
+}
+
+export async function exportBacktestReportMd(payload: ReportExportPayload): Promise<void> {
+  const response = await fetch(`${API_BASE}/api/v1/backtest/report/export.md`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "include",
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    let code = "export_failed";
+    let message = `HTTP ${response.status}`;
+    try {
+      const data = await response.json();
+      code = data?.detail?.error?.code ?? code;
+      message = data?.detail?.error?.message ?? message;
+    } catch {
+      /* ignore */
+    }
+    throw new ApiError(message, code, response.status);
+  }
+  const blob = await response.blob();
+  if (typeof URL.createObjectURL !== "function" || typeof document === "undefined") return;
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = "backtest_report.md";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
+export interface BlendAttributionResponse {
+  symbol: number;
+  execution_model: string;
+  dates: string[];
+  top_drawdowns: {
+    start_date: string;
+    trough_date: string;
+    recovery_date: string | null;
+    depth_pct: number;
+    duration_days: number;
+    recovery_days: number;
+    status: string;
+  }[];
+  monthly: {
+    years: number[];
+    months: number[];
+    matrix: (number | null)[][];
+    items: { year: number; month: number; return_pct: number }[];
+  };
+  contributions: {
+    strategy: string;
+    weight: number;
+    weight_pct: number;
+    strategy_return_pct: number;
+    contribution_pct: number;
+  }[];
+  blended_total_return_pct: number;
+  total_contribution_pct: number;
+  notice: string;
+}
+
+export function fetchBlendAttribution(
+  payload: BlendStrategiesPayload,
+): Promise<BlendAttributionResponse> {
+  return postJson<BlendAttributionResponse>(
+    "/api/v1/backtest/blend-strategies/attribution",
+    payload,
+  );
+}
+

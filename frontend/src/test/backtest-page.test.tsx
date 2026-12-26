@@ -324,4 +324,22 @@ describe("BacktestPage", () => {
     fireEvent.click(screen.getByTestId("note-draft-close"));
     expect(screen.queryByTestId("note-draft-panel")).toBeNull();
   });
+
+  it("exports Markdown research report and triggers print", async () => {
+    stubFetch();
+    const fetchMock = vi.mocked(globalThis.fetch);
+    const printSpy = vi.fn();
+    vi.stubGlobal("print", printSpy);
+    render(<BacktestPage />);
+    await waitFor(() => expect(screen.getByTestId("backtest-form")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("export-report-md"));
+    await waitFor(() =>
+      expect(screen.getByText("研究报告 Markdown 已导出。")).toBeInTheDocument(),
+    );
+    expect(
+      fetchMock.mock.calls.some((c) => String(c[0]).includes("/backtest/report/export.md")),
+    ).toBe(true);
+    fireEvent.click(screen.getByTestId("print-report"));
+    expect(printSpy).toHaveBeenCalled();
+  });
 });

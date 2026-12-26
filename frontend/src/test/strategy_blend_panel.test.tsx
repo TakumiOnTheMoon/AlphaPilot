@@ -54,6 +54,37 @@ afterEach(() => {
 describe("U08 strategy blend panel", () => {
   it("submits weights and renders multi-curve SVG and metrics table", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes("/backtest/blend-strategies/attribution") && init?.method === "POST") {
+        return jsonResponse({
+          symbol: 1,
+          execution_model: "stateless_target_weight",
+          dates: ["2026-01-01", "2026-01-02", "2026-01-03"],
+          top_drawdowns: [
+            {
+              start_date: "2026-01-01",
+              trough_date: "2026-01-02",
+              recovery_date: "2026-01-03",
+              depth_pct: 5.0,
+              duration_days: 1,
+              recovery_days: 1,
+              status: "recovered",
+            },
+          ],
+          monthly: {
+            years: [2026],
+            months: Array.from({ length: 12 }, (_, i) => i + 1),
+            matrix: [[5.0, null, null, null, null, null, null, null, null, null, null, null]],
+            items: [{ year: 2026, month: 1, return_pct: 5.0 }],
+          },
+          contributions: [
+            { strategy: "MA_CROSS", weight: 0.5, weight_pct: 50, strategy_return_pct: 4, contribution_pct: 2 },
+            { strategy: "MOMENTUM", weight: 0.5, weight_pct: 50, strategy_return_pct: 6, contribution_pct: 3 },
+          ],
+          blended_total_return_pct: 5.0,
+          total_contribution_pct: 5.0,
+          notice: "仅历史模拟",
+        });
+      }
       if (String(input).includes("/backtest/blend-strategies") && init?.method === "POST") {
         return jsonResponse(blend);
       }
@@ -70,6 +101,9 @@ describe("U08 strategy blend panel", () => {
     fireEvent.click(screen.getByTestId("blend-run"));
     await waitFor(() => expect(screen.getByTestId("blend-curves-svg")).toBeInTheDocument());
     expect(screen.getByTestId("blend-metrics-table")).toHaveTextContent("5.00%");
+    expect(screen.getByTestId("blend-drawdowns-table")).toHaveTextContent("-5.00%");
+    expect(screen.getByTestId("blend-monthly-matrix")).toHaveTextContent("5.0");
+    expect(screen.getByTestId("blend-contributions")).toHaveTextContent("MA_CROSS");
     expect(screen.getByTestId("blend-curves-svg").querySelectorAll("path").length).toBeGreaterThanOrEqual(3);
 
     fireEvent.click(screen.getByTestId("blend-legend-MA_CROSS"));

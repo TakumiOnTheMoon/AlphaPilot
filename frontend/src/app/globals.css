@@ -109,3 +109,28 @@ kbd {
   border-radius: 0.375rem;
 }
 
+/* U09: minimal print layout — hide chrome and redundant controls. */
+@media print {
+  header,
+  aside,
+  nav,
+  .no-print,
+  button {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+  section,
+  table {
+    break-inside: avoid;
+    box-shadow: none !important;
+    border-color: #cbd5e1 !important;
+  }
+}
+

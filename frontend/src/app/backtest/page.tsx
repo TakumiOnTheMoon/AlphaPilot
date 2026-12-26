@@ -23,6 +23,7 @@ import {
   createStrategyPreset,
   deleteStrategyPreset,
   exportBacktestCsv,
+  exportBacktestReportMd,
   exportExecutionFillsCsv,
   fetchBacktestComparison,
   fetchBacktestRuns,
@@ -463,6 +464,27 @@ export default function BacktestPage() {
     setNotice(`已将参数 ${JSON.stringify(row.params)} 回填到主表单，点击「执行回测」生成完整报告。`);
   }
 
+  async function onExportReport() {
+    if (!form.security_id) {
+      setNotice("请先选择标的再导出研究报告。");
+      return;
+    }
+    setBusy(true);
+    try {
+      await exportBacktestReportMd({
+        symbol: Number(form.security_id),
+        start_date: form.start_date || undefined,
+        end_date: form.end_date || undefined,
+        execution_mode: form.execution_model,
+      });
+      setNotice("研究报告 Markdown 已导出。");
+    } catch (err) {
+      setError(errText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <main className="mx-auto max-w-[1400px] p-4 sm:p-6 lg:p-7">
       <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -470,6 +492,25 @@ export default function BacktestPage() {
         <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-200">
           Simulation / {mode === "mock" ? "Mock 离线数据" : "AKShare 实盘研究"}
         </span>
+        <div className="no-print ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            data-testid="export-report-md"
+            onClick={() => void onExportReport()}
+            disabled={busy}
+            className="rounded border border-slate-300 px-3 py-1 text-xs hover:bg-slate-100 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/[0.06]"
+          >
+            导出研究报告 (.md)
+          </button>
+          <button
+            type="button"
+            data-testid="print-report"
+            onClick={() => window.print()}
+            className="rounded border border-slate-300 px-3 py-1 text-xs hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
+          >
+            打印报告
+          </button>
+        </div>
       </div>
       <DataSourceBanner compact onSynced={() => void load()} />
       <p className="mb-4 text-xs text-slate-500">

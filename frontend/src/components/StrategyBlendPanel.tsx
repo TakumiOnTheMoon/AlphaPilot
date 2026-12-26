@@ -3,8 +3,10 @@
 import { useMemo, useState } from "react";
 import {
   ApiError,
+  fetchBlendAttribution,
   runBlendStrategies,
   type BacktestStrategy,
+  type BlendAttributionResponse,
   type BlendStrategiesResponse,
   type SecuritySummary,
 } from "@/lib/api";
@@ -69,6 +71,7 @@ export default function StrategyBlendPanel({ securities }: { securities: Securit
     "stateless_target_weight" | "stateful_event"
   >("stateless_target_weight");
   const [data, setData] = useState<BlendStrategiesResponse | null>(null);
+  const [attribution, setAttribution] = useState<BlendAttributionResponse | null>(null);
   const [visible, setVisible] = useState<Record<string, boolean>>({});
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
@@ -90,17 +93,24 @@ export default function StrategyBlendPanel({ securities }: { securities: Securit
     setError(null);
     setNotice(null);
     try {
-      const res = await runBlendStrategies({
+      const payload = {
         symbol: Number(securityId),
         weights,
         execution_mode: executionMode,
-      });
+      };
+      const res = await runBlendStrategies(payload);
       setData(res);
       setHoverIdx(null);
       const initial = res.blended_curve[0] ?? 100000;
       setNotice(
         `已合成 ${Object.keys(res.strategy_curves).length} 个策略 · 组合总收益 ${fmtPct(res.blended_metrics.total_return_pct)}（基准 ${initial.toFixed(0)}）。`,
       );
+      try {
+        const attr = await fetchBlendAttribution(payload);
+        setAttribution(attr);
+      } catch {
+        setAttribution(null);
+      }
     } catch (err) {
       setError(errText(err));
     } finally {
@@ -389,6 +399,113 @@ export default function StrategyBlendPanel({ securities }: { securities: Securit
         </p>
       )}
       {data?.notice && <p className="mt-2 text-[11px] text-slate-500">{data.notice}</p>}
+
+      {attribution && (
+        <div data-testid="blend-attribution" className="mt-5 border-t border-slate-200 pt-4 dark:border-white/10">
+          <h3 className="mb-2 text-sm font-medium">组合风险归因</h3>
+
+          <div className="mb-3">
+            <p className="mb-1 text-xs text-slate-500">Top 3 回撤区间</p>
+            <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-white/10">
+              <table data-testid="blend-drawdowns-table" className="w-full text-xs tabular-nums">
+                <thead className="text-slate-500">
+                  <tr>
+                    <th className="px-2 py-1 text-left">起始</th>
+                    <th className="px-2 py-1 text-left">谷底</th>
+                    <th className="px-2 py-1 text-left">修复</th>
+                    <th className="px-2 py-1 text-right">深度</th>
+                    <th className="px-2 py-1 text-right">持续天数</th>
+                    <th className="px-2 py-1 text-right">修复天数</th>
+                    <th className="px-2 py-1 text-left">状态</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {attribution.top_drawdowns.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="px-2 py-1 text-slate-500">
+                        无显著回撤
+                      </td>
+                    </tr>
+                  ) : (
+                    attribution.top_drawdowns.map((ep, idx) => (
+                      <tr key={`${ep.start_date}-${idx}`} className="border-t border-slate-100 dark:border-white/5">
+                        <td className="px-2 py-1">{ep.start_date}</td>
+                        <td className="px-2 py-1">{ep.trough_date}</td>
+                        <td className="px-2 py-1">{ep.recovery_date ?? "--"}</td>
+                        <td className="px-2 py-1 text-right">{fmtPct(-Math.abs(ep.depth_pct))}</td>
+                        <td className="px-2 py-1 text-right">{ep.duration_days}</td>
+                        <td className="px-2 py-1 text-right">{ep.recovery_days}</td>
+                        <td className="px-2 py-1">{ep.status === "recovering" ? "修复中" : "已修复"}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="mb-3">
+            <p className="mb-1 text-xs text-slate-500">月度收益矩阵（%）</p>
+            <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-white/10">
+              <table data-testid="blend-monthly-matrix" className="w-full text-xs tabular-nums">
+                <thead className="text-slate-500">
+                  <tr>
+                    <th className="px-2 py-1 text-left">年</th>
+                    {attribution.monthly.months.map((m) => (
+                      <th key={m} className="px-2 py-1 text-right">{m}月</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {attribution.monthly.years.map((year, yi) => (
+                    <tr key={year} className="border-t border-slate-100 dark:border-white/5">
+                      <td className="px-2 py-1 font-medium">{year}</td>
+                      {attribution.monthly.matrix[yi]?.map((val, mi) => (
+                        <td key={mi} className="px-1 py-1 text-right">
+                          <span
+                            className={`inline-block min-w-[3rem] rounded px-1 py-0.5 text-right ${
+                              val === null || val === undefined
+                                ? "text-slate-300 dark:text-slate-600"
+                                : val > 0
+                                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                  : val < 0
+                                    ? "bg-rose-500/15 text-rose-700 dark:text-rose-300"
+                                    : "bg-slate-100 text-slate-500 dark:bg-white/[0.05]"
+                            }`}
+                          >
+                            {val === null || val === undefined ? "—" : val.toFixed(1)}
+                          </span>
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-1 text-xs text-slate-500">策略收益贡献度（权重 × 子策略收益）</p>
+            <div data-testid="blend-contributions" className="space-y-1.5">
+              {attribution.contributions.map((c) => {
+                const width = Math.min(100, Math.max(0, Math.abs(c.contribution_pct) * 4));
+                return (
+                  <div key={c.strategy} className="flex items-center gap-2 text-xs tabular-nums">
+                    <span className="w-36 shrink-0 truncate">{c.strategy}</span>
+                    <div className="h-2 flex-1 overflow-hidden rounded bg-slate-100 dark:bg-white/[0.06]">
+                      <div
+                        className={`h-full rounded ${c.contribution_pct >= 0 ? "bg-emerald-500/60" : "bg-rose-500/60"}`}
+                        style={{ width: `${width}%` }}
+                      />
+                    </div>
+                    <span className="w-20 text-right">{fmtPct(c.contribution_pct)}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
