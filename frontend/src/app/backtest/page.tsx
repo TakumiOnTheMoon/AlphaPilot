@@ -12,6 +12,7 @@ import ParameterHeatmapPanel from "@/components/ParameterHeatmapPanel";
 import RobustnessPanel from "@/components/RobustnessPanel";
 import StrategyCombinePanel from "@/components/StrategyCombinePanel";
 import StrategyComparePanel from "@/components/StrategyComparePanel";
+import StrategyBlendPanel from "@/components/StrategyBlendPanel";
 import StrategyMixPanel from "@/components/StrategyMixPanel";
 import ReturnDistributionChart from "@/components/ReturnDistributionChart";
 import TopDrawdownsTable from "@/components/TopDrawdownsTable";
@@ -63,7 +64,7 @@ function errText(err: unknown): string {
 export default function BacktestPage() {
   const [state, setState] = useState<LoadState>("loading");
   const [tab, setTab] = useState<
-    "single" | "portfolio" | "robustness" | "combine" | "heatmap" | "compare" | "mix"
+    "single" | "portfolio" | "robustness" | "combine" | "heatmap" | "compare" | "mix" | "blend"
   >("single");
   const [error, setError] = useState<string | null>(null);
   const [strategies, setStrategies] = useState<StrategyDefinition[]>([]);
@@ -578,6 +579,20 @@ export default function BacktestPage() {
           >
             组合微调
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "blend"}
+            data-testid="tab-blend"
+            onClick={() => setTab("blend")}
+            className={`rounded px-3 py-1.5 text-sm ${
+              tab === "blend"
+                ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                : "border border-slate-300 dark:border-white/10"
+            }`}
+          >
+            权重叠加
+          </button>
         </div>
       )}
 
@@ -678,6 +693,8 @@ export default function BacktestPage() {
       )}
 
       {state === "ok" && tab === "mix" && <StrategyMixPanel runs={runs} />}
+
+      {state === "ok" && tab === "blend" && <StrategyBlendPanel securities={securities} />}
 
       {state === "ok" && tab === "single" && (
         <>

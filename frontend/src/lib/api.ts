@@ -3409,3 +3409,86 @@ export async function exportSignalMatrixCsv(payload: SignalMatrixPayload): Promi
   await exportPostCsv("/api/v1/research/signals/matrix/export.csv", payload, "signal_matrix.csv");
 }
 
+
+
+// ---- U08 / F09: multi-symbol return correlation matrix ----
+
+export interface CorrelationMatrixPayload {
+  symbols: number[];
+  lookback_days?: 60 | 120 | 250 | number;
+}
+
+export interface CorrelationPairSummary {
+  a: string;
+  b: string;
+  correlation: number;
+}
+
+export interface CorrelationMatrixResponse {
+  symbols: string[];
+  security_ids: number[];
+  matrix: (number | null)[][];
+  summary: {
+    avg_pairwise_corr: number | null;
+    max_pair: CorrelationPairSummary | null;
+    min_pair: CorrelationPairSummary | null;
+    overlap_days: number;
+  };
+  overlap_days: number;
+  lookback_days: number;
+  notice: string;
+}
+
+export function fetchCorrelationMatrix(
+  payload: CorrelationMatrixPayload,
+): Promise<CorrelationMatrixResponse> {
+  return postJson<CorrelationMatrixResponse>("/api/v1/research/correlation/matrix", payload);
+}
+
+export async function exportCorrelationMatrixCsv(
+  payload: CorrelationMatrixPayload,
+): Promise<void> {
+  await exportPostCsv(
+    "/api/v1/research/correlation/matrix/export.csv",
+    payload,
+    "correlation_matrix.csv",
+  );
+}
+
+// ---- U08 / F10: multi-strategy weighted blend ----
+
+export interface BlendStrategiesPayload {
+  symbol: number;
+  weights: Record<string, number>;
+  execution_mode?: "stateless_target_weight" | "stateful_event";
+  start_date?: string;
+  end_date?: string;
+  initial_capital?: number;
+  fee_bps?: number;
+}
+
+export interface BlendStrategiesResponse {
+  symbol: number;
+  execution_model: string;
+  normalized_weights: Record<string, number>;
+  blended_metrics: {
+    total_return_pct: number;
+    annualized_return_pct: number;
+    sharpe_ratio: number;
+    max_drawdown_pct: number;
+    final_equity: number;
+    bar_count: number;
+  };
+  dates: string[];
+  blended_curve: number[];
+  strategy_curves: Record<string, number[]>;
+  degraded_strategies: string[];
+  notice: string;
+}
+
+export function runBlendStrategies(
+  payload: BlendStrategiesPayload,
+): Promise<BlendStrategiesResponse> {
+  return postJson<BlendStrategiesResponse>("/api/v1/backtest/blend-strategies", payload);
+}
+
