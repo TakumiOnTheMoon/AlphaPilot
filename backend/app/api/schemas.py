@@ -7,6 +7,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from app.domain.factor_engine import DEFAULT_ENGINE_WEIGHTS
+
 
 class SecuritySummary(BaseModel):
     security_id: int
@@ -398,4 +400,36 @@ class DigestPreviewResponse(BaseModel):
     snapshot_changes: list[dict[str, Any]] = Field(default_factory=list)
     quality_audit: dict[str, Any] = Field(default_factory=dict)
     markdown_summary: str
+    notice: str
+
+
+# ---- F14/F15: multi-factor scorecard & validation ----
+
+
+class FactorScoreRequest(BaseModel):
+    symbols: list[int] | None = Field(default=None, max_length=200)
+    tag: str | None = Field(default=None, max_length=64)
+    weights: dict[str, float] = Field(default_factory=lambda: dict(DEFAULT_ENGINE_WEIGHTS))
+    normalization: str = Field(default="zscore", pattern="^(zscore|minmax)$")
+    filters: dict[str, float] | None = None
+
+
+class FactorScoreRowOut(BaseModel):
+    symbol: str
+    code: str | None = None
+    name: str | None = None
+    rank: int | None = None
+    total_score: float
+    passed_filters: bool
+    rsi: float | None = None
+    factor_breakdown: dict[str, Any] = Field(default_factory=dict)
+
+
+class FactorScoreResponse(BaseModel):
+    scored_rows: list[FactorScoreRowOut] = Field(default_factory=list)
+    filtered_out_count: int = 0
+    factor_coverage: dict[str, float] = Field(default_factory=dict)
+    weights: dict[str, float] = Field(default_factory=dict)
+    normalization: str = "zscore"
+    filters: dict[str, float] = Field(default_factory=dict)
     notice: str

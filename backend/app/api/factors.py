@@ -1,0 +1,154 @@
+"""F14/F15: cross-sectional multi-factor scorecard & validation APIs (read-only)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.deps import CurrentUser, get_db, require_auth
+from app.api.research import _signal_bars, _trusted_analytics_bars
+from app.api.schemas import FactorScoreRequest, FactorScoreResponse, FactorScoreRowOut
+from app.db.models import SecurityMaster, SymbolAnalyticsSnapshot, WatchlistItem
+from app.domain.analytics import AnalyticsBar, compute_symbol_analytics
+from app.domain.factor_engine import (
+    FACTOR_ENGINE_NOTE,
+    normalize_engine_weights,
+    score_universe,
+)
+from app.domain.latest_signals import compute_latest_signals
+
+router = APIRouter(tags=["research"])
+
+MAX_FACTOR_SYMBOLS = 100
+
+
+def _error(status: int, code: str, message: str) -> HTTPException:
+    return HTTPException(
+        status_code=422 if status == 422 else status,
+        detail={"error": {"code": code, "message": message}},
+    )
+
+
+def _metrics_for_security(db: Session, security_id: int) -> dict[str, Any]:
+    """Latest persisted snapshot metrics, or deterministic computation from trusted bars."""
+    snap = (
+        db.execute(
+            select(SymbolAnalyticsSnapshot)
+            .where(SymbolAnalyticsSnapshot.symbol == str(security_id))
+            .order_by(SymbolAnalyticsSnapshot.as_of_date.desc())
+            .limit(1)
+        )
+        .scalars()
+        .first()
+    )
+    if snap is not None and snap.metrics_json:
+        return dict(snap.metrics_json)
+    bars = _trusted_analytics_bars(db, security_id)
+    if not bars:
+        return {}
+    analytics_bars = [
+        AnalyticsBar(
+            trade_date=b.trade_date.isoformat(), close=float(b.close), volume=float(b.volume or 0)
+        )
+        for b in bars
+    ]
+    return compute_symbol_analytics(str(security_id), analytics_bars).to_metrics_json()
+
+
+def build_factor_rows(
+    db: Session, *, symbols: list[int] | None = None, tag: str | None = None
+) -> list[dict[str, Any]]:
+    """Assemble 6-factor rows + RSI + recent return for a watchlist or explicit symbol set."""
+    from app.services.batch_guards import enforce_batch_limit
+
+    ids = list(dict.fromkeys(symbols)) if symbols else []
+    if not ids:
+        items = db.execute(select(WatchlistItem)).scalars().all()
+        norm = tag.strip().lstrip("#").lower() if tag else None
+        ids = [
+            int(item.security_id)
+            for item in items
+            if norm is None or norm in [str(t).lower() for t in (item.tags_json or [])]
+        ]
+    if not ids:
+        return []
+    selected = enforce_batch_limit(ids, name="symbols", max_items=MAX_FACTOR_SYMBOLS)
+    secs = {
+        s.security_id: s
+        for s in db.execute(select(SecurityMaster).where(SecurityMaster.security_id.in_(selected)))
+        .scalars()
+        .all()
+    }
+    rows: list[dict[str, Any]] = []
+    for sid in selected:
+        sec = secs.get(sid)
+        if sec is None:
+            continue
+        metrics = _metrics_for_security(db, sid)
+        signal_bars = _signal_bars(db, sid)
+        confluence = sum(
+            1
+            for s in compute_latest_signals(str(sid), signal_bars, execution_mode="stateless").items
+            if s.status == "long"
+        )
+        closes = [float(b.close) for b in signal_bars]
+        recent_return = (
+            round((closes[-1] - closes[-21]) / closes[-21] * 100.0, 4)
+            if len(closes) >= 21 and closes[-21] > 0
+            else None
+        )
+        rows.append(
+            {
+                "symbol": str(sid),
+                "code": sec.code,
+                "name": sec.name,
+                "rsi": metrics.get("rsi_14"),
+                "recent_return_pct": recent_return,
+                "factors": {
+                    "trend_score": metrics.get("trend_score"),
+                    "sharpe": metrics.get("sharpe_ratio"),
+                    "annualized_volatility": metrics.get("annualized_volatility_pct"),
+                    "max_drawdown": metrics.get("max_drawdown_pct"),
+                    "alpha": metrics.get("alpha_annualized"),
+                    "signal_confluence": confluence,
+                },
+            }
+        )
+    return rows
+
+
+def score_factor_request(db: Session, payload: FactorScoreRequest) -> FactorScoreResponse:
+    """Shared zero-side-effect scoring used by JSON and CSV endpoints."""
+    try:
+        normalize_engine_weights(payload.weights)
+        result = score_universe(
+            build_factor_rows(db, symbols=payload.symbols, tag=payload.tag),
+            payload.weights,
+            normalization=payload.normalization,
+            filters=payload.filters,
+        )
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
+    scored = sorted(result.scored_rows, key=lambda r: (-r["total_score"], r["symbol"]))
+    return FactorScoreResponse(
+        scored_rows=[FactorScoreRowOut(**row) for row in scored],
+        filtered_out_count=result.filtered_out_count,
+        factor_coverage=result.factor_coverage,
+        weights=result.weights,
+        normalization=result.normalization,
+        filters=result.filters,
+        notice=FACTOR_ENGINE_NOTE,
+    )
+
+
+@router.post("/research/factors/score", response_model=FactorScoreResponse)
+def factor_scorecard(
+    payload: FactorScoreRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> FactorScoreResponse:
+    """Cross-sectional multi-factor scorecard over the watchlist (read-only, zero writes)."""
+    return score_factor_request(db, payload)

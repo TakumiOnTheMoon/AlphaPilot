@@ -22,6 +22,7 @@ from app.api.chart import router as chart_router
 from app.api.correlation import router as correlation_router
 from app.api.digest import router as digest_router
 from app.api.export import router as export_router
+from app.api.factors import router as factors_router
 from app.api.journal import router as journal_router
 from app.api.ledger import router as ledger_router
 from app.api.portfolio import router as portfolio_router
@@ -153,6 +154,7 @@ def create_app() -> FastAPI:
     app.include_router(chart_router, prefix=settings.api_prefix)
     app.include_router(digest_router, prefix=settings.api_prefix)
     app.include_router(export_router, prefix=settings.api_prefix)
+    app.include_router(factors_router, prefix=settings.api_prefix)
     app.include_router(screener_router, prefix=settings.api_prefix)
     app.include_router(correlation_router, prefix=settings.api_prefix)
     app.include_router(ledger_router, prefix=settings.api_prefix)
