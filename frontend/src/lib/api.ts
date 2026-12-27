@@ -4084,3 +4084,41 @@ export async function exportPeriodicReportMd(
   await exportPostCsv("/api/v1/reports/periodic/export.md", payload, `alpha_pilot_${payload.period}_review.md`);
 }
 
+
+
+// ---- U19 / A19-F27: Black-Litterman view blending ----
+
+export interface BLViewInput {
+  kind: "absolute" | "relative";
+  symbol?: string;
+  outperform?: string;
+  underperform?: string;
+  expected_return: number;
+  confidence: number;
+}
+
+export interface BlackLittermanResponse {
+  symbols: string[];
+  implied_returns: Record<string, number>;
+  posterior_returns: Record<string, number>;
+  prior_weights: Record<string, number>;
+  posterior_weights: Record<string, number>;
+  weight_deltas: Record<string, number>;
+  expected_return: number;
+  expected_volatility: number;
+  view_count: number;
+  notice: string;
+}
+
+export function postBlackLitterman(
+  payload: PortfolioStudioPayload & {
+    prior_method?: "equal_weight" | "inverse_vol" | "erc";
+    risk_aversion?: number;
+    tau?: number;
+    views?: BLViewInput[];
+    max_weight?: number;
+  },
+): Promise<BlackLittermanResponse> {
+  return postJson<BlackLittermanResponse>("/api/v1/portfolio/black-litterman", payload);
+}
+

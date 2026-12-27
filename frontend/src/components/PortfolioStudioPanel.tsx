@@ -19,6 +19,7 @@ import {
   postRegimeAnalyze,
   postSensitivity,
   postCorrelationRisk,
+  postBlackLitterman,
   postNotificationDispatch,
   type PortfolioStudioBacktestResponse,
   type PortfolioStudioStressResponse,
@@ -29,6 +30,8 @@ import {
   type RegimeAnalyzeResponse,
   type CorrelationRiskResponse,
   type SensitivityResponse,
+  type BLViewInput,
+  type BlackLittermanResponse,
   type SecuritySummary,
 } from "@/lib/api";
 
@@ -167,7 +170,7 @@ export default function PortfolioStudioPanel() {
   const [config, setConfig] = useState<Config>({ ...DEFAULT_CONFIG });
   const [watchlist, setWatchlist] = useState<{ security_id: number; tags?: string[] }[]>([]);
   const [securities, setSecurities] = useState<SecuritySummary[]>([]);
-  const [tab, setTab] = useState<"backtest" | "walk-forward" | "stress" | "rebalance" | "regime" | "correlation" | "sensitivity">("backtest");
+  const [tab, setTab] = useState<"backtest" | "walk-forward" | "stress" | "rebalance" | "regime" | "correlation" | "sensitivity" | "black_litterman">("backtest");
   const [trainDays, setTrainDays] = useState(90);
   const [testDays, setTestDays] = useState(30);
   const [legend, setLegend] = useState<[boolean, boolean]>([true, true]);
@@ -187,6 +190,15 @@ export default function PortfolioStudioPanel() {
   const [sensitivityResult, setSensitivityResult] = useState<SensitivityResponse | null>(null);
   const [sensitivityDimension, setSensitivityDimension] = useState<"freq" | "max_weight">("freq");
   const [sensitivityMetric, setSensitivityMetric] = useState<"sharpe" | "total_return" | "max_drawdown" | "robustness_score">("robustness_score");
+  const [blResult, setBlResult] = useState<BlackLittermanResponse | null>(null);
+  const [blViews, setBlViews] = useState<BLViewInput[]>([]);
+  const [blKind, setBlKind] = useState<"absolute" | "relative">("absolute");
+  const [blSymbol, setBlSymbol] = useState("");
+  const [blOut, setBlOut] = useState("");
+  const [blUnder, setBlUnder] = useState("");
+  const [blReturn, setBlReturn] = useState(10);
+  const [blConfidence, setBlConfidence] = useState(0.5);
+  const [blPrior, setBlPrior] = useState<"equal_weight" | "inverse_vol" | "erc">("equal_weight");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -259,7 +271,7 @@ export default function PortfolioStudioPanel() {
 
   const run = useCallback(
     async (
-      targetTab: "backtest" | "walk-forward" | "stress" | "rebalance" | "regime" | "correlation" | "sensitivity" = tab,
+      targetTab: "backtest" | "walk-forward" | "stress" | "rebalance" | "regime" | "correlation" | "sensitivity" | "black_litterman" = tab,
     ) => {
       if (config.symbols.length < 2 || config.symbols.length > 20) {
         setError("请选择 2~20 只标的");
@@ -287,6 +299,14 @@ export default function PortfolioStudioPanel() {
           );
         } else if (targetTab === "sensitivity") {
           setSensitivityResult(await postSensitivity(sensitivityPayload()));
+        } else if (targetTab === "black_litterman") {
+          setBlResult(
+            await postBlackLitterman({
+              ...payload(),
+              prior_method: blPrior,
+              views: blViews,
+            }),
+          );
         } else {
           const [stressRes, backtestRes] = await Promise.all([
             postPortfolioStressTest(p),
@@ -301,7 +321,7 @@ export default function PortfolioStudioPanel() {
         setBusy(false);
       }
     },
-    [backtest, config.allocation_method, config.symbols.length, corrWindow, highVolCashRatio, payload, planPayload, sensitivityPayload, tab],
+    [backtest, blPrior, blViews, config.allocation_method, config.symbols.length, corrWindow, highVolCashRatio, payload, planPayload, sensitivityPayload, tab],
   );
 
   useEffect(() => {
@@ -588,6 +608,7 @@ export default function PortfolioStudioPanel() {
             ["regime", "市场状态", "portfolio-tab-regime"],
             ["correlation", "相关性与风险平价", "portfolio-tab-correlation"],
             ["sensitivity", "参数高原", "portfolio-tab-sensitivity"],
+            ["black_litterman", "BL 观点融合", "portfolio-tab-black-litterman"],
           ] as const
         ).map(([key, label, testId]) => (
           <button
@@ -1276,6 +1297,164 @@ export default function PortfolioStudioPanel() {
             </>
           ) : (
             <p className="text-xs text-slate-500">请选择资产池后扫描参数高原。</p>
+          )}
+        </div>
+      )}
+
+      {tab === "black_litterman" && (
+        <div data-testid="portfolio-bl-view">
+          <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+            <select
+              data-testid="bl-prior-method"
+              aria-label="先验权重方法"
+              value={blPrior}
+              onChange={(e) => setBlPrior(e.target.value as "equal_weight" | "inverse_vol" | "erc")}
+              className="rounded border border-slate-300 px-2 py-1 dark:border-white/10 dark:bg-white/[0.04]"
+            >
+              <option value="equal_weight">等权先验</option>
+              <option value="inverse_vol">逆波动率先验</option>
+              <option value="erc">风险平价先验</option>
+            </select>
+            <span className="text-slate-500 tabular-nums">已添加观点 {blViews.length}/10</span>
+          </div>
+
+          <div className="mb-3 rounded-lg border border-slate-200 p-2 text-xs dark:border-white/10">
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <select
+                data-testid="bl-view-kind"
+                aria-label="观点类型"
+                value={blKind}
+                onChange={(e) => setBlKind(e.target.value as "absolute" | "relative")}
+                className="rounded border border-slate-300 px-2 py-1 dark:border-white/10 dark:bg-white/[0.04]"
+              >
+                <option value="absolute">绝对观点</option>
+                <option value="relative">相对观点</option>
+              </select>
+              {blKind === "absolute" ? (
+                <select
+                  data-testid="bl-view-symbol"
+                  aria-label="观点标的"
+                  value={blSymbol}
+                  onChange={(e) => setBlSymbol(e.target.value)}
+                  className="rounded border border-slate-300 px-2 py-1 dark:border-white/10 dark:bg-white/[0.04]"
+                >
+                  <option value="">选择标的</option>
+                  {config.symbols.map((id) => (
+                    <option key={id} value={String(id)}>{String(id)}</option>
+                  ))}
+                </select>
+              ) : (
+                <>
+                  <select
+                    data-testid="bl-view-outperform"
+                    aria-label="跑赢标的"
+                    value={blOut}
+                    onChange={(e) => setBlOut(e.target.value)}
+                    className="rounded border border-slate-300 px-2 py-1 dark:border-white/10 dark:bg-white/[0.04]"
+                  >
+                    <option value="">跑赢标的</option>
+                    {config.symbols.map((id) => (
+                      <option key={id} value={String(id)}>{String(id)}</option>
+                    ))}
+                  </select>
+                  <select
+                    data-testid="bl-view-underperform"
+                    aria-label="跑输标的"
+                    value={blUnder}
+                    onChange={(e) => setBlUnder(e.target.value)}
+                    className="rounded border border-slate-300 px-2 py-1 dark:border-white/10 dark:bg-white/[0.04]"
+                  >
+                    <option value="">跑输标的</option>
+                    {config.symbols.map((id) => (
+                      <option key={id} value={String(id)}>{String(id)}</option>
+                    ))}
+                  </select>
+                </>
+              )}
+              <label className="tabular-nums">
+                预期 {blKind === "relative" ? "差值" : "收益"}{" "}
+                <input
+                  type="number"
+                  data-testid="bl-view-return"
+                  value={blReturn}
+                  onChange={(e) => setBlReturn(Number(e.target.value))}
+                  className="w-16 rounded border border-slate-300 px-1 py-0.5 dark:border-white/10 dark:bg-white/[0.04]"
+                />
+                %
+              </label>
+              <label className="tabular-nums">
+                置信度 {(blConfidence * 100).toFixed(0)}%
+                <input
+                  type="range"
+                  data-testid="bl-view-confidence"
+                  min={0.05}
+                  max={0.99}
+                  step={0.05}
+                  value={blConfidence}
+                  onChange={(e) => setBlConfidence(Number(e.target.value))}
+                  className="ml-1 w-24 accent-blue-600"
+                />
+              </label>
+              <button type="button" data-testid="bl-view-add" onClick={() => {
+                if (blKind === "absolute" && blSymbol) {
+                  setBlViews((v) => [...v, { kind: "absolute", symbol: blSymbol, expected_return: blReturn, confidence: blConfidence }]);
+                } else if (blKind === "relative" && blOut && blUnder && blOut !== blUnder) {
+                  setBlViews((v) => [...v, { kind: "relative", outperform: blOut, underperform: blUnder, expected_return: blReturn, confidence: blConfidence }]);
+                }
+              }} className="rounded border border-slate-300 px-2 py-0.5 dark:border-white/10">添加观点</button>
+              <button type="button" data-testid="bl-view-clear" onClick={() => setBlViews([])} className="rounded border border-slate-300 px-2 py-0.5 text-slate-500 dark:border-white/10">清空</button>
+            </div>
+            {blViews.length > 0 && (
+              <ul data-testid="bl-view-list" className="space-y-0.5 text-[11px] tabular-nums text-slate-500">
+                {blViews.map((v, idx) => (
+                  <li key={idx}>
+                    {v.kind === "absolute" ? `绝对 ${v.symbol}` : `相对 ${v.outperform} > ${v.underperform}`}：{v.expected_return.toFixed(1)}%（置信度 {(v.confidence * 100).toFixed(0)}%）
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+
+          {blResult ? (
+            <div data-testid="portfolio-bl-result">
+              <p className="mb-2 text-[11px] tabular-nums text-slate-500">
+                后验预期收益 {blResult.expected_return.toFixed(2)}% · 预期波动率 {blResult.expected_volatility.toFixed(2)}%
+              </p>
+              <table className="w-full text-xs tabular-nums">
+                <thead className="text-slate-500">
+                  <tr>
+                    <th className="px-2 py-1 text-left">标的</th>
+                    <th className="px-2 py-1 text-right">先验均衡</th>
+                    <th className="px-2 py-1 text-right">BL 后验</th>
+                    <th className="px-2 py-1 text-right">权重变化</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {blResult.symbols.map((s) => (
+                    <tr key={s} className="border-t border-slate-100 dark:border-white/5">
+                      <td className="px-2 py-1">{s}</td>
+                      <td className="px-2 py-1 text-right">{blResult.implied_returns[s]?.toFixed(2)}%</td>
+                      <td className="px-2 py-1 text-right">{blResult.posterior_returns[s]?.toFixed(2)}%</td>
+                      <td
+                        className={`px-2 py-1 text-right ${
+                          (blResult.weight_deltas[s] ?? 0) > 0
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : (blResult.weight_deltas[s] ?? 0) < 0
+                              ? "text-rose-600 dark:text-rose-400"
+                              : "text-slate-400"
+                        }`}
+                      >
+                        {((blResult.weight_deltas[s] ?? 0) * 100 >= 0 ? "+" : "")}
+                        {((blResult.weight_deltas[s] ?? 0) * 100).toFixed(1)}%
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500">添加观点并点击「运行分析」查看先验均衡 vs BL 后验。</p>
           )}
         </div>
       )}

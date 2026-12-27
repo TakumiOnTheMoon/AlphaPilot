@@ -263,3 +263,45 @@ describe("U17 parameter sensitivity plateau", () => {
   });
 });
 
+
+describe("U19 Black-Litterman view workbench", () => {
+  it("adds a view and renders prior vs posterior returns and weight deltas", async () => {
+    const bl = {
+      symbols: ["1", "2"],
+      implied_returns: { "1": 6.0, "2": 7.0 },
+      posterior_returns: { "1": 12.0, "2": 5.5 },
+      prior_weights: { "1": 0.5, "2": 0.5 },
+      posterior_weights: { "1": 0.6, "2": 0.4 },
+      weight_deltas: { "1": 0.1, "2": -0.1 },
+      expected_return: 9.4,
+      expected_volatility: 14.2,
+      view_count: 1,
+      notice: "研究模拟",
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/v1/securities")) return jsonResponse({ items: [{ security_id: 1, code: "600000", name: "A", security_type: "stock" }, { security_id: 2, code: "000001", name: "B", security_type: "stock" }] });
+      if (url.includes("/api/v1/watchlists")) return jsonResponse([]);
+      if (url.includes("/portfolio/black-litterman")) {
+        expect(String(init?.body ?? "")).toContain('"kind":"absolute"');
+        return jsonResponse(bl);
+      }
+      return jsonResponse(backtest);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<PortfolioStudioPanel />);
+    await waitFor(() => expect(screen.getByTestId("portfolio-symbol-1")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("portfolio-symbol-1"));
+    fireEvent.click(screen.getByTestId("portfolio-symbol-2"));
+    fireEvent.click(screen.getByTestId("portfolio-tab-black-litterman"));
+    await waitFor(() => expect(screen.getByTestId("bl-view-symbol")).toBeInTheDocument());
+    fireEvent.change(screen.getByTestId("bl-view-symbol"), { target: { value: "1" } });
+    fireEvent.click(screen.getByTestId("bl-view-add"));
+    expect(screen.getByTestId("bl-view-list")).toHaveTextContent("绝对 1");
+    fireEvent.click(screen.getByTestId("portfolio-studio-run"));
+    await waitFor(() => expect(screen.getByTestId("portfolio-bl-result")).toBeInTheDocument());
+    expect(screen.getByTestId("portfolio-bl-result")).toHaveTextContent("+10.0%");
+    expect(screen.getByTestId("portfolio-bl-result")).toHaveTextContent("-10.0%");
+  });
+});
+
