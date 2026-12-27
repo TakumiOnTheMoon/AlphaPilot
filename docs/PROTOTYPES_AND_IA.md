@@ -1,6 +1,6 @@
 # AlphaPilot 原型图与信息架构图（Prototypes & IA）
 
-> 适用版本：Phase Y 完成态（`origin/main` = `17dc87c`，迁移 head `0022_request_metrics_and_alerts`）。
+> 适用版本：2026-12-27 当前 `origin/main` = `93e578d`（`S01`；迁移 head `0023_user_settings_center`）。
 > 所有图表使用 **GitHub / VS Code 原生可渲染的 Mermaid**；线框为低保真 Markdown 结构示意，用于验收与实现对齐（实际 UI 遵循 `docs/specs/UI_UX_DESIGN_SPEC.md`）。
 
 ---
@@ -190,4 +190,63 @@ sequenceDiagram
 - `memory` 默认后端：进程内字典，单实例零外部依赖；多实例部署不共享冷却状态。
 - `db` 后端：原子 `try_acquire` 通过 PostgreSQL `ON CONFLICT ... WHERE expires_at <= now()` 实现，多实例共享冷却；`cleanup_expired()` 清理过期行（`/system/diagnostics/cleanup` 亦会调用）。
 - 冷却键数量与当前后端可在 `/diagnostics` 查看。
+
+
+
+## 新增页面信息架构与游客态流程（v0.20–v0.23 / S01）
+
+```mermaid
+flowchart LR
+  subgraph Today["/today 今日驾驶舱（4 卡并行 Promise.allSettled）"]
+    T1["市场环境徽章 + 持续天数<br/>F21 regime/analyze"]
+    T2["偏离预警 & 今日 BUY/SELL<br/>F19 rebalance/plan"]
+    T3["风险集中度 Top4 + 分散化比率<br/>F22 correlation-risk"]
+    T4["共振 Top5 + 快照变化 Top3 + 推送<br/>F13 digest/preview + F23"]
+  end
+  subgraph Settings["/settings 设置中心（5 Tab）"]
+    S1["概览头：加密就绪徽章"]
+    S2["推送渠道 ×7（加密凭证）"]
+    S3["外部 API 与模型（加密凭证）"]
+    S4["交易与组合默认参数"]
+    S5["哨兵规则与订阅"]
+    S6["界面与数据偏好 + JSON 导出"]
+  end
+  Today -->|Deep Link| Portfolio["/portfolio?view=studio"]
+  Today -->|Deep Link| Screener["/screener"]
+  Today -->|Deep Link| Diagnostics["/diagnostics"]
+  Settings -.->|useUserPreferences 后端优先| Today
+  Settings -.-> Portfolio
+  Settings -.->|AlertRulesPanel| Diagnostics
+```
+
+### S01 游客态（Default Deny）流程
+
+```mermaid
+flowchart TD
+  A["访问任意页面"] --> B["GET /api/v1/auth/me（公开白名单）"]
+  B --> C{"AUTH_REQUIRED=true 且未登录?"}
+  C -->|是| D["锁定写/同步/推送/配置入口<br/>隐藏受保护导航<br/>展示『登录以解锁』"]
+  D --> E["跳过全部私有接口请求（零 401 风暴）"]
+  C -->|否| F["正常加载私有 API 与偏好"]
+```
+
+### 低保真线框：`/today` 与 `/settings`
+
+```text
+┌──────────────────────────────────────────────┐
+│ 今日驾驶舱        市场环境：[低波上涨] 持续 42 日 │
+├─────────────────────────┬────────────────────┤
+│ 偏离预警 & 今日调仓  →   │ 风险集中度 Top 4  → │
+│ BUY 1 / SELL 1          │ 权重 vs %RC 双柱    │
+├─────────────────────────┴────────────────────┤
+│ 今日巡检摘要  共振 Top5 │ 快照变化 Top3 [推送] │
+└──────────────────────────────────────────────┘
+
+┌──────────────────────────────────────────────┐
+│ 设置中心  [加密存储已就绪]  用户: alice [刷新]  │
+│ [推送渠道][外部 API][交易默认][哨兵规则][界面] │
+│  Telegram/飞书：密码框 ****a3f9（留空保持）   │
+│  [保存] [测试连通性] [删除]                    │
+└──────────────────────────────────────────────┘
+```
 

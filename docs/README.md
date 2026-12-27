@@ -1,7 +1,7 @@
 # AlphaPilot 文档地图
 
 > 规范优先级：**AGENTS.md > README.md > docs/**。文档与实现同步；只改代码不更新文档视为缺陷。
-> 当前已完成 **Phase A / Phase B / Phase C / Phase D / Phase E / Phase F / Phase G / Phase H / Phase J / Phase K / Phase L / Phase M / Phase N / Phase O / Phase P / Phase Q / Phase R / Phase S / Phase T / Phase U / Phase V / Phase W / Phase X / Phase Y**（Phase Y 已完成；默认 Mock 数据，AKShare 仅可选个人研究/非商用）；文档与实现同步更新。
+> 当前已完成 **Phase A–Y** 及 `AGENTS.md` §6.1 增量迭代至 **v0.23.0 / S01**（`A22 / F30 / U22 / A23 / S01`：多用户加密配置中心、OpenAPI→TS 类型生成与 CI 漂移检查、Default Deny 游客权限收紧；Alembic 单一 head `0023_user_settings_center`；最新部署标签 `deploy-v0.22.0`，`origin/main` = `93e578d`）；默认 Mock 数据，AKShare 仅可选个人研究/非商用；文档与实现同步更新。
 
 ## 文档索引
 

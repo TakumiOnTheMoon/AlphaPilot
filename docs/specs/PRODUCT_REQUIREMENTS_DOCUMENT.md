@@ -1,6 +1,6 @@
 # AlphaPilot 产品需求与原型规格说明书（PRD & System Specs）
 
-> 版本：v1.0（Phase S / 2026-12-24）
+> 版本：v1.1（2026-12-27；覆盖 Phase A–Y + v0.15.0–v0.23.0 / S01）
 > 状态：**Approved-as-Spec**（后续阶段唯一产品规格源；实现冲突时以 `AGENTS.md` 红线为准）
 > 适用范围：AlphaPilot 个人/小微量化投研终端（A 股、离线优先、可插拔真实数据源）
 > 关联文档：`docs/specs/UI_UX_DESIGN_SPEC.md`、`docs/system-architecture.md`、`docs/api-specification.md`、`AGENTS.md`
@@ -204,6 +204,21 @@ AlphaPilot 是面向**个人及小微量化交易者**的**离线级量化投研
 1. 过滤 `None`/非有限值，得到有效样本数 `n`；
 2. 按因子值升序排序（并列取平均秩 `avg_rank = (i + j) / 2`）；
 3. 每个样本分位得分：`score = avg_rank / (n - 1) × 100`；
+
+
+- [x] 历史回测 2~4 条横向对比 + 资金效率诊断
+- [x] 迁移 `0016_watchlist_tags`、自选标签/备注、本地搜索、全局 `⌘K` 命令面板
+- [x] 本地全量门禁通过（0 skipped、仅本地 commit，未 push/未打 tag）
+
+## 10. v0.20.0–v0.23.0 与 S01 增量产品规格（2026-12-27 同步）
+
+- **v0.20.0**：4 类哨兵规则（持仓偏离/市场状态切换/5 策略共振跃升/回撤与波动率突破）Dry-Run 评估与可选同步收尾分发；二维参数高原扫描（8 邻域稳健分抑制尖峰过拟合）；周报/月报 Markdown 拼装、预览、导出与一键推送；前端 lint 脚本收敛。
+- **v0.21.0**：Black-Litterman 绝对/相对观点融合（先验均衡 + 置信度映射 Ω + 后验权重）、固定种子蒙特卡洛路径锥与 VaR/CVaR 尾部风险、2~4 组合对比擂台、6 因子 Spearman Rank IC 诊断。
+- **今日驾驶舱（`af74b60` / `/today`）**：零后端改动的聚合首页，`Promise.allSettled` 并行聚合 F21/F19/F22/F13，卡片级降级、Deep Link、一键推送；无组合预设时温和空态引导。
+- **v0.23.0（多用户全量配置中心）**：3 张用户级表（`0023_user_settings_center`），`SETTINGS_ENCRYPTION_KEY=""` 默认空、未配置时禁止写入加密凭证；敏感字段（7 渠道 Token/Webhook/Secret 与外部 API Key）仅对称加密落库，读取仅返回 `enabled`/`configured`/`masked_hint`/`last_tested_at`/`last_test_ok`；5 类偏好（交易默认、哨兵规则、周期订阅、界面偏好、因子预设）强类型边界校验；`/settings` 5 Tab 工作台与 `TodayCockpit`/`PortfolioStudioPanel`/`AlertRulesPanel` 后端偏好优先、本地回退。
+- **A23 契约链路**：`backend/scripts/export_openapi.py` 离线确定性导出 `docs/openapi.json` → `npm run generate:types` 生成 `frontend/src/lib/openapi-types.ts`，CI 双向漂移检查。
+- **S01 Default Deny 权限契约**：`AUTH_REQUIRED=true` 时全量 175 条路由仅 10 条公开白名单（4 条极简存活探针 `{"status":"ok"}` + 6 条认证入口），其余 165 条（含同步触发、导出、通知、诊断、设置、ingest 与详细就绪探针）强制 `require_auth`/`require_authenticated_user`，匿名统一 401；`test_auth_coverage.py` 采用白名单校验，新增未挂鉴权路由将导致 CI 失败；前端游客态隐藏写/同步/配置入口并跳过私有请求，展示「登录以解锁」。
+
 4. 反向因子（低波）取 `100 - score`；有效样本 `n ≤ 1` 时所有标的取中性 `50`；缺失值固定 `50` 且不参与排名。
 
 因子合成：`momentum = (mom20_score + mom60_score)/2`，`trend = (trend20_score + trend60_score)/2`，`volume = volume_score`，`low_volatility = low_vol_score`。
@@ -277,15 +292,9 @@ AlphaPilot 是面向**个人及小微量化交易者**的**离线级量化投研
 - 统一前缀 `/api/v1`；错误体 `{"detail":{"error":{"code":"...","message":"..."}}}`。
 - 常见错误码：`validation_error` 422、`not_found` 404、`duplicate_preset` 409、`unauthorized` 401、`auth_not_configured`/`passkey_not_configured` 503。
 - 分页参数 `limit/offset`；列表响应统一含 `items/total/limit/offset`（或既定数组结构）。
-- 只读研究类接口默认公开；预设 CRUD、账本/个人数据/对比功能按 `require_auth`（`AUTH_REQUIRED` 默认 false 时放行本地单用户）。
+- 权限契约（S01 起）：`AUTH_REQUIRED=true` 时采用 **Default Deny**，仅公开白名单 10 条（极简存活探针 + 认证入口）免登录；其余全部 165 条路由强制 `require_auth`/`require_authenticated_user`，匿名统一 401（详见 `docs/reports/S01_GUEST_PERMISSION_HARDENING.md`）。`AUTH_REQUIRED=false` 保留本地单用户基线。
 
 ## 7. 演进与验收清单（Phase S 范围）
 - [x] PRD & UI 设计系统进入 `docs/specs/` 作为规格源
 - [x] 全站金融终端 UI 焕新（自适应深浅色、分组侧边栏、顶栏命令区、图表统一）
 - [x] Walk-Forward 步进检验 + 蒙特卡洛 Bootstrap + `/backtest` 稳健性 Tab
-- [x] 历史回测 2~4 条横向对比 + 资金效率诊断
-- [x] 迁移 `0016_watchlist_tags`、自选标签/备注、本地搜索、全局 `⌘K` 命令面板
-- [x] 本地全量门禁通过（0 skipped、仅本地 commit，未 push/未打 tag）
-
-
-

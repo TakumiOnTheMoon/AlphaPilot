@@ -1,6 +1,6 @@
 # AlphaPilot UI/UX 设计规格（现代金融终端 · 自适应深浅色）
 
-> 版本：v1.0（Phase S / 2026-12-24）
+> 版本：v1.1（2026-12-27；覆盖 `/today`、`/settings`、组合工作室全 Tab 与 S01 游客态）
 > 适用范围：`frontend/` Next.js 14 App Router + Tailwind CSS 3 + 原生 SVG；**不引入重型 UI 组件库**。
 > 关联：`docs/specs/PRODUCT_REQUIREMENTS_DOCUMENT.md`、`docs/ux-design.md`、`AGENTS.md`
 > 原则：**视觉升级不改变既有交互语义与测试断言**；信息密度优先、数字对齐优先、语义色克制。
@@ -148,4 +148,14 @@ AlphaPilot 采用「**低噪声深色终端 + 清爽浅色工作台**」双主�
 2. `ThemeProvider`（客户端）管理 `system|light|dark`，监听 `matchMedia` 变化；导出 `useTheme` 供顶栏切换与测试。
 3. `Nav.tsx` 重构为 `Sidebar + Topbar + MobileDrawer`，保留 `<header>`/`<nav>` 语义与全部既有测试标识；`layout.tsx` 使用 `ThemeProvider` 包裹 `Nav` 与主内容区域。
 4. 新增 `CommandPalette.tsx` 挂载于 `layout.tsx`，通过自定义事件打开，避免与路由耦合。
+
+
+## 10. v0.20–v0.23 新增页面与联动规格（2026-12-27 同步）
+
+1. **`/today` 今日驾驶舱**：顶部市场环境徽章 + 持续天数；左主卡「偏离预警 & 今日 BUY/SELL 笔数」（读取 `localStorage` 最近组合预设，无预设温和空态）；右主卡「风险集中度 Top 4 资金权重 vs `%RC` 双柱微条 + 分散化比率」；底部宽卡「多头共振 ≥3 Top 5 + 快照变化 Top 3 + 一键推送」。`Promise.allSettled` 并行，卡片级降级；每张卡片右上角 Deep Link 至 `/portfolio?view=studio`、`/screener`、`/diagnostics`。
+2. **`/settings` 设置中心（5 Tab）**：概览头（当前用户、`SETTINGS_ENCRYPTION_KEY` 就绪绿/琥珀徽章、启用渠道数、一键刷新）；Tab 1 推送渠道（7 卡片，Telegram/飞书突出，密码框 + `****a3f9` +「留空保持不变」+ 保存/测试/删除）；Tab 2 外部 API 与模型（Provider/Base URL/Model/Key）；Tab 3 交易与组合默认（范围提示 + 重置默认）；Tab 4 哨兵规则与订阅；Tab 5 界面与数据偏好（默认首页含 `/today`、主题、小数位、密度、非敏感 JSON 导出）。`Nav` 与 ⌘K 均增「设置中心」入口。
+3. **组合工作室新增子 Tab**：「BL 观点融合」（绝对/相对观点增删、置信度滑块、先验 vs 后验对比）、「蒙特卡洛模拟」（纯 SVG 置信锥 Fan Chart + 4 张尾部风险微卡）、「参数高原」（纯 CSS 二维热力矩阵 + 最稳健高原中心 `★`）、「对比擂台」（4 策略 SVG 多线图 + 悬停图例 + KPI 表）；`/screener` 增加因子 Rank IC 横条图；`/diagnostics` 增加哨兵规则与多渠道推送中心区块。
+4. **后端偏好联动**：`hooks/useUserPreferences.ts` 优先读取 `/api/v1/settings/preferences`，未登录或失败时优雅回退 `localStorage`/默认值；`TodayCockpit`、`PortfolioStudioPanel`、`AlertRulesPanel` 已接入。
+5. **S01 游客态（Default Deny）**：`hooks/useGuestLock.ts` 优先探测 `/api/v1/auth/me`；`AUTH_REQUIRED=true` 且未登录时，隐藏/锁定写操作、同步、推送与配置入口，跳过所有私有接口请求，展示温和「登录以解锁」提示；禁止游客态并发请求私有接口产生满屏 401。
+
 5. 所有新增组件优先使用共享样式常量/小组件，避免重复硬编码颜色；深色以 `dark:` 前缀覆盖，确保浅色默认清晰。
