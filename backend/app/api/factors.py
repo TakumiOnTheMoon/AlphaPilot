@@ -6,6 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -224,3 +225,56 @@ def factor_export_csv(
             row.extend([detail.get("raw"), detail.get("score")])
         rows.append(row)
     return safe_csv_response("factor_scorecard.csv", headers, rows)
+
+
+# ---- F29: factor Rank IC diagnostics ----
+
+
+class FactorICRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    symbols: list[int] | None = Field(default=None, max_length=30)
+    tag: str | None = Field(default=None, max_length=64)
+    forward_returns_key: str = Field(default="fwd_return_20d", max_length=32)
+    rows: list[dict[str, Any]] | None = Field(default=None, max_length=200)
+
+
+@router.post("/research/factors/ic")
+def factor_rank_ic(
+    payload: FactorICRequest | None = None,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> dict[str, Any]:
+    """Cross-sectional Spearman Rank IC diagnostics for the 6 canonical factors."""
+    from app.domain.factor_engine import compute_factor_ic_summary
+
+    req = payload or FactorICRequest()
+    rows = req.rows
+    if rows is None:
+        rows = build_factor_rows(db, symbols=req.symbols, tag=req.tag)
+        # Attach trailing realized 20-day return as diagnostic forward target.
+        from app.db.models import MarketBar, SecurityMaster
+
+        secs = {
+            s.security_id: s.code or str(s.security_id)
+            for s in db.execute(select(SecurityMaster)).scalars().all()
+        }
+        by_code: dict[str, float] = {}
+        for sid, code in secs.items():
+            bars = (
+                db.execute(
+                    select(MarketBar.close)
+                    .where(MarketBar.security_id == sid)
+                    .order_by(MarketBar.trade_date.desc())
+                    .limit(21)
+                )
+                .scalars()
+                .all()
+            )
+            if len(bars) == 21 and bars[-1] > 0:
+                by_code[code] = (bars[0] - bars[-1]) / bars[-1]
+        for row in rows:
+            sym = str(row.get("symbol", ""))
+            if sym in by_code:
+                row[req.forward_returns_key] = by_code[sym]
+    return compute_factor_ic_summary(rows, forward_returns_key=req.forward_returns_key)

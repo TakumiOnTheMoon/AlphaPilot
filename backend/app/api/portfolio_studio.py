@@ -877,3 +877,48 @@ def portfolio_monte_carlo(
         "portfolio_metrics": bt["metrics"],
         "notice": PORTFOLIO_NOTE + " " + sim["notice"],
     }
+
+
+# ---- F29: multi-portfolio comparison arena ----
+
+
+class ArenaStrategyIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(default="策略", max_length=40)
+    allocation_method: str = Field(default="equal_weight")
+    rebalance_freq: str = Field(default="monthly")
+    lookback_days: int = Field(default=60, ge=2, le=500)
+    max_weight: float = Field(default=1.0, ge=0.05, le=1.0)
+
+
+class PortfolioCompareRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    symbols: list[int]
+    start_date: date | None = None
+    end_date: date | None = None
+    strategies: list[ArenaStrategyIn]
+
+
+@router.post("/portfolio/compare")
+def portfolio_compare(
+    payload: PortfolioCompareRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> dict[str, Any]:
+    """Compare 2~4 portfolio strategies under identical dates and normalized equity."""
+    from app.domain.portfolio_backtest import compare_portfolio_strategies
+    from app.services.batch_guards import enforce_batch_limit
+
+    strategies = enforce_batch_limit(
+        payload.strategies, name="strategies", min_items=2, max_items=4
+    )
+    dates, close_matrix, symbols = load_aligned_data(
+        db, payload.symbols, payload.start_date, payload.end_date
+    )
+    prices = {str(s): row for s, row in zip(symbols, close_matrix, strict=True)}
+    try:
+        return compare_portfolio_strategies(dates, prices, [s.model_dump() for s in strategies])
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
