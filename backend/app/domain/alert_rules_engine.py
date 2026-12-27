@@ -223,6 +223,7 @@ def evaluate_alert_rules(
     prev_confluence_count: int | None = None,
     drawdown: float | None = None,
     volatility: float | None = None,
+    enabled_rules: frozenset[str] | set[str] | None = None,
 ) -> list[AlertTrigger]:
     """Evaluate all 4 rule families and return deterministic triggers."""
     cfg = config or AlertRuleConfig()
@@ -255,7 +256,31 @@ def evaluate_alert_rules(
             volatility_threshold=cfg.volatility_threshold,
         )
     )
-    return sorted(triggers, key=lambda t: (t.cooldown_key, t.rule_id))
+    return sorted(
+        (t for t in triggers if enabled_rules is None or t.rule_id in enabled_rules),
+        key=lambda t: (t.cooldown_key, t.rule_id),
+    )
+
+
+def build_alert_rule_config(
+    user_rules: Mapping[str, Any] | None,
+) -> tuple[AlertRuleConfig, frozenset[str]]:
+    """Translate a user's `alert_rules` preference into (AlertRuleConfig, enabled rule ids)."""
+    src = user_rules or {}
+    cfg = AlertRuleConfig(
+        drift_threshold=float(src.get("drift_threshold", 0.05)),
+        regime_shift_enabled=bool(src.get("regime_shift_enabled", True)),
+        confluence_min=int(src.get("confluence_min", 4)),
+        drawdown_threshold=float(src.get("drawdown_threshold", 0.15)),
+    )
+    enabled = {
+        "portfolio_drift" if src.get("portfolio_drift_enabled", True) else "",
+        "regime_shift" if src.get("regime_shift_enabled", True) else "",
+        "confluence_surge" if src.get("confluence_surge_enabled", True) else "",
+        "drawdown_breach" if src.get("drawdown_breach_enabled", True) else "",
+    }
+    enabled.discard("")
+    return cfg, frozenset(enabled)
 
 
 def format_alert_digest(triggers: Sequence[AlertTrigger], *, as_of: str | None = None) -> str:

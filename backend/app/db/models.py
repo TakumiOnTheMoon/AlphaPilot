@@ -641,3 +641,73 @@ class SystemRuntimeEvent(Base):
         Index("ix_system_runtime_events_event_type_created_at", "event_type", "created_at"),
         Index("ix_system_runtime_events_severity_created_at", "severity", "created_at"),
     )
+
+
+class UserNotificationChannel(Base):
+    """v0.23.0: per-user encrypted push channel configuration (never stores plaintext secrets)."""
+
+    __tablename__ = "user_notification_channels"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False)
+    channel_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    config_encrypted: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    masked_hint: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    last_tested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_test_ok: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id", "channel_type", name="uq_user_notification_channels_user_channel"
+        ),
+        Index("ix_user_notification_channels_user_id", "user_id"),
+    )
+
+
+class UserApiCredential(Base):
+    """v0.23.0: per-user encrypted external API credential."""
+
+    __tablename__ = "user_api_credentials"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False)
+    service_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    provider: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    base_url: Mapped[str] = mapped_column(String(512), nullable=False, default="")
+    model_name: Mapped[str] = mapped_column(String(128), nullable=False, default="")
+    secret_encrypted: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    masked_hint: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    last_tested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_test_ok: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "service_key", name="uq_user_api_credentials_user_service"),
+        Index("ix_user_api_credentials_user_id", "user_id"),
+    )
+
+
+class UserPreference(Base):
+    """v0.23.0: per-user non-sensitive preference JSON."""
+
+    __tablename__ = "user_preferences"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False)
+    pref_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    value_json: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("user_id", "pref_key", name="uq_user_preferences_user_pref"),
+        Index("ix_user_preferences_user_id", "user_id"),
+    )

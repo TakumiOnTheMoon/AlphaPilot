@@ -81,6 +81,9 @@ class Settings(BaseSettings):
     # A04: optional in-process rate limiter for heavy endpoints (default off = zero overhead).
     rate_limit_enabled: bool = False
 
+    # v0.23.0: master key for per-user encrypted settings secrets (default empty = writes disabled).
+    settings_encryption_key: str = ""
+
     # A15: optional multi-channel push adapters (all off by default; zero network in CI).
     notify_feishu_enabled: bool = False
     feishu_webhook_url: str = ""
