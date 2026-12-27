@@ -32,6 +32,8 @@ NO_STORE_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"^/api/v1/portfolio/stress-test$"),
     re.compile(r"^/api/v1/portfolio/report/export\.md$"),
     re.compile(r"^/api/v1/portfolio/rebalance/export\.csv$"),
+    re.compile(r"^/api/v1/portfolio/rebalance/plan$"),
+    re.compile(r"^/api/v1/portfolio/rebalance/plan/export\.csv$"),
     re.compile(r"^/api/v1/research/alerts/dry-run$"),
     re.compile(r"^/health"),
     re.compile(r"^/ready$"),

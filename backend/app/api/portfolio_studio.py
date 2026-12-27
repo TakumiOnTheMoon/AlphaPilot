@@ -389,3 +389,110 @@ def portfolio_rebalance_export_csv(
         for ev in result["rebalance_events"]
     ]
     return safe_csv_response("portfolio_rebalance_ledger.csv", headers, rows)
+
+
+# ---- F19/F20: live rebalance trade plan & CSV export ----
+
+
+class RebalancePositionIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    symbol: str
+    shares: float = Field(ge=0)
+
+
+class RebalancePlanRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    symbols: list[int]
+    positions: list[RebalancePositionIn] = Field(default_factory=list)
+    cash_balance: float = Field(default=0.0, ge=0)
+    target_weights: dict[str, float] | None = None
+    allocation_method: str = Field(default="equal_weight")
+    lookback_days: int = Field(default=60, ge=2, le=500)
+    max_weight: float = Field(default=1.0, ge=0.05, le=1.0)
+    drift_threshold: float = Field(default=0.02, ge=0, le=1)
+    min_trade_amount: float = Field(default=100.0, ge=0)
+    lot_size: int = Field(default=1, ge=1, le=10000)
+    fee_bps: float = Field(default=10.0, ge=0, le=500)
+    slippage_bps: float = Field(default=5.0, ge=0, le=500)
+    shrinkage: float = Field(default=0.1, ge=0, le=1)
+    include_risk_comparison: bool = True
+
+
+def _build_plan(db: Session, payload: RebalancePlanRequest) -> dict[str, Any]:
+    from app.domain.rebalance_planner import build_rebalance_plan
+
+    dates, close_matrix, symbols = load_aligned_data(db, payload.symbols)
+    returns = [
+        [0.0] + [(row[t] - row[t - 1]) / row[t - 1] for t in range(1, len(row))]
+        for row in close_matrix
+    ]
+    hist = [r[-payload.lookback_days :] for r in returns]
+    prices = {s: row[-1] for s, row in zip(symbols, close_matrix, strict=True)}
+    weights = payload.target_weights
+    if weights is None:
+        if payload.allocation_method not in ALLOCATION_METHODS:
+            raise _error(
+                422, "validation_error", f"不支持的权重优化方法: {payload.allocation_method}"
+            )
+        weights = solve_target_weights(
+            symbols,
+            hist,
+            allocation_method=payload.allocation_method,
+            lookback_days=payload.lookback_days,
+            max_weight=payload.max_weight,
+            shrinkage=payload.shrinkage,
+        )
+    try:
+        plan = build_rebalance_plan(
+            [p.model_dump() for p in payload.positions],
+            payload.cash_balance,
+            weights,
+            prices,
+            drift_threshold=payload.drift_threshold,
+            min_trade_amount=payload.min_trade_amount,
+            lot_size=payload.lot_size,
+            fee_bps=payload.fee_bps,
+            slippage_bps=payload.slippage_bps,
+        )
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
+
+    if payload.include_risk_comparison:
+        from app.domain.portfolio_optimizer import compute_covariance_matrix
+
+        cov = compute_covariance_matrix(hist, shrinkage=payload.shrinkage)
+        total_equity = plan["summary"]["total_equity_before"]
+        cur_w = {
+            o["symbol"]: (o["current_value"] / total_equity if total_equity > 0 else 0.0)
+            for o in plan["orders"]
+        }
+        tgt_w = {o["symbol"]: o["target_weight"] for o in plan["orders"]}
+
+        def _vol(w: dict[str, float]) -> float:
+            vec = [w.get(s, 0.0) for s in symbols]
+            var = sum(
+                vec[i] * vec[j] * cov[i][j]
+                for i in range(len(symbols))
+                for j in range(len(symbols))
+            )
+            return round((max(var, 0.0) ** 0.5) * (252**0.5) * 100.0, 4)
+
+        before, after = _vol(cur_w), _vol(tgt_w)
+        plan["risk_comparison"] = {
+            "annualized_vol_before_pct": before,
+            "annualized_vol_after_pct": after,
+            "change_pct": round(after - before, 4),
+        }
+    return {**plan, "dates": dates, "symbols": symbols, "notice": PORTFOLIO_NOTE}
+
+
+@router.post("/portfolio/rebalance/plan")
+def portfolio_rebalance_plan(
+    payload: RebalancePlanRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> dict[str, Any]:
+    """Deterministic rebalance trade plan from current positions (research aid only)."""
+    return _build_plan(db, payload)
