@@ -20,5 +20,5 @@
 
 - Alembic 单一 head `0023_user_settings_center`，upgrade/downgrade 往返通过
 - `ruff check app tests`、`ruff format --check app tests`、`mypy app` 通过
-- `pytest -p no:warnings`：**0 skipped / 0 failed**
-- 前端 `npm run typecheck`、`npm run test`、`npm run build`（含 `/settings` 共 16 app 路由）通过
+- `pytest -p no:warnings`：**619 passed / 0 skipped / 0 failed**
+- 前端 `npm run typecheck`、`npm run test`（68 文件 / 209 项）、`npm run build`（含 `/settings` 共 16 app 路由 + `_not-found`）通过；`ruff` 284 文件、`mypy app` 145 源文件通过
