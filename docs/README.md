@@ -122,6 +122,11 @@
 | [reports/F14_MULTI_FACTOR_SCORECARD_API.md](reports/F14_MULTI_FACTOR_SCORECARD_API.md) | **F14 交付报告（多因子选股评分卡 API）** |
 | [reports/F15_FACTOR_VALIDATION_AND_EXPORT.md](reports/F15_FACTOR_VALIDATION_AND_EXPORT.md) | **F15 交付报告（因子分组验证与评分卡 CSV 导出）** |
 | [reports/U10_FACTOR_LAB_WORKBENCH_UI.md](reports/U10_FACTOR_LAB_WORKBENCH_UI.md) | **U10 交付报告（交互式因子实验室工作台）** |
+| [reports/A11_PORTFOLIO_OPTIMIZER_CORE.md](reports/A11_PORTFOLIO_OPTIMIZER_CORE.md) | **A11 交付报告（纯 Python 矩阵与组合权重优化核心）** |
+| [reports/F16_PORTFOLIO_REBALANCE_BACKTEST.md](reports/F16_PORTFOLIO_REBALANCE_BACKTEST.md) | **F16 交付报告（多资产漂移再平衡回测引擎）** |
+| [reports/F17_PORTFOLIO_WALK_FORWARD.md](reports/F17_PORTFOLIO_WALK_FORWARD.md) | **F17 交付报告（滚动样本外优化验证）** |
+| [reports/F18_PORTFOLIO_STRESS_AND_EXPORTS.md](reports/F18_PORTFOLIO_STRESS_AND_EXPORTS.md) | **F18 交付报告（压力测试与 MD/CSV 导出）** |
+| [reports/U11_PORTFOLIO_STUDIO_UI.md](reports/U11_PORTFOLIO_STUDIO_UI.md) | **U11 交付报告（交互式组合工作室 UI）** |
 | [HANDOFF_CONTEXT.md](HANDOFF_CONTEXT.md) | **开发交接上下文（给下一个开发 Agent 的现状快照/接手步骤）** |
 
 ### Phase A 工程文档（新增）
