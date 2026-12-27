@@ -612,3 +612,81 @@ def portfolio_correlation_risk(
         ),
         "notice": PORTFOLIO_NOTE,
     }
+
+
+# ---- F25: 2D parameter sensitivity plateau scan & CSV export ----
+
+
+class SensitivityRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    symbols: list[int]
+    x_param: str = Field(default="lookback_days")
+    x_values: list[Any]
+    y_param: str = Field(default="rebalance_freq")
+    y_values: list[Any]
+    allocation_method: str = Field(default="equal_weight")
+    max_weight: float = Field(default=1.0, ge=0.05, le=1.0)
+    lookback_days: int = Field(default=60, ge=2, le=500)
+    rebalance_freq: str = Field(default="monthly")
+    fee_bps: float = Field(default=10.0, ge=0, le=500)
+    slippage_bps: float = Field(default=5.0, ge=0, le=500)
+    shrinkage: float = Field(default=0.1, ge=0, le=1)
+
+
+def _run_sensitivity(db: Session, payload: SensitivityRequest) -> dict[str, Any]:
+    from app.domain.sensitivity_scanner import scan_parameter_grid
+    from app.services.batch_guards import enforce_batch_limit, enforce_compute_limit
+
+    enforce_batch_limit(payload.x_values, name="x_values", max_items=36)
+    enforce_batch_limit(payload.y_values, name="y_values", max_items=36)
+    enforce_compute_limit(
+        len(payload.x_values) * len(payload.y_values), name="grid_cells", max_items=36
+    )
+    dates, close_matrix, symbols = load_aligned_data(db, payload.symbols)
+    prices = {str(s): row for s, row in zip(symbols, close_matrix, strict=True)}
+    base = {
+        "symbols": symbols,
+        "allocation_method": payload.allocation_method,
+        "max_weight": payload.max_weight,
+        "lookback_days": payload.lookback_days,
+        "rebalance_freq": payload.rebalance_freq,
+        "fee_bps": payload.fee_bps,
+        "slippage_bps": payload.slippage_bps,
+        "shrinkage": payload.shrinkage,
+    }
+    try:
+        return scan_parameter_grid(
+            dates,
+            prices,
+            payload.x_param,
+            payload.x_values,
+            payload.y_param,
+            payload.y_values,
+            base,
+        )
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
+
+
+@router.post("/portfolio/sensitivity")
+def portfolio_sensitivity(
+    payload: SensitivityRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> dict[str, Any]:
+    """2D parameter plateau scan (read-only, grid <= 36 cells)."""
+    return _run_sensitivity(db, payload)
+
+
+@router.post("/portfolio/sensitivity/export.csv")
+def portfolio_sensitivity_export_csv(
+    payload: SensitivityRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> Response:
+    """Export 2D sensitivity cells as a formula-safe UTF-8 (BOM) CSV."""
+    result = _run_sensitivity(db, payload)
+    headers = ["x_value", "y_value", "total_return", "sharpe", "max_drawdown", "robustness_score"]
+    rows = [[cell.get(h) for h in headers] for cell in result["cells"]]
+    return safe_csv_response("portfolio_sensitivity.csv", headers, rows)
