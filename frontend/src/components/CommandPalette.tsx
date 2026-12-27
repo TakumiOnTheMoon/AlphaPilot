@@ -22,6 +22,7 @@ export interface PaletteItem {
 }
 
 const QUICK_PAGES: PaletteItem[] = [
+  { id: "page-today", label: "今日驾驶舱", hint: "快速跳转", href: "/today" },
   { id: "page-home", label: "市场总览", hint: "快速跳转", href: "/" },
   { id: "page-screener", label: "多因子选股", hint: "快速跳转", href: "/screener" },
   { id: "page-watchlist", label: "自选关注", hint: "快速跳转", href: "/watchlist" },

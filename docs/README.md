@@ -160,6 +160,7 @@
 | [reports/A21_RANK_IC_AND_PORTFOLIO_ARENA.md](reports/A21_RANK_IC_AND_PORTFOLIO_ARENA.md) | **A21 交付报告（Rank IC 与组合擂台核心）** |
 | [reports/F29_ARENA_AND_FACTOR_IC_API.md](reports/F29_ARENA_AND_FACTOR_IC_API.md) | **F29 交付报告（组合擂台与因子 Rank IC API）** |
 | [reports/U21_ARENA_AND_IC_UI.md](reports/U21_ARENA_AND_IC_UI.md) | **U21 交付报告（组合擂台与因子 IC UI）** |
+| [reports/TODAY_COCKPIT_UI.md](reports/TODAY_COCKPIT_UI.md) | **今日驾驶舱交付报告（零后端改动聚合首页）** |
 | [HANDOFF_CONTEXT.md](HANDOFF_CONTEXT.md) | **开发交接上下文（给下一个开发 Agent 的现状快照/接手步骤）** |
 
 ### Phase A 工程文档（新增）

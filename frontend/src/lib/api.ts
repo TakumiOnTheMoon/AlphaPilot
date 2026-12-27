@@ -4224,3 +4224,23 @@ export function postFactorIC(
   return postJson<FactorICResponse>("/api/v1/research/factors/ic", payload);
 }
 
+
+
+// ---- Today Cockpit: F13 zero-side-effect digest preview ----
+
+export interface DigestPreviewData {
+  as_of: string;
+  symbols: string[];
+  resonance: { symbol: string; long_count: number; as_of_date?: string }[];
+  snapshot_changes: { symbol: string; score: number; from_date?: string; to_date?: string; delta?: Record<string, unknown> }[];
+  quality_audit: Record<string, unknown>;
+  markdown_summary: string;
+  notice: string;
+}
+
+export function postDigestPreview(
+  payload: { symbols?: number[]; tag?: string } = {},
+): Promise<DigestPreviewData> {
+  return postJson<DigestPreviewData>("/api/v1/research/digest/preview", payload);
+}
+

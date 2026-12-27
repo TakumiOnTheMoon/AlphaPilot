@@ -34,6 +34,7 @@ export const NAV_GROUPS: NavGroup[] = [
     title: "行情投研",
     emoji: "📊",
     items: [
+      { href: "/today", label: "今日", icon: "today" },
       { href: "/", label: "市场总览", icon: "overview" },
       { href: "/screener", label: "多因子选股", icon: "screener" },
       { href: "/watchlist", label: "自选关注", icon: "watchlist" },
@@ -69,6 +70,7 @@ export const NAV_GROUPS: NavGroup[] = [
 ];
 
 const ICON_PATHS: Record<string, string> = {
+  today: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 4v5l3.5 2",
   overview: "M3 13h8V3H3v10Zm10 8h8V11h-8v10ZM3 21h8v-6H3v6ZM13 9h8V3h-8v6Z",
   screener: "M4 5h16M7 12h10M10 19h4",
   watchlist: "m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9L12 3Z",
