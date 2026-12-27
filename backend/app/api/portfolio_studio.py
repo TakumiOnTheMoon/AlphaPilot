@@ -807,3 +807,73 @@ def portfolio_black_litterman(
         "view_count": len(views),
         "notice": PORTFOLIO_NOTE,
     }
+
+
+# ---- F28: Monte Carlo fan chart and tail risk ----
+
+
+class PortfolioMonteCarloRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    symbols: list[int]
+    start_date: date | None = None
+    end_date: date | None = None
+    allocation_method: str = Field(default="equal_weight")
+    rebalance_freq: str = Field(default="monthly")
+    lookback_days: int = Field(default=60, ge=2, le=500)
+    max_weight: float = Field(default=1.0, ge=0.05, le=1.0)
+    horizon_days: int = Field(default=120, ge=5, le=252)
+    num_paths: int = Field(default=500, ge=10, le=1000)
+    seed: int = Field(default=42, ge=0, le=2**31 - 1)
+    mode: str = Field(default="bootstrap", pattern="^(bootstrap|normal)$")
+    include_sample_paths: bool = True
+
+
+@router.post("/portfolio/monte-carlo")
+def portfolio_monte_carlo(
+    payload: PortfolioMonteCarloRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> dict[str, Any]:
+    """Deterministic Monte Carlo fan chart + VaR/CVaR from portfolio historical returns."""
+    from app.domain.monte_carlo import run_portfolio_monte_carlo
+    from app.domain.portfolio_backtest import run_portfolio_rebalance_backtest
+    from app.services.batch_guards import enforce_compute_limit
+
+    enforce_compute_limit(payload.num_paths, name="num_paths", max_items=1000)
+    dates, close_matrix, symbols = load_aligned_data(
+        db, payload.symbols, payload.start_date, payload.end_date
+    )
+    try:
+        bt = run_portfolio_rebalance_backtest(
+            dates,
+            close_matrix,
+            symbols,
+            rebalance_freq=payload.rebalance_freq,
+            allocation_method=payload.allocation_method,
+            lookback_days=payload.lookback_days,
+            max_weight=payload.max_weight,
+        )
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
+    curve = bt["portfolio_curve"]
+    daily_returns = [0.0] + [
+        (curve[t] - curve[t - 1]) / curve[t - 1] for t in range(1, len(curve)) if curve[t - 1] > 0
+    ]
+    try:
+        sim = run_portfolio_monte_carlo(
+            daily_returns[1:],
+            horizon_days=payload.horizon_days,
+            num_paths=payload.num_paths,
+            seed=payload.seed,
+            mode=payload.mode,
+            include_sample_paths=payload.include_sample_paths,
+        )
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
+    return {
+        **sim,
+        "symbols": symbols,
+        "portfolio_metrics": bt["metrics"],
+        "notice": PORTFOLIO_NOTE + " " + sim["notice"],
+    }
