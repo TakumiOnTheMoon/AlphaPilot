@@ -402,6 +402,12 @@ class SafeRuntimeConfigOut(BaseModel):
     alert_cooldown_backend: str
     request_log_slow_ms: int
     rate_limit_enabled: bool
+    notify_feishu_enabled: bool
+    notify_dingtalk_enabled: bool
+    notify_wecom_enabled: bool
+    notify_discord_enabled: bool
+    notify_slack_enabled: bool
+    notify_webhook_enabled: bool
 
 
 @router.get("/system/diagnostics/config", response_model=SafeRuntimeConfigOut)
@@ -420,4 +426,10 @@ def diagnostics_config(
         alert_cooldown_backend=settings.alert_cooldown_backend,
         request_log_slow_ms=settings.request_log_slow_ms,
         rate_limit_enabled=settings.rate_limit_enabled,
+        notify_feishu_enabled=settings.notify_feishu_enabled,
+        notify_dingtalk_enabled=settings.notify_dingtalk_enabled,
+        notify_wecom_enabled=settings.notify_wecom_enabled,
+        notify_discord_enabled=settings.notify_discord_enabled,
+        notify_slack_enabled=settings.notify_slack_enabled,
+        notify_webhook_enabled=settings.notify_webhook_enabled,
     )

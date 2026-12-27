@@ -34,11 +34,7 @@ def run_post_sync_digest_hook(
 ) -> dict[str, Any]:
     """Send the zero-side-effect watchlist digest preview once per day (never raises)."""
     settings = get_settings()
-    if not (
-        settings.auto_sync_enabled
-        and settings.watchlist_digest_telegram_enabled
-        and settings.notify_telegram_enabled
-    ):
+    if not (settings.auto_sync_enabled and settings.watchlist_digest_telegram_enabled):
         return {"status": "disabled"}
     current = now or datetime.now(UTC)
     key = daily_digest_cooldown_key(current)
@@ -47,13 +43,32 @@ def run_post_sync_digest_hook(
         if store.is_cooling_down(key, current, DAILY_COOLDOWN_SECONDS):
             return {"status": "skipped", "reason": "already_sent_today"}
         from app.api.research import build_watchlist_digest_preview_data
+        from app.services.notifications.channels import NotificationMessage, dispatch_notification
 
         preview = build_watchlist_digest_preview_data(session)
-        delivery = send_telegram_text(preview["markdown_summary"], transport=transport)
-        if delivery.sent:
+        message = NotificationMessage(
+            title="AlphaPilot 自选股每日巡检摘要",
+            markdown_body=preview["markdown_summary"],
+            severity="info",
+            tags=["巡检"],
+        )
+        # Legacy injected Telegram transport preserves A09 test contract.
+        if transport is not None and settings.notify_telegram_enabled:
+            delivery = send_telegram_text(preview["markdown_summary"], transport=transport)
+            if delivery.sent:
+                store.mark(key, current)
+                return {
+                    "status": "sent",
+                    "symbols": len(preview["symbols"]),
+                    "channels": ["telegram"],
+                }
+            return {"status": "failed", "reason": delivery.reason or delivery.error}
+        results = dispatch_notification(message)
+        sent = [r.channel for r in results if r.ok]
+        if sent:
             store.mark(key, current)
-            return {"status": "sent", "symbols": len(preview["symbols"])}
-        return {"status": "failed", "reason": delivery.reason or delivery.error}
+            return {"status": "sent", "symbols": len(preview["symbols"]), "channels": sent}
+        return {"status": "failed", "reason": "no_channel_delivered"}
     except Exception as exc:  # noqa: BLE001 - hook must never block the sync pipeline
         logger.warning("post-sync watchlist digest hook failed (swallowed): %s", exc)
         return {"status": "failed", "error": str(exc)}
