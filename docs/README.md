@@ -128,6 +128,19 @@
 | [reports/F18_PORTFOLIO_STRESS_AND_EXPORTS.md](reports/F18_PORTFOLIO_STRESS_AND_EXPORTS.md) | **F18 交付报告（压力测试与 MD/CSV 导出）** |
 | [reports/U11_PORTFOLIO_STUDIO_UI.md](reports/U11_PORTFOLIO_STUDIO_UI.md) | **U11 交付报告（交互式组合工作室 UI）** |
 | [reports/B03_FRONTEND_CI_FIX.md](reports/B03_FRONTEND_CI_FIX.md) | **B03 交付报告（修复 CI / frontend 测试竞态）** |
+| [reports/A12_REBALANCE_PLANNER_CORE.md](reports/A12_REBALANCE_PLANNER_CORE.md) | **A12 交付报告（纯函数调仓计划核心）** |
+| [reports/F19_REBALANCE_PLAN_API.md](reports/F19_REBALANCE_PLAN_API.md) | **F19 交付报告（调仓计划 API）** |
+| [reports/F20_REBALANCE_PLAN_EXPORT.md](reports/F20_REBALANCE_PLAN_EXPORT.md) | **F20 交付报告（调仓清单 CSV 导出）** |
+| [reports/U12_REBALANCE_PLAN_UI.md](reports/U12_REBALANCE_PLAN_UI.md) | **U12 交付报告（组合工作室调仓计划 Tab）** |
+| [reports/A13_REGIME_DETECTOR_CORE.md](reports/A13_REGIME_DETECTOR_CORE.md) | **A13 交付报告（Trend × Volatility 市场状态检测器）** |
+| [reports/F21_REGIME_ANALYSIS_API.md](reports/F21_REGIME_ANALYSIS_API.md) | **F21 交付报告（市场状态分析与自适应降仓 API）** |
+| [reports/U13_REGIME_RIBBON_UI.md](reports/U13_REGIME_RIBBON_UI.md) | **U13 交付报告（市场状态条与环境徽章）** |
+| [reports/A14_ERC_AND_RISK_CONTRIBUTION.md](reports/A14_ERC_AND_RISK_CONTRIBUTION.md) | **A14 交付报告（ERC 风险平价与相关性/风险贡献）** |
+| [reports/F22_CORRELATION_RISK_API.md](reports/F22_CORRELATION_RISK_API.md) | **F22 交付报告（相关性矩阵与风险预算 API）** |
+| [reports/U14_CORRELATION_AND_RISK_PARITY_UI.md](reports/U14_CORRELATION_AND_RISK_PARITY_UI.md) | **U14 交付报告（相关性热力矩阵与风险平价双柱条）** |
+| [reports/A15_MULTI_CHANNEL_NOTIFIER.md](reports/A15_MULTI_CHANNEL_NOTIFIER.md) | **A15 交付报告（统一多渠道推送适配器）** |
+| [reports/F23_MULTI_CHANNEL_NOTIFICATIONS_API.md](reports/F23_MULTI_CHANNEL_NOTIFICATIONS_API.md) | **F23 交付报告（推送渠道状态/测试/分发 API）** |
+| [reports/U15_NOTIFICATION_CHANNELS_UI.md](reports/U15_NOTIFICATION_CHANNELS_UI.md) | **U15 交付报告（多渠道推送中心 UI）** |
 | [HANDOFF_CONTEXT.md](HANDOFF_CONTEXT.md) | **开发交接上下文（给下一个开发 Agent 的现状快照/接手步骤）** |
 
 ### Phase A 工程文档（新增）
