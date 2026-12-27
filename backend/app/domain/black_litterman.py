@@ -189,9 +189,10 @@ def compute_black_litterman_posterior(
         }
     p, q, omega, meta = _view_matrix(syms, views, sigma, tau)
     tau_sigma = [[tau * sigma[i][j] for j in range(n)] for i in range(n)]
-    s = mat_add(
-        mat_mul(mat_mul(p, tau_sigma), mat_transpose(p)), [[omega[i]] for i in range(len(views))]
-    )
+    omega_diag = [
+        [omega[i] if i == j else 0.0 for j in range(len(views))] for i in range(len(views))
+    ]
+    s = mat_add(mat_mul(mat_mul(p, tau_sigma), mat_transpose(p)), omega_diag)
     s_inv = mat_invert(s)
     diff = [q[i] - sum(p[i][j] * pi_vec[j] for j in range(n)) for i in range(len(views))]
     adjustment = mat_mul(mat_mul(mat_mul(tau_sigma, mat_transpose(p)), s_inv), [[v] for v in diff])

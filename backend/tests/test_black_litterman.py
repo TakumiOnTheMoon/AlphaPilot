@@ -63,6 +63,10 @@ def test_black_litterman_views_and_degenerate_cases():
     assert gap_after > gap_before
     assert gap_after < 0.04
 
+    multi = compute_black_litterman_posterior(cov, pi, [abs_view[0], rel_view[0]], tau=0.05)
+    assert len(multi["views"]) == 2
+    assert multi["posterior_returns"]["A"] > pi["A"]
+
     weights = solve_bl_weights(
         ["A", "B", "C"],
         post_abs["posterior_returns"],

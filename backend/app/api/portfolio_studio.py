@@ -690,3 +690,120 @@ def portfolio_sensitivity_export_csv(
     headers = ["x_value", "y_value", "total_return", "sharpe", "max_drawdown", "robustness_score"]
     rows = [[cell.get(h) for h in headers] for cell in result["cells"]]
     return safe_csv_response("portfolio_sensitivity.csv", headers, rows)
+
+
+# ---- F27: Black-Litterman view blending ----
+
+
+class BLViewIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: str = Field(pattern="^(absolute|relative)$")
+    symbol: str | None = None
+    outperform: str | None = None
+    underperform: str | None = None
+    expected_return: float = Field(ge=-100.0, le=200.0)  # percent points
+    confidence: float = Field(default=0.5, ge=0.05, le=0.99)
+
+
+class BlackLittermanRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    symbols: list[int]
+    start_date: date | None = None
+    end_date: date | None = None
+    prior_method: str = Field(default="equal_weight")
+    risk_aversion: float = Field(default=2.5, gt=0, le=20)
+    tau: float = Field(default=0.05, gt=0, le=2)
+    views: list[BLViewIn] = Field(default_factory=list)
+    max_weight: float = Field(default=1.0, ge=0.05, le=1.0)
+
+
+@router.post("/portfolio/black-litterman")
+def portfolio_black_litterman(
+    payload: BlackLittermanRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> dict[str, Any]:
+    """Blend absolute/relative subjective views with implied equilibrium returns."""
+    from app.domain.black_litterman import (
+        BLView,
+        compute_black_litterman_posterior,
+        compute_implied_equilibrium_returns,
+        solve_bl_weights,
+    )
+    from app.domain.portfolio_optimizer import compute_covariance_matrix
+    from app.services.batch_guards import enforce_batch_limit
+
+    if payload.prior_method not in ("equal_weight", "inverse_vol", "erc"):
+        raise _error(
+            422, "validation_error", "prior_method 仅支持 equal_weight / inverse_vol / erc"
+        )
+    views_in = enforce_batch_limit(payload.views, name="views", min_items=0, max_items=10)
+    _, close_matrix, symbols = load_aligned_data(
+        db, payload.symbols, payload.start_date, payload.end_date
+    )
+    returns = [
+        [0.0] + [(row[t] - row[t - 1]) / row[t - 1] for t in range(1, len(row))]
+        for row in close_matrix
+    ]
+    daily_cov = compute_covariance_matrix(returns, shrinkage=0.1)
+    annual_cov = [[v * 252 for v in row] for row in daily_cov]
+    market_weights = solve_target_weights(
+        symbols, returns, allocation_method=payload.prior_method, lookback_days=len(returns[0])
+    )
+    pi = compute_implied_equilibrium_returns(
+        annual_cov, market_weights, risk_aversion=payload.risk_aversion
+    )
+    views = [
+        BLView(
+            kind=v.kind,
+            expected_return=v.expected_return / 100.0,
+            confidence=v.confidence,
+            symbol=v.symbol,
+            outperform=v.outperform,
+            underperform=v.underperform,
+        )
+        for v in views_in
+    ]
+    try:
+        posterior = compute_black_litterman_posterior(annual_cov, pi, views, tau=payload.tau)
+        prior_weights = solve_bl_weights(
+            symbols,
+            pi,
+            annual_cov,
+            risk_aversion=payload.risk_aversion,
+            max_weight=payload.max_weight,
+        )
+        posterior_weights = solve_bl_weights(
+            symbols,
+            posterior["posterior_returns"],
+            posterior["posterior_covariance"],
+            risk_aversion=payload.risk_aversion,
+            max_weight=payload.max_weight,
+        )
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
+    w = [posterior_weights.get(s, 0.0) for s in symbols]
+    mu = [posterior["posterior_returns"].get(s, 0.0) for s in symbols]
+    cov = posterior["posterior_covariance"]
+    expected_return = sum(w[i] * mu[i] for i in range(len(symbols))) * 100.0
+    variance = max(
+        sum(w[i] * w[j] * cov[i][j] for i in range(len(symbols)) for j in range(len(symbols))), 0.0
+    )
+    return {
+        "symbols": symbols,
+        "implied_returns": {s: round(pi[s] * 100.0, 4) for s in symbols},
+        "posterior_returns": {
+            s: round(posterior["posterior_returns"][s] * 100.0, 4) for s in symbols
+        },
+        "prior_weights": {s: round(prior_weights.get(s, 0.0), 6) for s in symbols},
+        "posterior_weights": {s: round(posterior_weights.get(s, 0.0), 6) for s in symbols},
+        "weight_deltas": {
+            s: round(posterior_weights.get(s, 0.0) - prior_weights.get(s, 0.0), 6) for s in symbols
+        },
+        "expected_return": round(expected_return, 4),
+        "expected_volatility": round((variance**0.5) * 100.0, 4),
+        "view_count": len(views),
+        "notice": PORTFOLIO_NOTE,
+    }
