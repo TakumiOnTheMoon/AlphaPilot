@@ -488,6 +488,34 @@ def _build_plan(db: Session, payload: RebalancePlanRequest) -> dict[str, Any]:
     return {**plan, "dates": dates, "symbols": symbols, "notice": PORTFOLIO_NOTE}
 
 
+@router.post("/portfolio/rebalance/plan/export.csv")
+def portfolio_rebalance_plan_export_csv(
+    payload: RebalancePlanRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> Response:
+    """Export the rebalance trade plan as a formula-safe UTF-8 (BOM) CSV."""
+    plan = _build_plan(db, payload)
+    headers = [
+        "symbol",
+        "side",
+        "shares",
+        "price",
+        "current_value",
+        "current_weight",
+        "target_value",
+        "target_weight",
+        "drift_pct",
+        "estimated_amount",
+        "fee",
+        "slippage_cost",
+        "total_cost",
+        "reason",
+    ]
+    rows = [[o.get(h) for h in headers] for o in plan["orders"]]
+    return safe_csv_response("rebalance_trade_plan.csv", headers, rows)
+
+
 @router.post("/portfolio/rebalance/plan")
 def portfolio_rebalance_plan(
     payload: RebalancePlanRequest,

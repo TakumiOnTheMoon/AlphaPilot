@@ -58,8 +58,9 @@ def build_rebalance_plan(
     weights = {str(k): _finite(v) for k, v in target_weights.items()}
     if any(v < 0 for v in weights.values()):
         raise ValueError("目标权重不能为负")
-    price_map = {str(k): max(0.0, _finite(v)) for k, v in prices.items()}
+    price_map = {str(k): _finite(v) for k, v in prices.items()}
     symbols = sorted(set(shares) | set(weights) | set(price_map))
+    price_map = {s: max(0.0, price_map.get(s, 0.0)) for s in symbols}
     current_values = {s: shares.get(s, 0.0) * price_map.get(s, 0.0) for s in symbols}
     total_equity = sum(current_values.values()) + cash
     weight_sum = sum(weights.values())
