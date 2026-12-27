@@ -1,9 +1,9 @@
 # AlphaPilot 开发交接上下文（Handoff Context）
 
 > **给下一个开发 Agent 的快速接手文档。** 规范优先级仍是：`AGENTS.md > README.md > docs/`；本文件只是导航与现况快照，**不替代**上述规范。
-> 最后更新：2026-12-27；**当前版本基线：`deploy-v0.19.0`（目标代码基线 `c8e95e9`，GitHub Actions CI run `52076032883` 双绿；迁移 head `0022_request_metrics_and_alerts`）**。实测门禁：`ruff check/format` 258 文件、`mypy app` 134 文件、Alembic 单一 head `0022` 升降级往返通过、`pytest -p no:warnings` **580 passed / 0 skipped / 0 failed**、`tsc` 通过、Vitest **64 文件 / 197 项**、`next build` **14 app 路由 + `_not-found`**。`deploy-v0.15.0..HEAD` 共 34 个提交，按 `AGENTS.md` §6.1 交付 `A08–A15`、`F11–F23`、`U09–U15`、`B03`；**v0.16.0–v0.19.0 全程零新增 Alembic 迁移**。
+> 最后更新：2026-12-27；**当前版本基线：`deploy-v0.22.0`（代码基线 `af74b60`，GitHub Actions CI run `52084014524` 双绿；迁移 head `0022_request_metrics_and_alerts`）**。实测门禁：`ruff check/format` 277 文件、`mypy app` 141 文件、Alembic 单一 head `0022` 升降级往返通过、`pytest -p no:warnings` **604 passed / 0 skipped / 0 failed**、`tsc` 通过、Vitest **67 文件 / 207 项**、`next build` **15 app 路由（含 `/today`）+ `_not-found`**。`deploy-v0.19.0..HEAD` 包含 `v0.20.0`（`A16–A18 / F24–F26 / U16–U18 / B04`）、`v0.21.0`（`A19–A21 / F27–F29 / U19–U21`）与 `/today` 今日驾驶舱（`af74b60`）；**v0.16.0–v0.22.0 全程零新增 Alembic 迁移**。
 
-## 当前版本基线（deploy-v0.19.0）与新增能力总览
+## 当前版本基线（deploy-v0.22.0）与新增能力总览
 
 - **v0.16.0（`A08 / F11 / F12 / U09 / F13 / A09`）**：统一净值指标与回撤区间 helper（`domain/equity_metrics.py`）、Markdown 回测研究报告导出（`/backtest/report/export.md`）、组合风险归因（Top 3 回撤期 / 月度收益矩阵 / 加权贡献）、报告打印/归因 UI、零副作用每日巡检摘要预览（`/research/digest/preview`）与可选 Telegram 同步钩子（`AUTO_SYNC_ENABLED` + `WATCHLIST_DIGEST_TELEGRAM_ENABLED`，同日去重）。报告：`docs/reports/A08*`、`F11*`、`F12*`、`U09*`、`F13*`、`A09*`。
 - **v0.17.0（`A10 / F14 / F15 / U10`）**：纯 Python 多因子截面评分引擎（6 因子、Z-Score ±3 截断 / Min-Max、缺失权重重归一化、硬过滤）、多因子评分卡 API（`/research/factors/score`，默认全自选池）、Top/Mid/Bottom 分组验证与防注入 CSV 导出、交互式「因子实验室」工作台（`/screener` Tab）。报告：`docs/reports/A10*`、`F14*`、`F15*`、`U10*`。
@@ -14,7 +14,10 @@
   - 跨资产相关性与真实风险平价：ERC 乘法/梯度求解、相关性矩阵与 MRC/RC 风险贡献拆解（`/portfolio/correlation-risk`）、热力矩阵与「资金权重 vs 风险贡献」双柱条。
   - 7 渠道统一推送中枢：Telegram / 飞书 / 钉钉 / 企业微信 / Discord / Slack / 通用 Webhook（纯标准库 `urllib`+HMAC，飞书/钉钉加签）、状态/测试/分发 API（`/notifications/channels|test|dispatch`）、同步钩子多渠道分发（保留同日去重）、`/diagnostics` 推送中心面板。
   - 报告：`docs/reports/A12*`–`A15*`、`F19*`–`F23*`、`U12*`–`U15*`；索引见 `docs/README.md`。
-- **默认基线与红线确认**：既有 9 项默认开关全部保持关闭（`AUTH_REQUIRED=false`、`AUTO_SYNC_ENABLED=false`、`NOTIFY_TELEGRAM_ENABLED=false`、`REALTIME_QUOTES_MODE=disabled`、`ALERT_COOLDOWN_BACKEND=memory`、`REQUEST_LOG_SLOW_MS=0`、`AUTO_SYNC_QUALITY_AUDIT_ENABLED=false`、`RATE_LIMIT_ENABLED=false`、`WATCHLIST_DIGEST_TELEGRAM_ENABLED=false`）；新增 6 大推送渠道开关 `NOTIFY_FEISHU_ENABLED`、`NOTIFY_DINGTALK_ENABLED`、`NOTIFY_WECOM_ENABLED`、`NOTIFY_DISCORD_ENABLED`、`NOTIFY_SLACK_ENABLED`、`NOTIFY_WEBHOOK_ENABLED` 全部默认 `false`。Alembic 单一 head `0022_request_metrics_and_alerts`；全程零重依赖（无 numpy/pandas/scipy/sklearn/cvxpy/Redis/Celery/Prometheus/第三方 IM SDK）；未触碰 `ledger_transactions` 与 `screener_presets` 表结构；Webhook/Token/Secret 仅存本地环境、状态接口仅返回 `configured: bool`、测试 100% mock HTTP、密钥零泄露。
+- **v0.20.0（`A16–A18 / F24–F26 / U16–U18 / B04`）**：4 类纯函数哨兵规则引擎（`domain/alert_rules_engine.py`）与零副作用 Dry-Run API（`POST /alerts/sentinel/evaluate`）+ 可选同步收尾钩子（`ALERT_RULES_AUTO_DISPATCH_ENABLED=false`）、二维参数高原扫描与 8 邻域稳健分（`domain/sensitivity_scanner.py`、`/portfolio/sensitivity` + CSV）、周/月报 Markdown 拼装器（`domain/report_builder.py`、`/reports/periodic/preview|export.md`）、前端 lint 脚本收敛（`B04`）。报告：`docs/reports/A16*`、`F24*`、`U16*`、`A17*`、`F25*`、`U17*`、`A18*`、`F26*`、`U18*`、`B04*`。
+- **v0.21.0（`A19–A21 / F27–F29 / U19–U21`）**：纯 Python 线性代数（Gauss-Jordan 主元求逆 + 微正则化）与 Black-Litterman 绝对/相对观点后验（`domain/black_litterman.py`、`/portfolio/black-litterman`）、固定 seed 蒙特卡洛与 VaR/CVaR 尾部风险（`domain/monte_carlo.py`、`/portfolio/monte-carlo`）、平均秩 Spearman Rank IC 与 2~4 组合擂台（`domain/factor_engine.py`、`domain/portfolio_backtest.py`、`/portfolio/compare`、`/research/factors/ic`）。报告：`docs/reports/A19*`、`F27*`、`U19*`、`A20*`、`F28*`、`U20*`、`A21*`、`F29*`、`U21*`。
+- **今日驾驶舱（`af74b60` / `/today`）**：零后端改动、零新迁移的前端聚合首页，`Promise.allSettled` 并行调用 F21（市场环境徽章 + 持续天数）、F19（偏离预警 & 今日 BUY/SELL 笔数，读取 `localStorage` 最近组合预设）、F22（风险集中度 Top 4 资金权重 vs `%RC` + 分散化比率）、F13（多头共振 ≥3 Top 5 + 快照变化 Top 3，复用 F23 一键推送）；卡片级降级、Deep Link、`tabular-nums`。**编号备注**：`af74b60` 沿用了 `U16` 标签（与 v0.20.0 哨兵规则视图重名，已在 `docs/reports/TODAY_COCKPIT_UI.md` 记录）。
+- **默认基线与红线确认**：全部默认开关保持关闭——既有 9 项（`AUTH_REQUIRED=false`、`AUTO_SYNC_ENABLED=false`、`NOTIFY_TELEGRAM_ENABLED=false`、`REALTIME_QUOTES_MODE=disabled`、`ALERT_COOLDOWN_BACKEND=memory`、`REQUEST_LOG_SLOW_MS=0`、`AUTO_SYNC_QUALITY_AUDIT_ENABLED=false`、`RATE_LIMIT_ENABLED=false`、`WATCHLIST_DIGEST_TELEGRAM_ENABLED=false`）、7 大推送渠道（`NOTIFY_TELEGRAM_ENABLED`、`NOTIFY_FEISHU_ENABLED`、`NOTIFY_DINGTALK_ENABLED`、`NOTIFY_WECOM_ENABLED`、`NOTIFY_DISCORD_ENABLED`、`NOTIFY_SLACK_ENABLED`、`NOTIFY_WEBHOOK_ENABLED` 均为 `false`）与 `ALERT_RULES_AUTO_DISPATCH_ENABLED=false`。**Alembic 单一 head 仍为 `0022_request_metrics_and_alerts`（零新迁移）**；全程零重依赖（无 numpy/pandas/scipy/sklearn/cvxpy/Redis/Celery/Prometheus/第三方 IM SDK）；未触碰 `ledger_transactions` 与 `screener_presets` 表结构；Webhook/Token/Secret 仅存本地环境、状态接口仅返回 `configured: bool`、测试 100% mock HTTP、密钥零泄露。
 
 ## 0. 一句话现状
 
@@ -264,7 +267,7 @@ npm run build
 
 ## 9. 下一个开发 Agent 的建议顺序
 
-1. **当前发布基线**：`origin/main` = `c8e95e9`（v0.19.0 代码基线，CI run `52076032883` 双绿；迁移 head `0022_request_metrics_and_alerts`），随后由 `docs(release): sync HANDOFF_CONTEXT for deploy-v0.19.0` 提交同步本文件并打附注标签 `deploy-v0.19.0`。门禁：后端 580 passed / 0 skipped、前端 64 文件 / 197 项、ruff 258 文件、mypy 134 文件、build 14 路由；线上发版由 `Deploy (AlphaPilot)` 工作流按标签触发。
+1. **当前发布基线**：`origin/main` = `af74b60`（`deploy-v0.22.0`，CI run `52084014524` 双绿；迁移 head `0022_request_metrics_and_alerts`），随后由 `docs(release): sync HANDOFF_CONTEXT for deploy-v0.22.0` 提交同步本文件并打附注标签 `deploy-v0.22.0`。门禁：后端 604 passed / 0 skipped、ruff 277 文件、mypy 141 文件、前端 67 文件 / 207 项、build 15 路由（含 `/today`）；线上发版由 `Deploy (AlphaPilot)` 工作流按标签触发。
 2. **线上开启登录 / 2FA / Passkey**（均可选，沿用 Phase N/O 步骤；Phase R 明确不改动认证/OIDC）：
    - 登录：`.env.production` 配 `AUTH_SECRET_KEY`（≥32 位随机）+ `AUTH_REQUIRED=true` → 重启 backend → `docker compose -p alphapilot --env-file .env.production -f docker-compose.prod.yml exec backend python -m app.worker.create_admin`。开启后 `/digest` 需登录；`chart-data` 对未登录用户隐藏个人 B/S 标记（K 线仍公开）。
    - Passkey（HTTPS 域名）：`.env.production` 增 `WEBAUTHN_RP_ID=alpha.takumionthemoon.top`、`WEBAUTHN_RP_NAME=AlphaPilot`、`WEBAUTHN_ORIGIN=https://alpha.takumionthemoon.top` → 重启 backend。
