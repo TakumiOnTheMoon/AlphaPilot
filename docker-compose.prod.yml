@@ -62,6 +62,8 @@ services:
       WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-localhost}
       WEBAUTHN_RP_NAME: ${WEBAUTHN_RP_NAME:-AlphaPilot}
       WEBAUTHN_ORIGIN: "${WEBAUTHN_ORIGIN:-http://localhost:3000,http://127.0.0.1:3000,https://alpha.takumionthemoon.top}"
+      # v0.23.0: settings center encryption master key (44-char base64url, 32 bytes entropy)
+      SETTINGS_ENCRYPTION_KEY: ${SETTINGS_ENCRYPTION_KEY:-}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-alphapilot}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-alphapilot}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
