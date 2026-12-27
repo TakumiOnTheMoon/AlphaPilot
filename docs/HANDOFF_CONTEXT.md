@@ -1,7 +1,7 @@
 # AlphaPilot 开发交接上下文（Handoff Context）
 
 > **给下一个开发 Agent 的快速接手文档。** 规范优先级仍是：`AGENTS.md > README.md > docs/`；本文件只是导航与现况快照，**不替代**上述规范。
-> 最后更新：2026-12-27；**当前代码基线：`origin/main` = `93e578d`（`S01` 安全加固；最新附注部署标签仍为 `deploy-v0.22.0` / `af74b60`，CI run `52093949625` 双绿；迁移 head `0023_user_settings_center`）**。实测门禁：`ruff check/format` 285 文件、`mypy app` 145 文件、Alembic 单一 head `0023` 升降级往返通过、`pytest -p no:warnings` **680 passed / 0 skipped / 0 failed**、`tsc` 通过、Vitest **69 文件 / 210 项**、`next build` **16 app 路由（含 `/today` 与 `/settings`）+ `_not-found`**。`deploy-v0.22.0..HEAD` 交付 `v0.23.0`（`A22 / F30 / U22`）、`A23`（OpenAPI→TS 类型与 CI 漂移检查）与 `S01`（Default Deny 游客权限收紧）。
+> 最后更新：2026-12-27；**当前发布基线：`deploy-v0.23.0`（代码 `4fd150d`，CI run `52101526769` 与 `Deploy (AlphaPilot)` run `52101862804` 双绿；迁移 head `0023_user_settings_center`）**。实测门禁：`ruff check/format` 285 文件、`mypy app` 145 文件、Alembic 单一 head `0023` 升降级往返通过、`pytest -p no:warnings` **680 passed / 0 skipped / 0 failed**、`tsc` 通过、Vitest **69 文件 / 210 项**、`next build` **16 app 路由（含 `/today` 与 `/settings`）+ `_not-found`**。`deploy-v0.22.0..deploy-v0.23.0` 交付 `v0.23.0`（`A22 / F30 / U22`）、`A23`（OpenAPI→TS 类型与 CI 漂移检查）、`S01`（Default Deny 游客权限收紧）与 `B05 / B05.1`（prod compose 补 `SETTINGS_ENCRYPTION_KEY` 与 6 个全局运维开关透传）。
 
 ## 当前代码基线（93e578d / S01）与新增能力总览
 
@@ -270,7 +270,7 @@ npm run build
 
 ## 9. 下一个开发 Agent 的建议顺序
 
-1. **当前代码基线**：`origin/main` = `93e578d`（`S01`，CI run `52093949625` 双绿；迁移 head `0023_user_settings_center`；最新附注部署标签 `deploy-v0.22.0`）。门禁：后端 680 passed / 0 skipped、ruff 285 文件、mypy 145 文件、前端 69 文件 / 210 项、build 16 路由（含 `/today`、`/settings`）；线上发版由 `Deploy (AlphaPilot)` 工作流按标签触发。
+1. **当前发布基线**：`origin/main` = `4fd150d`（附注标签 `deploy-v0.23.0`，CI run `52101526769` 与 Deploy run `52101862804` 双绿；迁移 head `0023_user_settings_center`）。门禁：后端 680 passed / 0 skipped、ruff 285 文件、mypy 145 文件、前端 69 文件 / 210 项、build 16 路由（含 `/today`、`/settings`）；线上发版由 `Deploy (AlphaPilot)` 工作流按标签触发。
 2. **线上开启登录 / 2FA / Passkey**（均可选，沿用 Phase N/O 步骤；Phase R 明确不改动认证/OIDC）：
    - 登录：`.env.production` 配 `AUTH_SECRET_KEY`（≥32 位随机）+ `AUTH_REQUIRED=true` → 重启 backend → `docker compose -p alphapilot --env-file .env.production -f docker-compose.prod.yml exec backend python -m app.worker.create_admin`。开启后 `/digest` 需登录；`chart-data` 对未登录用户隐藏个人 B/S 标记（K 线仍公开）。
    - Passkey（HTTPS 域名）：`.env.production` 增 `WEBAUTHN_RP_ID=alpha.takumionthemoon.top`、`WEBAUTHN_RP_NAME=AlphaPilot`、`WEBAUTHN_ORIGIN=https://alpha.takumionthemoon.top` → 重启 backend。
