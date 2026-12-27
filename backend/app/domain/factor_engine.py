@@ -300,3 +300,103 @@ def compute_factor_quantile_validation(
         "groups": groups,
         "top_vs_bottom_spread_pct": spread,
     }
+
+
+def _average_ranks(values: Sequence[float]) -> list[float]:
+    """1-based average ranks with tie handling."""
+    order = sorted(range(len(values)), key=lambda i: (values[i], i))
+    ranks = [0.0] * len(values)
+    i = 0
+    while i < len(order):
+        j = i + 1
+        while j < len(order) and values[order[j]] == values[order[i]]:
+            j += 1
+        avg = (i + 1 + j) / 2.0
+        for k in range(i, j):
+            ranks[order[k]] = avg
+        i = j
+    return ranks
+
+
+def compute_spearman_rank_ic(
+    factor_values: Sequence[float | None],
+    forward_returns: Sequence[float | None],
+) -> float | None:
+    """Spearman rank correlation with average ranks; returns None on insufficient/zero variance."""
+    pairs = [
+        (float(f), float(r))
+        for f, r in zip(factor_values, forward_returns, strict=False)
+        if f is not None
+        and r is not None
+        and not isinstance(f, bool)
+        and not isinstance(r, bool)
+        and math.isfinite(float(f))
+        and math.isfinite(float(r))
+    ]
+    if len(pairs) < 3:
+        return None
+    fx = [p[0] for p in pairs]
+    fy = [p[1] for p in pairs]
+    if statistics.pstdev(fx) <= EPS or statistics.pstdev(fy) <= EPS:
+        return None
+    rx = _average_ranks(fx)
+    ry = _average_ranks(fy)
+    mx, my = statistics.mean(rx), statistics.mean(ry)
+    num = sum((rx[i] - mx) * (ry[i] - my) for i in range(len(pairs)))
+    den = math.sqrt(sum((v - mx) ** 2 for v in rx) * sum((v - my) ** 2 for v in ry))
+    return round(num / den, 6) if den > EPS else None
+
+
+def compute_factor_ic_summary(
+    rows: Sequence[Mapping[str, Any]],
+    *,
+    forward_returns_key: str = "fwd_return_20d",
+) -> dict[str, Any]:
+    """Rank IC, |IC| and sample coverage for the 6 canonical factors."""
+    if not rows:
+        return {"has_ic": False, "reason": "无有效样本", "factors": []}
+    fwd = [row.get(forward_returns_key) for row in rows]
+    factors: list[dict[str, Any]] = []
+    for name in FACTOR_NAMES:
+        vals = [
+            (row.get("factor_breakdown") or {}).get(name, {}).get("raw")
+            if isinstance(row.get("factor_breakdown"), Mapping)
+            else row.get(name)
+            for row in rows
+        ]
+        ic = compute_spearman_rank_ic(vals, fwd)
+        valid = sum(
+            1
+            for f, r in zip(vals, fwd, strict=False)
+            if f is not None
+            and r is not None
+            and isinstance(f, (int, float))
+            and math.isfinite(float(f))
+        )
+        higher_is_better = FACTOR_DEFINITIONS[name].higher_is_better
+        if ic is None:
+            verdict = "weak"
+        elif ic >= 0.05 if higher_is_better else ic <= -0.05:
+            verdict = "effective"
+        elif ic <= -0.05 if higher_is_better else ic >= 0.05:
+            verdict = "reversed"
+        else:
+            verdict = "weak"
+        factors.append(
+            {
+                "factor": name,
+                "label": FACTOR_DEFINITIONS[name].label,
+                "rank_ic": ic,
+                "ic_abs": round(abs(ic), 6) if ic is not None else None,
+                "sample_count": valid,
+                "coverage_pct": round(valid / len(rows) * 100.0, 2),
+                "verdict": verdict,
+            }
+        )
+    return {
+        "has_ic": True,
+        "forward_returns_key": forward_returns_key,
+        "total_symbols": len(rows),
+        "factors": factors,
+        "notice": "Rank IC 为历史截面秩相关诊断，仅研究辅助；样本较少或因子缺失时返回 weak。",
+    }

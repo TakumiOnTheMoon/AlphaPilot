@@ -346,3 +346,76 @@ def run_portfolio_walk_forward(
         },
         "notice": "滚动样本外验证仅基于已入库历史数据，不构成投资建议。",
     }
+
+
+def compare_portfolio_strategies(
+    dates: Sequence[str],
+    prices_by_symbol: Mapping[str, Sequence[float]],
+    configs: Sequence[Mapping[str, Any]],
+) -> dict[str, Any]:
+    """Compare 2~4 portfolio configurations under identical dates and normalized equity."""
+    if len(configs) < 2 or len(configs) > 4:
+        raise ValueError("组合对比需要 2~4 套配置")
+    symbols = list(prices_by_symbol.keys())
+    if len(symbols) < 2 or len(symbols) > 20:
+        raise ValueError("标的数必须在 2~20 之间")
+    if len(dates) < 20:
+        raise ValueError("共同交易日不足 20 天")
+    close_matrix = [list(prices_by_symbol[s]) for s in symbols]
+    if any(len(row) != len(dates) for row in close_matrix):
+        raise ValueError("价格矩阵与交易日长度不匹配")
+    strategies: list[dict[str, Any]] = []
+    table: list[dict[str, Any]] = []
+    for idx, cfg in enumerate(configs):
+        name = str(cfg.get("name") or f"策略 {idx + 1}")
+        run_cfg = {
+            "rebalance_freq": cfg.get("rebalance_freq", "monthly"),
+            "allocation_method": cfg.get("allocation_method", "equal_weight"),
+            "lookback_days": cfg.get("lookback_days", 60),
+            "max_weight": cfg.get("max_weight", 1.0),
+        }
+        bt = run_portfolio_rebalance_backtest(dates, close_matrix, symbols, **run_cfg)
+        curve = [
+            round(v / bt["portfolio_curve"][0], 6) if bt["portfolio_curve"][0] > 0 else 1.0
+            for v in bt["portfolio_curve"]
+        ]
+        m = bt["metrics"]
+        strategies.append({"name": name, "config": run_cfg, "curve": curve, "metrics": m})
+        table.append(
+            {
+                "name": name,
+                "allocation_method": run_cfg["allocation_method"],
+                "rebalance_freq": run_cfg["rebalance_freq"],
+                "total_return_pct": m["total_return_pct"],
+                "sharpe_ratio": m["sharpe_ratio"],
+                "max_drawdown_pct": m["max_drawdown_pct"],
+                "annualized_vol_pct": m.get("annualized_vol_pct"),
+                "total_turnover": bt["total_turnover"],
+                "total_cost_pct": bt["total_cost_pct"],
+            }
+        )
+    win_rates: list[dict[str, Any]] = []
+    daily = [
+        [0.0] + [(c[t] - c[t - 1]) / c[t - 1] for t in range(1, len(c)) if c[t - 1] > 0]
+        for c in (s["curve"] for s in strategies)
+    ]
+    for i in range(len(strategies)):
+        for j in range(i + 1, len(strategies)):
+            wins = sum(1 for t in range(1, len(dates)) if daily[i][t] > daily[j][t])
+            losses = sum(1 for t in range(1, len(dates)) if daily[i][t] < daily[j][t])
+            denom = wins + losses
+            win_rates.append(
+                {
+                    "left": strategies[i]["name"],
+                    "right": strategies[j]["name"],
+                    "win_rate_pct": round(wins / denom * 100.0, 2) if denom else 50.0,
+                }
+            )
+    return {
+        "dates": list(dates),
+        "symbols": symbols,
+        "strategies": strategies,
+        "comparison_table": table,
+        "pairwise_win_rates": win_rates,
+        "notice": "组合擂台为同口径历史模拟对比；不构成收益保证或投资建议。",
+    }
