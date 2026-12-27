@@ -141,6 +141,16 @@
 | [reports/A15_MULTI_CHANNEL_NOTIFIER.md](reports/A15_MULTI_CHANNEL_NOTIFIER.md) | **A15 交付报告（统一多渠道推送适配器）** |
 | [reports/F23_MULTI_CHANNEL_NOTIFICATIONS_API.md](reports/F23_MULTI_CHANNEL_NOTIFICATIONS_API.md) | **F23 交付报告（推送渠道状态/测试/分发 API）** |
 | [reports/U15_NOTIFICATION_CHANNELS_UI.md](reports/U15_NOTIFICATION_CHANNELS_UI.md) | **U15 交付报告（多渠道推送中心 UI）** |
+| [reports/A16_ALERT_RULES_ENGINE.md](reports/A16_ALERT_RULES_ENGINE.md) | **A16 交付报告（纯函数哨兵规则引擎）** |
+| [reports/F24_ALERT_RULES_API_AND_HOOK.md](reports/F24_ALERT_RULES_API_AND_HOOK.md) | **F24 交付报告（哨兵规则 Dry-Run API 与同步钩子）** |
+| [reports/U16_ALERT_RULES_UI.md](reports/U16_ALERT_RULES_UI.md) | **U16 交付报告（哨兵规则视图）** |
+| [reports/A17_SENSITIVITY_SCANNER_CORE.md](reports/A17_SENSITIVITY_SCANNER_CORE.md) | **A17 交付报告（二维参数高原扫描器）** |
+| [reports/F25_SENSITIVITY_API_AND_EXPORT.md](reports/F25_SENSITIVITY_API_AND_EXPORT.md) | **F25 交付报告（参数高原扫描 API 与 CSV 导出）** |
+| [reports/U17_SENSITIVITY_HEATMAP_UI.md](reports/U17_SENSITIVITY_HEATMAP_UI.md) | **U17 交付报告（参数高原热力矩阵 UI）** |
+| [reports/A18_PERIODIC_REPORT_BUILDER.md](reports/A18_PERIODIC_REPORT_BUILDER.md) | **A18 交付报告（纯函数周期复盘报告拼装器）** |
+| [reports/F26_PERIODIC_REPORT_API.md](reports/F26_PERIODIC_REPORT_API.md) | **F26 交付报告（周期复盘预览/导出/分发 API）** |
+| [reports/U18_PERIODIC_REPORT_UI.md](reports/U18_PERIODIC_REPORT_UI.md) | **U18 交付报告（周期复盘导出卡片 UI）** |
+| [reports/B04_FRONTEND_LINT_CLEANUP.md](reports/B04_FRONTEND_LINT_CLEANUP.md) | **B04 交付报告（前端 lint 脚本收敛）** |
 | [HANDOFF_CONTEXT.md](HANDOFF_CONTEXT.md) | **开发交接上下文（给下一个开发 Agent 的现状快照/接手步骤）** |
 
 ### Phase A 工程文档（新增）
