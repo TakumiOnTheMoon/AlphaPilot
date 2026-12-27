@@ -3975,3 +3975,39 @@ export function postNotificationDispatch(
   );
 }
 
+
+
+// ---- U16 / A16-F24: sentinel alert rules monitor ----
+
+export interface AlertTriggerOut {
+  rule_id: string;
+  severity: "info" | "warning" | "critical";
+  title: string;
+  summary: string;
+  metric_value: number;
+  threshold: number;
+  cooldown_key: string;
+}
+
+export interface SentinelEvalResponse {
+  as_of: string;
+  evaluated_count: number;
+  triggers: AlertTriggerOut[];
+  markdown_summary: string;
+  cooldown_status: { cooldown_key: string; cooling_down: boolean }[];
+  notice: string;
+}
+
+export interface SentinelThresholds {
+  drift_threshold: number;
+  confluence_min: number;
+  drawdown_threshold: number;
+  volatility_threshold: number;
+}
+
+export function postSentinelEvaluate(
+  payload: Partial<SentinelThresholds> & { symbols?: number[]; tag?: string } = {},
+): Promise<SentinelEvalResponse> {
+  return postJson<SentinelEvalResponse>("/api/v1/alerts/sentinel/evaluate", payload);
+}
+
