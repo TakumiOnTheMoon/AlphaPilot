@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import NotificationChannelsPanel from "@/components/NotificationChannelsPanel";
 import AuthRequiredNotice from "@/components/AuthRequiredNotice";
 import RuntimeConfigCard from "@/components/RuntimeConfigCard";
 import AnalyticsLeaderboard from "@/components/AnalyticsLeaderboard";
@@ -144,6 +145,7 @@ export default function DiagnosticsPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6">
+      <NotificationChannelsPanel />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <h1 className="text-xl font-semibold">运维诊断</h1>
         <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-200">

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import RegimeRibbon, { regimeLabel } from "@/components/RegimeRibbon";
 
 import { useCallback, useEffect, useState } from "react";
@@ -16,6 +17,7 @@ import {
   postRebalancePlan,
   postRegimeAnalyze,
   postCorrelationRisk,
+  postNotificationDispatch,
   type PortfolioStudioBacktestResponse,
   type PortfolioStudioStressResponse,
   type PortfolioStudioWalkForwardResponse,
@@ -999,18 +1001,40 @@ export default function PortfolioStudioPanel() {
                   </tbody>
                 </table>
               </div>
-              <button
-                type="button"
-                data-testid="portfolio-plan-export-csv"
-                onClick={() =>
-                  void exportRebalancePlanCsv(planPayload())
-                    .then(() => setNotice("调仓计划 CSV 已导出。"))
-                    .catch((err) => setError(errText(err)))
-                }
-                className="rounded border border-slate-300 px-2.5 py-1 text-xs hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
-              >
-                导出调仓 CSV
-              </button>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="portfolio-plan-export-csv"
+                  onClick={() =>
+                    void exportRebalancePlanCsv(planPayload())
+                      .then(() => setNotice("调仓计划 CSV 已导出。"))
+                      .catch((err) => setError(errText(err)))
+                  }
+                  className="rounded border border-slate-300 px-2.5 py-1 text-xs hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
+                >
+                  导出调仓 CSV
+                </button>
+                <button
+                  type="button"
+                  data-testid="portfolio-push-rebalance"
+                  onClick={() =>
+                    void postNotificationDispatch({
+                      kind: "rebalance",
+                      channels: [],
+                      symbols: config.symbols,
+                      positions: Object.entries(planPositions).map(([symbol, shares]) => ({ symbol, shares })),
+                    })
+                      .then(() => setNotice("调仓计划已推送至已启用渠道。"))
+                      .catch((err) => setError(errText(err)))
+                  }
+                  className="rounded border border-slate-300 px-2.5 py-1 text-xs hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
+                >
+                  推送到…
+                </button>
+                <Link href="/diagnostics" className="text-[11px] text-slate-500 underline">
+                  管理推送渠道
+                </Link>
+              </div>
             </>
           ) : (
             <p className="text-xs text-slate-500">填写持仓与参数后点击「运行分析」生成调仓计划。</p>

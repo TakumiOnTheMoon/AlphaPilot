@@ -340,6 +340,9 @@ export default function ScreenerPage() {
         <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-200">
           只读筛选 · 不含实时行情
         </span>
+        <Link href="/diagnostics" data-testid="screener-push-link" className="ml-auto text-xs text-slate-500 underline">
+          推送到…
+        </Link>
       </div>
       <p className="mb-4 text-xs text-slate-500">
         {data?.note ??

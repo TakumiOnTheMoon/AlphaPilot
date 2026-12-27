@@ -3929,3 +3929,49 @@ export function postRegimeAnalyze(
   return postJson<RegimeAnalyzeResponse>("/api/v1/research/regime/analyze", payload);
 }
 
+
+
+// ---- U15 / A15-F23: multi-channel notification center ----
+
+export interface NotificationChannelStatus {
+  channel: string;
+  enabled: boolean;
+  configured: boolean;
+}
+
+export interface DeliveryResultOut {
+  channel: string;
+  ok: boolean;
+  status_code: number | null;
+  error_code: string | null;
+  duration_ms: number;
+}
+
+export interface NotificationDispatchPayload {
+  kind: "digest" | "rebalance" | "custom";
+  channels: string[];
+  title?: string;
+  markdown_body?: string;
+  symbols?: number[];
+  tag?: string;
+  positions?: { symbol: string; shares: number }[];
+  cash_balance?: number;
+}
+
+export function fetchNotificationChannels(): Promise<{ channels: NotificationChannelStatus[]; notice: string }> {
+  return getJson<{ channels: NotificationChannelStatus[]; notice: string }>("/api/v1/notifications/channels");
+}
+
+export function postNotificationTest(channels: string[]): Promise<{ results: DeliveryResultOut[]; notice: string }> {
+  return postJson<{ results: DeliveryResultOut[]; notice: string }>("/api/v1/notifications/test", { channels });
+}
+
+export function postNotificationDispatch(
+  payload: NotificationDispatchPayload,
+): Promise<{ results: DeliveryResultOut[]; message: { title: string; preview: string }; notice: string }> {
+  return postJson<{ results: DeliveryResultOut[]; message: { title: string; preview: string }; notice: string }>(
+    "/api/v1/notifications/dispatch",
+    payload,
+  );
+}
+
