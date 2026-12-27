@@ -45,7 +45,7 @@ def test_health_live_and_ready(monkeypatch):
     ready = client.get("/health/ready")
     assert ready.status_code == 200, ready.text
     assert ready.json()["status"] == "ok"
-    assert ready.json()["alembic_revision"] == "0022_request_metrics_and_alerts"
+    assert ready.json()["alembic_revision"] == "0023_user_settings_center"
 
     # Simulate DB failure -> 503 with short reason, no DSN / stack leak.
     def _broken_engine():
