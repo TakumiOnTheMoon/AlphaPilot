@@ -112,3 +112,32 @@ describe("U10 factor lab panel", () => {
     ).toBe(true);
   });
 });
+
+
+describe("U21 factor Rank IC bars", () => {
+  it("renders Rank IC horizontal bars with effective/weak/reversed verdicts", async () => {
+    const ic = {
+      has_ic: true,
+      forward_returns_key: "fwd_return_20d",
+      total_symbols: 6,
+      factors: [
+        { factor: "trend_score", label: "趋势评分", rank_ic: 0.32, ic_abs: 0.32, sample_count: 6, coverage_pct: 100, verdict: "effective" },
+        { factor: "sharpe", label: "夏普比率", rank_ic: -0.21, ic_abs: 0.21, sample_count: 6, coverage_pct: 100, verdict: "reversed" },
+        { factor: "alpha", label: "年化 Alpha", rank_ic: 0.01, ic_abs: 0.01, sample_count: 6, coverage_pct: 100, verdict: "weak" },
+      ],
+      notice: "研究辅助",
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/factors/ic")) return jsonResponse(ic);
+      if (url.includes("/factors/validate")) return jsonResponse({ has_validation: false, groups: [] });
+      if (url.includes("/factors/score")) return jsonResponse(scorecard);
+      return jsonResponse({});
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<FactorLabPanel />);
+    await waitFor(() => expect(screen.getByTestId("factor-ic-bars")).toBeInTheDocument());
+    expect(screen.getByTestId("factor-ic-bars")).toHaveTextContent("0.32");
+    expect(screen.getByTestId("factor-ic-bars")).toHaveTextContent("-0.21");
+  });
+});

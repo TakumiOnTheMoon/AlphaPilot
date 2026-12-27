@@ -8,10 +8,12 @@ import {
   FACTOR_ENGINE_NAMES,
   scoreFactorScorecard,
   validateFactorScorecard,
+  postFactorIC,
   type FactorEngineWeights,
   type FactorPayload,
   type FactorScorecardResponse,
   type FactorValidationResponse,
+  type FactorICResponse,
 } from "@/lib/api";
 
 const STORAGE_KEY = "alphapilot.factor_lab.schemes";
@@ -78,6 +80,7 @@ export default function FactorLabPanel() {
   const [tag, setTag] = useState("");
   const [data, setData] = useState<FactorScorecardResponse | null>(null);
   const [validation, setValidation] = useState<FactorValidationResponse | null>(null);
+  const [icData, setIcData] = useState<FactorICResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [exportBusy, setExportBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -128,6 +131,20 @@ export default function FactorLabPanel() {
     const timer = window.setTimeout(() => void run(), 350);
     return () => window.clearTimeout(timer);
   }, [run]);
+
+  useEffect(() => {
+    let active = true;
+    void postFactorIC(tag ? { tag } : {})
+      .then((res) => {
+        if (active) setIcData(res);
+      })
+      .catch(() => {
+        // Rank IC is an optional diagnostic; ignore transient failures.
+      });
+    return () => {
+      active = false;
+    };
+  }, [tag]);
 
 
   function applyPreset(key: keyof typeof PRESETS) {
@@ -283,6 +300,35 @@ export default function FactorLabPanel() {
         <p data-testid="factor-lab-notice" className="mb-2 text-xs text-emerald-600 dark:text-emerald-400">
           {notice}
         </p>
+      )}
+
+      {Array.isArray(icData?.factors) && icData.factors.length > 0 && (
+        <div data-testid="factor-ic-bars" className="mb-3 rounded-lg border border-slate-200 p-2 dark:border-white/10">
+          <p className="mb-1 text-[11px] text-slate-500">
+            因子有效性（Rank IC）· 正向有效 / 失效 / 反向
+          </p>
+          <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+            {icData.factors.map((f) => {
+              const ic = f.rank_ic ?? 0;
+              const width = Math.min(100, Math.abs(ic) * 100);
+              const color =
+                f.verdict === "effective"
+                  ? "bg-emerald-500/60"
+                  : f.verdict === "reversed"
+                    ? "bg-rose-500/60"
+                    : "bg-slate-400/40";
+              return (
+                <div key={f.factor} className="flex items-center gap-2 text-[11px] tabular-nums">
+                  <span className="w-24 shrink-0 text-slate-500">{f.label}</span>
+                  <div className="flex h-2 flex-1 items-center rounded bg-slate-100 dark:bg-white/[0.06]">
+                    <div className={color} style={{ width: `${width}%` }} />
+                  </div>
+                  <span className="w-16 text-right">{f.rank_ic === null ? "无数据" : ic.toFixed(2)}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       )}
 
 

@@ -351,3 +351,48 @@ describe("U20 Monte Carlo fan chart and tail risk", () => {
   });
 });
 
+
+describe("U21 portfolio comparison arena", () => {
+  it("renders 4-strategy SVG multi-line chart, hover legend and KPI table", async () => {
+    const arena = {
+      dates: ["2025-01-01", "2025-01-02"],
+      symbols: ["1", "2"],
+      strategies: [
+        { name: "等权", config: {}, curve: [1, 1.02], metrics: {} },
+        { name: "逆波动", config: {}, curve: [1, 1.01], metrics: {} },
+        { name: "最小方差", config: {}, curve: [1, 1.005], metrics: {} },
+        { name: "风险平价", config: {}, curve: [1, 1.015], metrics: {} },
+      ],
+      comparison_table: [
+        { name: "等权", allocation_method: "equal_weight", rebalance_freq: "monthly", total_return_pct: 2, sharpe_ratio: 1.2, max_drawdown_pct: 3, annualized_vol_pct: 12, total_turnover: 0.1, total_cost_pct: 0.02 },
+        { name: "逆波动", allocation_method: "inverse_vol", rebalance_freq: "monthly", total_return_pct: 1, sharpe_ratio: 1.0, max_drawdown_pct: 2.5, annualized_vol_pct: 11, total_turnover: 0.1, total_cost_pct: 0.02 },
+        { name: "最小方差", allocation_method: "min_variance", rebalance_freq: "monthly", total_return_pct: 0.5, sharpe_ratio: 0.9, max_drawdown_pct: 2, annualized_vol_pct: 10, total_turnover: 0.1, total_cost_pct: 0.02 },
+        { name: "风险平价", allocation_method: "erc", rebalance_freq: "monthly", total_return_pct: 1.5, sharpe_ratio: 1.1, max_drawdown_pct: 2.2, annualized_vol_pct: 11.5, total_turnover: 0.1, total_cost_pct: 0.02 },
+      ],
+      pairwise_win_rates: [],
+      notice: "研究辅助",
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/v1/securities")) return jsonResponse({ items: [{ security_id: 1, code: "600000", name: "A", security_type: "stock" }, { security_id: 2, code: "000001", name: "B", security_type: "stock" }] });
+      if (url.includes("/api/v1/watchlists")) return jsonResponse([]);
+      if (url.includes("/portfolio/compare")) {
+        expect(String(init?.body ?? "")).toContain('"allocation_method":"erc"');
+        return jsonResponse(arena);
+      }
+      return jsonResponse(backtest);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<PortfolioStudioPanel />);
+    await waitFor(() => expect(screen.getByTestId("portfolio-symbol-1")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("portfolio-symbol-1"));
+    fireEvent.click(screen.getByTestId("portfolio-symbol-2"));
+    fireEvent.click(screen.getByTestId("portfolio-tab-arena"));
+    await waitFor(() => expect(screen.getByTestId("portfolio-arena-view")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("portfolio-studio-run"));
+    await waitFor(() => expect(screen.getByTestId("portfolio-arena-chart")).toBeInTheDocument());
+    expect(screen.getByTestId("portfolio-arena-legend")).toHaveTextContent("风险平价");
+    expect(screen.getByTestId("portfolio-arena-table")).toHaveTextContent("1.20");
+  });
+});
+

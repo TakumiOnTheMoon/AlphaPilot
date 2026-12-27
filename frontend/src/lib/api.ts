@@ -4157,3 +4157,70 @@ export function postPortfolioMonteCarlo(
   return postJson<MonteCarloResponse>("/api/v1/portfolio/monte-carlo", payload);
 }
 
+
+
+// ---- U21 / A21-F29: portfolio arena & factor Rank IC ----
+
+export interface ArenaStrategyInput {
+  name: string;
+  allocation_method: "equal_weight" | "inverse_vol" | "min_variance" | "erc";
+  rebalance_freq?: string;
+  lookback_days?: number;
+  max_weight?: number;
+}
+
+export interface PortfolioCompareResponse {
+  dates: string[];
+  symbols: string[];
+  strategies: {
+    name: string;
+    config: Record<string, unknown>;
+    curve: number[];
+    metrics: Record<string, number>;
+  }[];
+  comparison_table: {
+    name: string;
+    allocation_method: string;
+    rebalance_freq: string;
+    total_return_pct: number;
+    sharpe_ratio: number;
+    max_drawdown_pct: number;
+    annualized_vol_pct?: number;
+    total_turnover: number;
+    total_cost_pct: number;
+  }[];
+  pairwise_win_rates: { left: string; right: string; win_rate_pct: number }[];
+  notice: string;
+}
+
+export interface FactorICItem {
+  factor: string;
+  label: string;
+  rank_ic: number | null;
+  ic_abs: number | null;
+  sample_count: number;
+  coverage_pct: number;
+  verdict: "effective" | "weak" | "reversed";
+}
+
+export interface FactorICResponse {
+  has_ic: boolean;
+  reason?: string;
+  forward_returns_key?: string;
+  total_symbols?: number;
+  factors: FactorICItem[];
+  notice: string;
+}
+
+export function postPortfolioCompare(
+  payload: PortfolioStudioPayload & { strategies: ArenaStrategyInput[] },
+): Promise<PortfolioCompareResponse> {
+  return postJson<PortfolioCompareResponse>("/api/v1/portfolio/compare", payload);
+}
+
+export function postFactorIC(
+  payload: { symbols?: number[]; tag?: string } = {},
+): Promise<FactorICResponse> {
+  return postJson<FactorICResponse>("/api/v1/research/factors/ic", payload);
+}
+

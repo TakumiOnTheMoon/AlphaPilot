@@ -1,6 +1,7 @@
 "use client";
 
 import MonteCarloFanChart from "@/components/MonteCarloFanChart";
+import PortfolioArenaChart from "@/components/PortfolioArenaChart";
 import Link from "next/link";
 import RegimeRibbon, { regimeLabel } from "@/components/RegimeRibbon";
 
@@ -22,6 +23,7 @@ import {
   postCorrelationRisk,
   postBlackLitterman,
   postPortfolioMonteCarlo,
+  postPortfolioCompare,
   postNotificationDispatch,
   type PortfolioStudioBacktestResponse,
   type PortfolioStudioStressResponse,
@@ -35,6 +37,7 @@ import {
   type BLViewInput,
   type BlackLittermanResponse,
   type MonteCarloResponse,
+  type PortfolioCompareResponse,
   type SecuritySummary,
 } from "@/lib/api";
 
@@ -173,7 +176,7 @@ export default function PortfolioStudioPanel() {
   const [config, setConfig] = useState<Config>({ ...DEFAULT_CONFIG });
   const [watchlist, setWatchlist] = useState<{ security_id: number; tags?: string[] }[]>([]);
   const [securities, setSecurities] = useState<SecuritySummary[]>([]);
-  const [tab, setTab] = useState<"backtest" | "walk-forward" | "stress" | "rebalance" | "regime" | "correlation" | "sensitivity" | "black_litterman" | "monte_carlo">("backtest");
+  const [tab, setTab] = useState<"backtest" | "walk-forward" | "stress" | "rebalance" | "regime" | "correlation" | "sensitivity" | "black_litterman" | "monte_carlo" | "arena">("backtest");
   const [trainDays, setTrainDays] = useState(90);
   const [testDays, setTestDays] = useState(30);
   const [legend, setLegend] = useState<[boolean, boolean]>([true, true]);
@@ -206,6 +209,7 @@ export default function PortfolioStudioPanel() {
   const [mcHorizon, setMcHorizon] = useState<60 | 120 | 252>(120);
   const [mcPaths, setMcPaths] = useState<200 | 500 | 1000>(500);
   const [mcMode, setMcMode] = useState<"bootstrap" | "normal">("bootstrap");
+  const [arenaResult, setArenaResult] = useState<PortfolioCompareResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -278,7 +282,7 @@ export default function PortfolioStudioPanel() {
 
   const run = useCallback(
     async (
-      targetTab: "backtest" | "walk-forward" | "stress" | "rebalance" | "regime" | "correlation" | "sensitivity" | "black_litterman" | "monte_carlo" = tab,
+      targetTab: "backtest" | "walk-forward" | "stress" | "rebalance" | "regime" | "correlation" | "sensitivity" | "black_litterman" | "monte_carlo" | "arena" = tab,
     ) => {
       if (config.symbols.length < 2 || config.symbols.length > 20) {
         setError("请选择 2~20 只标的");
@@ -322,6 +326,18 @@ export default function PortfolioStudioPanel() {
               num_paths: mcPaths,
               mode: mcMode,
               seed: 42,
+            }),
+          );
+        } else if (targetTab === "arena") {
+          setArenaResult(
+            await postPortfolioCompare({
+              ...payload(),
+              strategies: [
+                { name: "等权", allocation_method: "equal_weight" },
+                { name: "逆波动", allocation_method: "inverse_vol" },
+                { name: "最小方差", allocation_method: "min_variance" },
+                { name: "风险平价", allocation_method: "erc" },
+              ],
             }),
           );
         } else {
@@ -627,6 +643,7 @@ export default function PortfolioStudioPanel() {
             ["sensitivity", "参数高原", "portfolio-tab-sensitivity"],
             ["black_litterman", "BL 观点融合", "portfolio-tab-black-litterman"],
             ["monte_carlo", "蒙特卡洛模拟", "portfolio-tab-monte-carlo"],
+            ["arena", "对比擂台", "portfolio-tab-arena"],
           ] as const
         ).map(([key, label, testId]) => (
           <button
@@ -1534,6 +1551,15 @@ export default function PortfolioStudioPanel() {
             </>
           ) : (
             <p className="text-xs text-slate-500">选择参数后点击「运行分析」生成置信锥与尾部风险。</p>
+          )}
+        </div>
+      )}
+      {tab === "arena" && (
+        <div data-testid="portfolio-arena-view">
+          {arenaResult ? (
+            <PortfolioArenaChart data={arenaResult} />
+          ) : (
+            <p className="text-xs text-slate-500">点击「运行分析」一键同屏对比等权 / 逆波动 / 最小方差 / 风险平价。</p>
           )}
         </div>
       )}
