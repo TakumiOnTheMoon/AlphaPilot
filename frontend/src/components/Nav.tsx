@@ -62,6 +62,7 @@ export const NAV_GROUPS: NavGroup[] = [
     title: "系统与安全",
     emoji: "⚙️",
     items: [
+      { href: "/settings", label: "设置中心", icon: "settings" },
       { href: "/system", label: "系统状态", icon: "system" },
       { href: "/diagnostics", label: "运维诊断", icon: "system" },
       { href: "/settings/security", label: "安全设置", icon: "security" },
@@ -70,6 +71,7 @@ export const NAV_GROUPS: NavGroup[] = [
 ];
 
 const ICON_PATHS: Record<string, string> = {
+  settings: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Zm8 4a8 8 0 0 0-.1-1.2l2-1.5-2-3.5-2.4 1a8 8 0 0 0-2-1.2L15.2 2H8.8l-.3 2.6a8 8 0 0 0-2 1.2l-2.4-1-2 3.5 2 1.5A8 8 0 0 0 4 12c0 .4 0 .8.1 1.2l-2 1.5 2 3.5 2.4-1a8 8 0 0 0 2 1.2l.3 2.6h6.4l.3-2.6a8 8 0 0 0 2-1.2l2.4 1 2-3.5-2-1.5c.1-.4.1-.8.1-1.2Z",
   today: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 4v5l3.5 2",
   overview: "M3 13h8V3H3v10Zm10 8h8V11h-8v10ZM3 21h8v-6H3v6ZM13 9h8V3h-8v6Z",
   screener: "M4 5h16M7 12h10M10 19h4",

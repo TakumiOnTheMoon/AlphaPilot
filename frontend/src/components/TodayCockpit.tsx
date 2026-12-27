@@ -15,6 +15,7 @@ import {
   type RebalancePlanResponse,
 } from "@/lib/api";
 import { regimeLabel } from "@/components/RegimeRibbon";
+import useUserPreferences from "@/hooks/useUserPreferences";
 
 const PRESET_KEY = "alphapilot.portfolio_studio.presets";
 const DEEP_LINK_CLASS = "text-[11px] text-slate-500 underline hover:text-slate-700 dark:hover:text-slate-300";
@@ -64,6 +65,7 @@ export default function TodayCockpit() {
   const [loading, setLoading] = useState(true);
   const [pushNotice, setPushNotice] = useState<string | null>(null);
   const [pushError, setPushError] = useState<string | null>(null);
+  const prefs = useUserPreferences();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -78,10 +80,10 @@ export default function TodayCockpit() {
         ? postRebalancePlan({
             symbols: syms,
             positions: [],
-            cash_balance: 100000,
+            cash_balance: prefs?.trading_defaults.initial_capital ?? 100000,
             allocation_method: safeMethod,
-            drift_threshold: 0.02,
-            lot_size: 100,
+            drift_threshold: prefs?.trading_defaults.drift_threshold ?? 0.02,
+            lot_size: prefs?.trading_defaults.lot_size ?? 100,
           })
         : Promise.resolve(null),
       syms.length >= 2 ? postCorrelationRisk({ symbols: syms, window: 120, allocation_method: "erc" }) : Promise.resolve(null),
@@ -97,7 +99,7 @@ export default function TodayCockpit() {
     else nextErrors.digest = errText(digestRes.reason);
     setErrors(nextErrors);
     setLoading(false);
-  }, []);
+  }, [prefs]);
 
   useEffect(() => {
     void load();

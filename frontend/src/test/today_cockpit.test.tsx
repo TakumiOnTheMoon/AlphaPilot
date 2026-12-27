@@ -98,7 +98,11 @@ describe("Today Cockpit", () => {
     render(<TodayCockpit />);
 
     await waitFor(() => expect(screen.getByTestId("today-cockpit")).toBeInTheDocument());
-    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(
+      ["/research/regime/analyze", "/portfolio/rebalance/plan", "/portfolio/correlation-risk", "/research/digest/preview"].every((p) =>
+        fetchMock.mock.calls.some((c) => String(c[0]).includes(p)),
+      ),
+    ).toBe(true);
     expect(screen.getByTestId("today-regime-badge")).toHaveTextContent("低波上涨");
     expect(screen.getByTestId("today-regime-days")).toHaveTextContent("持续 42 个交易日");
     expect(screen.getByTestId("today-rebalance-card")).toHaveTextContent("BUY 1 笔");

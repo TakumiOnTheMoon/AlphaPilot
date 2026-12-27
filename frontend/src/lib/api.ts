@@ -209,6 +209,14 @@ function deleteJson<T>(path: string): Promise<T> {
   return request<T>(path, { method: "DELETE" });
 }
 
+function putJson<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
 function patchJson<T>(path: string, body: unknown): Promise<T> {
   return request<T>(path, {
     method: "PATCH",
@@ -4242,5 +4250,143 @@ export function postDigestPreview(
   payload: { symbols?: number[]; tag?: string } = {},
 ): Promise<DigestPreviewData> {
   return postJson<DigestPreviewData>("/api/v1/research/digest/preview", payload);
+}
+
+
+
+// ---- U22 / A22-F30: multi-user encrypted settings center ----
+
+export interface SettingsChannelOut {
+  channel: string;
+  label: string;
+  enabled: boolean;
+  configured: boolean;
+  masked_hint: string;
+  last_tested_at: string | null;
+  last_test_ok: boolean | null;
+  updated_at: string | null;
+}
+
+export interface SettingsApiKeyOut {
+  service_key: string;
+  provider: string;
+  enabled: boolean;
+  base_url: string;
+  model_name: string;
+  configured: boolean;
+  masked_hint: string;
+  last_tested_at: string | null;
+  last_test_ok: boolean | null;
+  updated_at: string | null;
+}
+
+export interface UserPreferences {
+  trading_defaults: {
+    initial_capital: number;
+    fee_bps: number;
+    slippage_bps: number;
+    lot_size: number;
+    drift_threshold: number;
+    max_weight: number;
+    allocation_method: string;
+    benchmark_symbol: string;
+    lookback_days: number;
+  };
+  alert_rules: {
+    portfolio_drift_enabled: boolean;
+    drift_threshold: number;
+    regime_shift_enabled: boolean;
+    confluence_surge_enabled: boolean;
+    confluence_min: number;
+    drawdown_breach_enabled: boolean;
+    drawdown_threshold: number;
+    cooldown_minutes: number;
+  };
+  digest_schedule: {
+    digest_enabled: boolean;
+    weekly_enabled: boolean;
+    monthly_enabled: boolean;
+    channels: string[];
+  };
+  ui_preferences: {
+    default_home: string;
+    theme: "system" | "light" | "dark";
+    decimal_places: number;
+    table_density: "comfortable" | "compact";
+  };
+  factor_presets: {
+    weights: Record<string, number>;
+    normalization: "zscore" | "minmax";
+  };
+}
+
+export interface SettingsOverviewOut {
+  user_id: number;
+  encryption_ready: boolean;
+  enabled_channels: number;
+  configured_channels: number;
+  enabled_api_credentials: number;
+  preferences_completed: number;
+  preferences_total: number;
+  default_home: string;
+}
+
+export type PreferenceKey = keyof UserPreferences;
+
+export function getSettingsOverview(): Promise<SettingsOverviewOut> {
+  return getJson<SettingsOverviewOut>("/api/v1/settings/overview");
+}
+
+export function getSettingsChannels(): Promise<{ channels: SettingsChannelOut[]; encryption_ready: boolean; notice: string }> {
+  return getJson("/api/v1/settings/channels");
+}
+
+export function putSettingsChannel(
+  channel: string,
+  payload: { enabled?: boolean; config?: Record<string, string> },
+): Promise<SettingsChannelOut> {
+  return putJson<SettingsChannelOut>(`/api/v1/settings/channels/${channel}`, payload);
+}
+
+export function deleteSettingsChannel(channel: string): Promise<{ deleted: boolean; channel: string }> {
+  return deleteJson<{ deleted: boolean; channel: string }>(`/api/v1/settings/channels/${channel}`);
+}
+
+export function testSettingsChannel(channel: string): Promise<{ channel: string; results: { ok: boolean; status_code: number | null; error_code: string | null }[]; channel_state: SettingsChannelOut }> {
+  return postJson(`/api/v1/settings/channels/${channel}/test`, {});
+}
+
+export function getSettingsApiKeys(): Promise<{ credentials: SettingsApiKeyOut[]; encryption_ready: boolean; notice: string }> {
+  return getJson("/api/v1/settings/api-keys");
+}
+
+export function putSettingsApiKey(
+  serviceKey: string,
+  payload: { enabled?: boolean; provider?: string; base_url?: string; model_name?: string; secret?: string },
+): Promise<SettingsApiKeyOut> {
+  return putJson<SettingsApiKeyOut>(`/api/v1/settings/api-keys/${serviceKey}`, payload);
+}
+
+export function deleteSettingsApiKey(serviceKey: string): Promise<{ deleted: boolean; service_key: string }> {
+  return deleteJson<{ deleted: boolean; service_key: string }>(`/api/v1/settings/api-keys/${serviceKey}`);
+}
+
+export function testSettingsApiKey(serviceKey: string): Promise<{ ok: boolean; code?: string; status_code?: number; detail: string }> {
+  return postJson(`/api/v1/settings/api-keys/${serviceKey}/test`, {});
+}
+
+export function getSettingsPreferences(): Promise<{ preferences: UserPreferences; available_keys: PreferenceKey[] }> {
+  return getJson("/api/v1/settings/preferences");
+}
+
+export function putSettingsPreference<K extends PreferenceKey>(
+  key: K,
+  value: Partial<UserPreferences[K]>,
+): Promise<{ pref_key: K; value: UserPreferences[K] }> {
+  return putJson(`/api/v1/settings/preferences/${key}`, { value });
+}
+
+export function exportSettingsPreferences(): Promise<{ version: number; user_id: number; preferences: UserPreferences; notice: string }> {
+  return getJson("/api/v1/settings/preferences/export");
 }
 

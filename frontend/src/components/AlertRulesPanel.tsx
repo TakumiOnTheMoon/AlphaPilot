@@ -8,6 +8,7 @@ import {
   type SentinelEvalResponse,
   type SentinelThresholds,
 } from "@/lib/api";
+import useUserPreferences from "@/hooks/useUserPreferences";
 
 const STORAGE_KEY = "alphapilot.sentinel.thresholds.v1";
 
@@ -35,6 +36,18 @@ export default function AlertRulesPanel() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const prefs = useUserPreferences();
+
+  useEffect(() => {
+    if (!prefs) return;
+    const r = prefs.alert_rules;
+    setThresholds((p) => ({
+      ...p,
+      drift_threshold: r.drift_threshold,
+      confluence_min: r.confluence_min,
+      drawdown_threshold: r.drawdown_threshold,
+    }));
+  }, [prefs]);
 
   useEffect(() => {
     try {

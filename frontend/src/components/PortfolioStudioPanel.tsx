@@ -1,6 +1,7 @@
 "use client";
 
 import MonteCarloFanChart from "@/components/MonteCarloFanChart";
+import useUserPreferences from "@/hooks/useUserPreferences";
 import PortfolioArenaChart from "@/components/PortfolioArenaChart";
 import Link from "next/link";
 import RegimeRibbon, { regimeLabel } from "@/components/RegimeRibbon";
@@ -210,11 +211,26 @@ export default function PortfolioStudioPanel() {
   const [mcPaths, setMcPaths] = useState<200 | 500 | 1000>(500);
   const [mcMode, setMcMode] = useState<"bootstrap" | "normal">("bootstrap");
   const [arenaResult, setArenaResult] = useState<PortfolioCompareResponse | null>(null);
+  const prefs = useUserPreferences();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [presets, setPresets] = useState<SavedPreset[]>([]);
   const [presetName, setPresetName] = useState("");
+
+  useEffect(() => {
+    if (!prefs) return;
+    const t = prefs.trading_defaults;
+    setConfig((p) => ({
+      ...p,
+      fee_bps: t.fee_bps,
+      slippage_bps: t.slippage_bps,
+      max_weight: t.max_weight,
+      lookback_days: t.lookback_days,
+    }));
+    setDriftThreshold(t.drift_threshold);
+    setLotSize(t.lot_size);
+  }, [prefs]);
 
   useEffect(() => {
     fetchSecurities({ limit: 200 })
