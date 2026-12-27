@@ -7,6 +7,7 @@ weights summing to 1.0. Research simulation only; no trading or ledger writes.
 from __future__ import annotations
 
 import math
+import statistics
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -205,3 +206,95 @@ def factor_score_tilt(
     exps = [math.exp(strength * (v - top)) for v in vals]
     total = sum(exps)
     return {str(symbols[i]): exps[i] / total for i in range(n)}
+
+
+def compute_correlation_matrix(returns_matrix: Sequence[Sequence[float]]) -> list[list[float]]:
+    """N×N symmetric Pearson correlation matrix (diagonal 1.0, zero variance -> 0.0)."""
+    sds = [statistics.pstdev([_finite(v) for v in row]) for row in returns_matrix]
+    cov = compute_covariance_matrix(returns_matrix, shrinkage=0.0)
+    n = len(returns_matrix)
+    out: list[list[float]] = [[0.0] * n for _ in range(n)]
+    for i in range(n):
+        for j in range(n):
+            if i == j:
+                out[i][j] = 1.0 if sds[i] > EPS else 0.0
+            elif sds[i] > EPS and sds[j] > EPS:
+                out[i][j] = round(max(-1.0, min(1.0, cov[i][j] / (sds[i] * sds[j]))), 6)
+    return out
+
+
+def equal_risk_contribution(
+    symbols: Sequence[str],
+    cov_matrix: Sequence[Sequence[float]],
+    *,
+    max_iter: int = 500,
+    tol: float = 1e-7,
+) -> dict[str, float]:
+    """Solve ERC weights by deterministic multiplicative iterations (w_i ∝ 1/(Σw)_i)."""
+    n = len(symbols)
+    if n == 0:
+        return {}
+    if len(cov_matrix) != n or any(len(row) != n for row in cov_matrix):
+        raise ValueError("协方差矩阵维度与资产数不匹配")
+    cov = [[_finite(cov_matrix[i][j]) for j in range(n)] for i in range(n)]
+    risky = [i for i in range(n) if cov[i][i] > MIN_VARIANCE]
+    w = [0.0] * n
+    m = len(risky)
+    if m == 0:
+        return equal_weight(symbols)
+    scale = max([abs(cov[i][j]) for i in risky for j in risky] + [MIN_VARIANCE])
+    y = [0.0] * m
+    for _ in range(max(1, int(max_iter))):
+        top = max(y)
+        exps = [math.exp(v - top) for v in y]
+        z_exps = sum(exps)
+        active = [exps[k] / z_exps for k in range(m)]
+        sw = [sum(cov[risky[k]][risky[j]] * active[j] for j in range(m)) for k in range(m)]
+        grad = [active[k] * sw[k] / scale - 1.0 / m for k in range(m)]
+        y = [y[k] - 0.5 * grad[k] for k in range(m)]
+        if max(abs(g) for g in grad) < tol:
+            break
+    top = max(y)
+    exps = [math.exp(v - top) for v in y]
+    z_exps = sum(exps)
+    active = [exps[k] / z_exps for k in range(m)]
+    for idx, pos in enumerate(risky):
+        w[pos] = active[idx]
+    return {str(symbols[i]): w[i] for i in range(n)}
+
+
+def compute_risk_contributions(
+    symbols: Sequence[str],
+    weights: Mapping[str, float],
+    cov_matrix: Sequence[Sequence[float]],
+) -> dict[str, Any]:
+    """Portfolio volatility, marginal (MRC), absolute (RC) and percentage risk contributions."""
+    n = len(symbols)
+    if n == 0:
+        return {"portfolio_volatility": 0.0, "mrc": [], "rc": [], "rc_pct": {}}
+    if len(cov_matrix) != n or any(len(row) != n for row in cov_matrix):
+        raise ValueError("协方差矩阵维度与资产数不匹配")
+    w = [max(0.0, _finite(weights.get(str(s), 0.0))) for s in symbols]
+    total_w = sum(w)
+    if total_w <= EPS:
+        w = [1.0 / n] * n
+    else:
+        w = [v / total_w for v in w]
+    cov = [[_finite(cov_matrix[i][j]) for j in range(n)] for i in range(n)]
+    sw = [sum(cov[i][j] * w[j] for j in range(n)) for i in range(n)]
+    var = max(sum(w[i] * sw[i] for i in range(n)), 0.0)
+    sigma = math.sqrt(var)
+    mrc = [sw[i] / sigma if sigma > EPS else 0.0 for i in range(n)]
+    rc = [w[i] * mrc[i] for i in range(n)]
+    rc_total = sum(rc)
+    rc_pct = (
+        {str(symbols[i]): round(rc[i] / rc_total, 6) for i in range(n)}
+        if rc_total > EPS
+        else {str(s): 1.0 / n for s in symbols}
+    )
+    return {
+        "portfolio_volatility": round(sigma, 8),
+        "mrc": [round(v, 8) for v in mrc],
+        "rc": [round(v, 8) for v in rc],
+        "rc_pct": rc_pct,
+    }

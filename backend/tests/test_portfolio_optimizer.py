@@ -81,3 +81,36 @@ def test_solvers_and_analytic_min_variance():
     assert tilted["A"] > tilted["B"]
     _assert_valid(tilted)
     assert math.isclose(sum(tilted.values()), 1.0, abs_tol=1e-9)
+
+
+def test_erc_correlation_and_risk_contributions():
+    from app.domain.portfolio_optimizer import (
+        compute_correlation_matrix,
+        compute_risk_contributions,
+        equal_risk_contribution,
+    )
+
+    syms = ["A", "B", "C"]
+    returns = [
+        [0.01, -0.01, 0.02, -0.005, 0.008],
+        [0.015, -0.008, 0.018, -0.004, 0.006],
+        [-0.01, 0.02, -0.005, 0.015, -0.008],
+    ]
+    corr = compute_correlation_matrix(returns)
+    assert len(corr) == 3
+    assert all(corr[i][i] == 1.0 for i in range(3))
+    assert all(abs(corr[i][j] - corr[j][i]) < 1e-9 for i in range(3) for j in range(3))
+    assert corr[0][1] > 0.5
+    zero_vol = compute_correlation_matrix([[0.0, 0.0], [0.01, -0.01]])
+    assert zero_vol[0][0] == 0.0 and zero_vol[0][1] == 0.0
+
+    cov = compute_covariance_matrix(returns, shrinkage=0.1)
+    erc = equal_risk_contribution(syms, cov)
+    _assert_valid(erc)
+    rc = compute_risk_contributions(syms, erc, cov)
+    assert rc["portfolio_volatility"] > 0
+    assert abs(sum(rc["rc_pct"].values()) - 1.0) < 1e-6
+    for s in syms:
+        assert abs(rc["rc_pct"][s] - 1 / 3) < 1e-2
+    flat = equal_risk_contribution(["A", "B"], [[0.0, 0.0], [0.0, 0.0]])
+    assert flat == pytest.approx({"A": 0.5, "B": 0.5})
