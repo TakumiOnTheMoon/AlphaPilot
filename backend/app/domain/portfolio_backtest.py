@@ -15,13 +15,14 @@ from app.domain.equity_metrics import compute_equity_metrics, extract_drawdown_p
 from app.domain.portfolio_optimizer import (
     compute_covariance_matrix,
     custom_weights,
+    equal_risk_contribution,
     equal_weight,
     inverse_volatility,
     min_variance_pgd,
 )
 
 REBALANCE_FREQUENCIES = ("daily", "weekly", "monthly", "quarterly", "buy_and_hold")
-ALLOCATION_METHODS = ("equal_weight", "inverse_vol", "min_variance", "custom_weights")
+ALLOCATION_METHODS = ("equal_weight", "inverse_vol", "min_variance", "erc", "custom_weights")
 MAX_REBALANCE_EVENTS = 60
 
 
@@ -73,6 +74,8 @@ def solve_target_weights(
         return inverse_volatility(symbols, cov)
     if allocation_method == "min_variance":
         return min_variance_pgd(symbols, cov, max_weight=max_weight)
+    if allocation_method == "erc":
+        return equal_risk_contribution(symbols, cov)
     raise ValueError(f"不支持的权重优化方法: {allocation_method}")
 
 

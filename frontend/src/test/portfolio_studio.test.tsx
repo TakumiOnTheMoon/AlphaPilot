@@ -175,3 +175,44 @@ describe("U12 rebalance plan tab", () => {
     );
   });
 });
+
+
+describe("U14 correlation heatmap and risk parity", () => {
+  it("renders ERC option, window switch, correlation matrix and weight vs risk bars", async () => {
+    const corr = {
+      window: 60,
+      symbols: ["1", "2"],
+      allocation_method: "erc",
+      correlation_matrix: [[1, 0.6], [0.6, 1]],
+      weights: { "1": 0.45, "2": 0.55 },
+      risk_contributions: [
+        { symbol: "1", weight: 0.45, mrc: 0.01, rc: 0.0045, rc_pct: 0.5 },
+        { symbol: "2", weight: 0.55, mrc: 0.008, rc: 0.0045, rc_pct: 0.5 },
+      ],
+      portfolio_volatility: 14.2,
+      diversification_ratio: 1.08,
+      notice: "研究模拟",
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/v1/securities")) return jsonResponse({ items: [{ security_id: 1, code: "600000", name: "A", security_type: "stock" }, { security_id: 2, code: "000001", name: "B", security_type: "stock" }] });
+      if (url.includes("/api/v1/watchlists")) return jsonResponse([]);
+      if (url.includes("/portfolio/correlation-risk")) return jsonResponse(corr);
+      return jsonResponse(backtest);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<PortfolioStudioPanel />);
+    await waitFor(() => expect(screen.getByTestId("portfolio-symbol-1")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("portfolio-symbol-1"));
+    fireEvent.click(screen.getByTestId("portfolio-symbol-2"));
+    expect(screen.getByTestId("portfolio-allocation-method")).toHaveTextContent("风险平价 (ERC)");
+    fireEvent.change(screen.getByTestId("portfolio-allocation-method"), { target: { value: "erc" } });
+    fireEvent.click(screen.getByTestId("portfolio-tab-correlation"));
+    await waitFor(() => expect(screen.getByTestId("portfolio-correlation-matrix")).toBeInTheDocument());
+    expect(screen.getByTestId("portfolio-weight-vs-risk")).toHaveTextContent("资金 45.0% · 风险 50.0%");
+    fireEvent.click(screen.getByTestId("portfolio-corr-window-30"));
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some((c) => String(c[1]?.body ?? "").includes('"window":30'))).toBe(true),
+    );
+  });
+});

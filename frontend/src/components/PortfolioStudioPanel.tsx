@@ -15,6 +15,7 @@ import {
   postPortfolioWalkForward,
   postRebalancePlan,
   postRegimeAnalyze,
+  postCorrelationRisk,
   type PortfolioStudioBacktestResponse,
   type PortfolioStudioStressResponse,
   type PortfolioStudioWalkForwardResponse,
@@ -22,6 +23,7 @@ import {
   type RebalancePlanPayload,
   type RebalancePlanResponse,
   type RegimeAnalyzeResponse,
+  type CorrelationRiskResponse,
   type SecuritySummary,
 } from "@/lib/api";
 
@@ -30,7 +32,7 @@ const STORAGE_KEY = "alphapilot.portfolio_studio.presets";
 type Config = {
   symbols: number[];
   rebalance_freq: "daily" | "weekly" | "monthly" | "quarterly" | "buy_and_hold";
-  allocation_method: "equal_weight" | "inverse_vol" | "min_variance" | "custom_weights";
+  allocation_method: "equal_weight" | "inverse_vol" | "min_variance" | "custom_weights" | "erc";
   max_weight: number;
   lookback_days: number;
   fee_bps: number;
@@ -160,7 +162,7 @@ export default function PortfolioStudioPanel() {
   const [config, setConfig] = useState<Config>({ ...DEFAULT_CONFIG });
   const [watchlist, setWatchlist] = useState<{ security_id: number; tags?: string[] }[]>([]);
   const [securities, setSecurities] = useState<SecuritySummary[]>([]);
-  const [tab, setTab] = useState<"backtest" | "walk-forward" | "stress" | "rebalance" | "regime">("backtest");
+  const [tab, setTab] = useState<"backtest" | "walk-forward" | "stress" | "rebalance" | "regime" | "correlation">("backtest");
   const [trainDays, setTrainDays] = useState(90);
   const [testDays, setTestDays] = useState(30);
   const [legend, setLegend] = useState<[boolean, boolean]>([true, true]);
@@ -175,6 +177,8 @@ export default function PortfolioStudioPanel() {
   const [lotSize, setLotSize] = useState(100);
   const [regimeData, setRegimeData] = useState<RegimeAnalyzeResponse | null>(null);
   const [highVolCashRatio, setHighVolCashRatio] = useState(0.5);
+  const [corrWindow, setCorrWindow] = useState<30 | 60 | 120 | 250>(120);
+  const [corrRisk, setCorrRisk] = useState<CorrelationRiskResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -233,7 +237,9 @@ export default function PortfolioStudioPanel() {
   );
 
   const run = useCallback(
-    async (targetTab: "backtest" | "walk-forward" | "stress" | "rebalance" | "regime" = tab) => {
+    async (
+      targetTab: "backtest" | "walk-forward" | "stress" | "rebalance" | "regime" | "correlation" = tab,
+    ) => {
       if (config.symbols.length < 2 || config.symbols.length > 20) {
         setError("请选择 2~20 只标的");
         return;
@@ -250,6 +256,14 @@ export default function PortfolioStudioPanel() {
           setRebalancePlan(await postRebalancePlan(planPayload()));
         } else if (targetTab === "regime") {
           setRegimeData(await postRegimeAnalyze({ ...payload(), high_vol_cash_ratio: highVolCashRatio }));
+        } else if (targetTab === "correlation") {
+          setCorrRisk(
+            await postCorrelationRisk({
+              ...payload(),
+              window: corrWindow,
+              allocation_method: config.allocation_method === "custom_weights" ? "erc" : config.allocation_method,
+            }),
+          );
         } else {
           const [stressRes, backtestRes] = await Promise.all([
             postPortfolioStressTest(p),
@@ -264,8 +278,13 @@ export default function PortfolioStudioPanel() {
         setBusy(false);
       }
     },
-    [backtest, config.symbols.length, highVolCashRatio, payload, planPayload, tab],
+    [backtest, config.symbols.length, config.allocation_method, corrWindow, highVolCashRatio, payload, planPayload, tab],
   );
+
+  useEffect(() => {
+    if (tab === "correlation") void run("correlation");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [corrWindow]);
 
   function toggleSymbol(id: number) {
     setConfig((prev) => ({
@@ -431,6 +450,7 @@ export default function PortfolioStudioPanel() {
             <option value="equal_weight">等权</option>
             <option value="inverse_vol">逆波动率</option>
             <option value="min_variance">最小方差</option>
+            <option value="erc">风险平价 (ERC)</option>
             <option value="custom_weights">自定义</option>
           </select>
         </label>
@@ -538,6 +558,7 @@ export default function PortfolioStudioPanel() {
             ["stress", "压力测试与导出", "portfolio-tab-stress"],
             ["rebalance", "调仓计划", "portfolio-tab-rebalance"],
             ["regime", "市场状态", "portfolio-tab-regime"],
+            ["correlation", "相关性与风险平价", "portfolio-tab-correlation"],
           ] as const
         ).map(([key, label, testId]) => (
           <button
@@ -1013,6 +1034,90 @@ export default function PortfolioStudioPanel() {
             />
           </label>
           <RegimeRibbon data={regimeData} />
+        </div>
+      )}
+
+      {tab === "correlation" && (
+        <div data-testid="portfolio-correlation-view">
+          <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-slate-500">相关窗口：</span>
+            {([30, 60, 120, 250] as const).map((w) => (
+              <button
+                key={w}
+                type="button"
+                data-testid={`portfolio-corr-window-${w}`}
+                aria-pressed={corrWindow === w}
+                onClick={() => setCorrWindow(w)}
+                className={`rounded-full border px-2.5 py-0.5 tabular-nums ${
+                  corrWindow === w
+                    ? "border-blue-400 bg-blue-50 text-blue-700 dark:border-blue-500/40 dark:bg-blue-500/10 dark:text-blue-300"
+                    : "border-slate-200 text-slate-500 dark:border-white/10"
+                }`}
+              >
+                {w} 日
+              </button>
+            ))}
+          </div>
+          {corrRisk ? (
+            <>
+              <div className="mb-2 text-[11px] tabular-nums text-slate-500">
+                年化波动率 {corrRisk.portfolio_volatility.toFixed(2)}% · 分散化比率{" "}
+                {corrRisk.diversification_ratio.toFixed(3)}
+              </div>
+              <div className="overflow-x-auto">
+                <table data-testid="portfolio-correlation-matrix" className="w-full text-xs tabular-nums">
+                  <thead className="text-slate-500">
+                    <tr>
+                      <th className="px-2 py-1 text-left">标的</th>
+                      {corrRisk.symbols.map((s) => (
+                        <th key={s} className="px-2 py-1 text-right">{s}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {corrRisk.correlation_matrix.map((row, i) => (
+                      <tr key={corrRisk.symbols[i]} className="border-t border-slate-100 dark:border-white/5">
+                        <td className="px-2 py-1 text-slate-500">{corrRisk.symbols[i]}</td>
+                        {row.map((v, j) => (
+                          <td
+                            key={j}
+                            className={`px-2 py-1 text-right ${
+                              v >= 0.5
+                                ? "bg-rose-500/10 text-rose-700 dark:text-rose-300"
+                                : v <= -0.3
+                                  ? "bg-blue-500/10 text-blue-700 dark:text-blue-300"
+                                  : "bg-slate-500/5 text-slate-600 dark:text-slate-300"
+                            }`}
+                          >
+                            {v.toFixed(2)}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div data-testid="portfolio-weight-vs-risk" className="mt-3">
+                <p className="mb-1 text-xs text-slate-500">资金权重 vs 风险贡献占比</p>
+                {corrRisk.risk_contributions.map((item) => (
+                  <div key={item.symbol} className="mb-1.5 text-xs tabular-nums">
+                    <div className="flex justify-between text-slate-500">
+                      <span>{item.symbol}</span>
+                      <span>
+                        资金 {(item.weight * 100).toFixed(1)}% · 风险 {(item.rc_pct * 100).toFixed(1)}%
+                      </span>
+                    </div>
+                    <div className="mt-0.5 flex h-2 gap-0.5">
+                      <div className="rounded bg-blue-500/60" style={{ width: `${Math.max(0, Math.min(100, item.weight * 100))}%` }} />
+                      <div className="rounded bg-emerald-500/60" style={{ width: `${Math.max(0, Math.min(100, item.rc_pct * 100))}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p className="text-xs text-slate-500">请选择资产池后运行相关性风险分析。</p>
+          )}
         </div>
       )}
     </section>

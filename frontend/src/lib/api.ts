@@ -3587,7 +3587,7 @@ export interface PortfolioStudioPayload {
   start_date?: string;
   end_date?: string;
   rebalance_freq?: "daily" | "weekly" | "monthly" | "quarterly" | "buy_and_hold";
-  allocation_method?: "equal_weight" | "inverse_vol" | "min_variance" | "custom_weights";
+  allocation_method?: "equal_weight" | "inverse_vol" | "min_variance" | "custom_weights" | "erc";
   lookback_days?: number;
   max_weight?: number;
   initial_capital?: number;
@@ -3895,6 +3895,32 @@ export interface RegimeAnalyzeResponse {
     return_delta_pct: number;
   };
   notice: string;
+}
+
+// ---- U14 / F22: correlation matrix & risk parity ----
+
+export interface CorrelationRiskResponse {
+  window: number;
+  symbols: string[];
+  allocation_method: string;
+  correlation_matrix: number[][];
+  weights: Record<string, number>;
+  risk_contributions: {
+    symbol: string;
+    weight: number;
+    mrc: number;
+    rc: number;
+    rc_pct: number;
+  }[];
+  portfolio_volatility: number;
+  diversification_ratio: number;
+  notice: string;
+}
+
+export function postCorrelationRisk(
+  payload: PortfolioStudioPayload & { window?: 30 | 60 | 120 | 250 },
+): Promise<CorrelationRiskResponse> {
+  return postJson<CorrelationRiskResponse>("/api/v1/portfolio/correlation-risk", payload);
 }
 
 export function postRegimeAnalyze(
