@@ -70,9 +70,14 @@ export default function DiagnosticsPage() {
       if (showLoading) setState("loading");
       setError(null);
       try {
-        const [summary, me, ev, jb] = await Promise.all([
+        const me = await fetchAuthMe().catch(() => null);
+        setAuth(me);
+        if (me?.auth_required && !me.authenticated) {
+          setState("ok");
+          return;
+        }
+        const [summary, ev, jb] = await Promise.all([
           fetchDiagnosticsSummary(),
-          fetchAuthMe().catch(() => null),
           fetchDiagnosticEvents({
             severity: severity || undefined,
             source: source || undefined,
@@ -82,7 +87,6 @@ export default function DiagnosticsPage() {
           fetchDiagnosticJobs({ limit: 10, offset: 0 }),
         ]);
         setData(summary);
-        setAuth(me);
         setEvents(ev.items);
         setNextEventOffset(ev.next_offset);
         setEventTotal(ev.total);

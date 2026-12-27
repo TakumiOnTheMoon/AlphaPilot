@@ -1097,7 +1097,7 @@ export interface paths {
         };
         /**
          * Health
-         * @description Liveness: process is up.
+         * @description Public liveness: minimal status only (no app/config/version details).
          */
         get: operations["health_api_v1_health_get"];
         put?: never;
@@ -1977,7 +1977,7 @@ export interface paths {
         };
         /**
          * Ready
-         * @description Readiness: dependencies (DB) reachable.
+         * @description Authenticated readiness: dependencies (DB) reachable.
          */
         get: operations["ready_api_v1_ready_get"];
         put?: never;
@@ -3149,7 +3149,7 @@ export interface paths {
         };
         /**
          * Health
-         * @description Liveness: process is up.
+         * @description Public liveness: minimal status only (no app/config/version details).
          */
         get: operations["health_health_get"];
         put?: never;
@@ -3209,7 +3209,7 @@ export interface paths {
         };
         /**
          * Ready
-         * @description Readiness: dependencies (DB) reachable.
+         * @description Authenticated readiness: dependencies (DB) reachable.
          */
         get: operations["ready_ready_get"];
         put?: never;

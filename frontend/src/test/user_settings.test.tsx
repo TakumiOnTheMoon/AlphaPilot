@@ -58,8 +58,7 @@ describe("U22 multi-user settings center", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<SettingsCenter />);
 
-    await waitFor(() => expect(screen.getByTestId("settings-overview-header")).toBeInTheDocument());
-    expect(screen.getByTestId("settings-encryption-badge")).toHaveTextContent("加密存储已就绪");
+    await waitFor(() => expect(screen.getByTestId("settings-encryption-badge")).toHaveTextContent("加密存储已就绪"));
     expect(screen.getByTestId("settings-overview-header")).toHaveTextContent("alice");
     expect(screen.getByTestId("settings-channel-feishu")).toHaveTextContent("****a3f9");
     expect(screen.getByTestId("settings-channel-input-feishu-webhook_url").getAttribute("placeholder")).toBe("留空保持不变");

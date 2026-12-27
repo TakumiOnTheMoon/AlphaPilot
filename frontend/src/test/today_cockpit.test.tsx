@@ -97,7 +97,7 @@ describe("Today Cockpit", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<TodayCockpit />);
 
-    await waitFor(() => expect(screen.getByTestId("today-cockpit")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId("today-regime-badge")).toHaveTextContent("低波上涨"));
     expect(
       ["/research/regime/analyze", "/portfolio/rebalance/plan", "/portfolio/correlation-risk", "/research/digest/preview"].every((p) =>
         fetchMock.mock.calls.some((c) => String(c[0]).includes(p)),

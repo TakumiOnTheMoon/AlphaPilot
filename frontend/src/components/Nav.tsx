@@ -108,18 +108,32 @@ function isActive(pathname: string | null, href: string): boolean {
   return Boolean(pathname?.startsWith(href));
 }
 
+const PUBLIC_NAV_HREFS = new Set(["/today", "/"]);
+
 function NavLinks({
   pathname,
   unread,
   onNavigate,
+  locked = false,
 }: {
   pathname: string | null;
   unread: number;
   onNavigate?: () => void;
+  locked?: boolean;
 }) {
+  const groups = locked
+    ? NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => PUBLIC_NAV_HREFS.has(i.href)) })).filter(
+        (g) => g.items.length > 0,
+      )
+    : NAV_GROUPS;
   return (
     <nav aria-label="主导航" className="flex-1 space-y-4 overflow-y-auto px-3 py-4">
-      {NAV_GROUPS.map((group) => (
+      {locked && (
+        <p data-testid="nav-guest-notice" className="rounded-lg bg-amber-500/10 px-2.5 py-2 text-[11px] text-amber-700 dark:text-amber-300">
+          登录以解锁全部功能、同步与配置
+        </p>
+      )}
+      {groups.map((group) => (
         <div key={group.title}>
           <div className="mb-1.5 flex items-center gap-1.5 px-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
             <span aria-hidden="true">{group.emoji}</span>
@@ -281,10 +295,12 @@ export function Nav() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [realtimeMode, setRealtimeMode] = useState<RealtimeMode>("unknown");
   const [inSession, setInSession] = useState(false);
+  const locked = Boolean(auth?.auth_required && !auth.authenticated);
 
   useEffect(() => {
     let active = true;
     setInSession(isTradingSessionClient());
+    if (locked) return;
     const loadMode = () => {
       fetchLatestQuotes()
         .then((res) => {
@@ -301,7 +317,7 @@ export function Nav() {
       active = false;
       window.clearInterval(timer);
     };
-  }, []);
+  }, [locked]);
 
   const realtimeEnabled = realtimeMode === "direct" || realtimeMode === "ingest";
   const realtimeLabel = !realtimeEnabled ? "未启用" : inSession ? "实时" : "已休市";
@@ -334,6 +350,7 @@ export function Nav() {
 
   useEffect(() => {
     let active = true;
+    if (locked) return () => { active = false; };
     fetchAlertEvents({ is_read: false, limit: 1 })
       .then((res) => {
         if (active) setUnread(res.total);
@@ -359,7 +376,7 @@ export function Nav() {
     return () => {
       active = false;
     };
-  }, [pathname]);
+  }, [pathname, locked]);
 
   useEffect(() => {
     setDrawerOpen(false);
@@ -386,7 +403,7 @@ export function Nav() {
       >
         <Brand />
         <div className="mx-4 h-px bg-slate-100 dark:bg-white/[0.06]" />
-        <NavLinks pathname={pathname} unread={unread} />
+        <NavLinks pathname={pathname} unread={unread} locked={locked} />
         <div className="border-t border-slate-100 px-4 py-3 text-[10px] leading-relaxed text-slate-400 dark:border-white/[0.06] dark:text-slate-500">
           仅研究辅助 · 不构成投资建议
           <br />
@@ -442,6 +459,7 @@ export function Nav() {
             >
               {providerLabel}
             </span>
+            {!locked && (
             <Link
               href="/alerts"
               aria-label={`告警中心${unread > 0 ? `（${unread} 条未读）` : ""}`}
@@ -457,6 +475,7 @@ export function Nav() {
                 </span>
               )}
             </Link>
+            )}
             <ThemeToggle />
             {auth?.auth_required && (
               <span data-testid="auth-area" className="flex items-center gap-1.5 text-xs">
@@ -520,7 +539,7 @@ export function Nav() {
                 </svg>
               </button>
             </div>
-            <NavLinks pathname={pathname} unread={unread} onNavigate={() => setDrawerOpen(false)} />
+            <NavLinks pathname={pathname} unread={unread} locked={locked} onNavigate={() => setDrawerOpen(false)} />
           </aside>
         </div>
       )}

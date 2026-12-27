@@ -81,6 +81,7 @@ class QuotesLatestResponse(BaseModel):
 def ingest_quotes(
     payload: QuotesIngestRequest,
     x_ingest_token: str | None = Header(default=None, alias="X-Ingest-Token"),
+    _auth: CurrentUser = Depends(require_auth),
 ) -> QuotesIngestResponse:
     """Push-mode ingest endpoint (only when REALTIME_QUOTES_MODE=ingest)."""
     settings = get_settings()

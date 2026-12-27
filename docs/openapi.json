@@ -16643,7 +16643,7 @@
     },
     "/api/v1/health": {
       "get": {
-        "description": "Liveness: process is up.",
+        "description": "Public liveness: minimal status only (no app/config/version details).",
         "operationId": "health_api_v1_health_get",
         "responses": {
           "200": {
@@ -18939,7 +18939,7 @@
     },
     "/api/v1/ready": {
       "get": {
-        "description": "Readiness: dependencies (DB) reachable.",
+        "description": "Authenticated readiness: dependencies (DB) reachable.",
         "operationId": "ready_api_v1_ready_get",
         "responses": {
           "200": {
@@ -22049,7 +22049,7 @@
     },
     "/health": {
       "get": {
-        "description": "Liveness: process is up.",
+        "description": "Public liveness: minimal status only (no app/config/version details).",
         "operationId": "health_health_get",
         "responses": {
           "200": {
@@ -22117,7 +22117,7 @@
     },
     "/ready": {
       "get": {
-        "description": "Readiness: dependencies (DB) reachable.",
+        "description": "Authenticated readiness: dependencies (DB) reachable.",
         "operationId": "ready_ready_get",
         "responses": {
           "200": {

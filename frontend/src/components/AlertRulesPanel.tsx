@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
   ApiError,
@@ -9,6 +10,7 @@ import {
   type SentinelThresholds,
 } from "@/lib/api";
 import useUserPreferences from "@/hooks/useUserPreferences";
+import useGuestLock from "@/hooks/useGuestLock";
 
 const STORAGE_KEY = "alphapilot.sentinel.thresholds.v1";
 
@@ -37,6 +39,7 @@ export default function AlertRulesPanel() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const prefs = useUserPreferences();
+  const { locked } = useGuestLock();
 
   useEffect(() => {
     if (!prefs) return;
@@ -69,6 +72,7 @@ export default function AlertRulesPanel() {
   }
 
   async function onDryRun() {
+    if (locked === true) return;
     setBusy(true);
     setError(null);
     try {
@@ -88,7 +92,7 @@ export default function AlertRulesPanel() {
   }
 
   async function onPush() {
-    if (!result) return;
+    if (!result || locked === true) return;
     setBusy(true);
     setError(null);
     try {
@@ -120,10 +124,13 @@ export default function AlertRulesPanel() {
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-medium">哨兵预警规则</h2>
         <span className="text-xs text-slate-500">4 类规则 · Dry-Run 零副作用 · 阈值本地保存</span>
+        {locked === true && (
+          <Link href="/login?next=/diagnostics" className="ml-auto text-xs text-amber-600 underline">登录以解锁试运行与推送</Link>
+        )}
         <button
           type="button"
           data-testid="sentinel-dry-run"
-          disabled={busy}
+          disabled={busy || locked === true}
           onClick={() => void onDryRun()}
           className="ml-auto rounded bg-slate-900 px-3 py-1 text-xs text-white disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900"
         >

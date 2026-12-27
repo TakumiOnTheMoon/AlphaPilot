@@ -2,6 +2,7 @@
 
 import MonteCarloFanChart from "@/components/MonteCarloFanChart";
 import useUserPreferences from "@/hooks/useUserPreferences";
+import useGuestLock from "@/hooks/useGuestLock";
 import PortfolioArenaChart from "@/components/PortfolioArenaChart";
 import Link from "next/link";
 import RegimeRibbon, { regimeLabel } from "@/components/RegimeRibbon";
@@ -212,6 +213,7 @@ export default function PortfolioStudioPanel() {
   const [mcMode, setMcMode] = useState<"bootstrap" | "normal">("bootstrap");
   const [arenaResult, setArenaResult] = useState<PortfolioCompareResponse | null>(null);
   const prefs = useUserPreferences();
+  const { locked } = useGuestLock();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -233,6 +235,7 @@ export default function PortfolioStudioPanel() {
   }, [prefs]);
 
   useEffect(() => {
+    if (locked !== false) return;
     fetchSecurities({ limit: 200 })
       .then((r) => setSecurities(r.items ?? []))
       .catch(() => setSecurities([]));
@@ -251,7 +254,7 @@ export default function PortfolioStudioPanel() {
     } catch {
       /* ignore */
     }
-  }, []);
+  }, [locked]);
 
   const payload = useCallback(
     (): PortfolioStudioPayload => ({
@@ -300,6 +303,7 @@ export default function PortfolioStudioPanel() {
     async (
       targetTab: "backtest" | "walk-forward" | "stress" | "rebalance" | "regime" | "correlation" | "sensitivity" | "black_litterman" | "monte_carlo" | "arena" = tab,
     ) => {
+      if (locked === true) return;
       if (config.symbols.length < 2 || config.symbols.length > 20) {
         setError("请选择 2~20 只标的");
         return;
@@ -444,6 +448,11 @@ export default function PortfolioStudioPanel() {
       data-testid="portfolio-studio-panel"
       className="mb-6 rounded-xl border border-slate-200 p-4 dark:border-white/10"
     >
+      {locked === true && (
+        <p data-testid="portfolio-guest-notice" className="mb-3 rounded-lg bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-300">
+          <Link href="/login?next=/portfolio?view=studio" className="underline">登录以解锁</Link> 组合工作室与所有模拟/导出操作。
+        </p>
+      )}
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-medium">组合工作室</h2>
         <span className="text-xs text-slate-500">多资产漂移再平衡 · 滚动样本外优化 · 纯研究模拟</span>

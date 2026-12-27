@@ -166,6 +166,7 @@
 | [reports/U22_USER_SETTINGS_UI.md](reports/U22_USER_SETTINGS_UI.md) | **U22 交付报告（统一设置中心多 Tab UI）** |
 | [reports/V023_MULTI_USER_SETTINGS.md](reports/V023_MULTI_USER_SETTINGS.md) | **v0.23.0 交付汇总（A22 / F30 / U22）** |
 | [reports/A23_OPENAPI_TYPES_CI.md](reports/A23_OPENAPI_TYPES_CI.md) | **A23 交付报告（OpenAPI → TypeScript 类型生成与 CI 契约漂移检查）** |
+| [reports/S01_GUEST_PERMISSION_HARDENING.md](reports/S01_GUEST_PERMISSION_HARDENING.md) | **S01 交付报告（游客权限 Default Deny 与公开只读白名单）** |
 | [HANDOFF_CONTEXT.md](HANDOFF_CONTEXT.md) | **开发交接上下文（给下一个开发 Agent 的现状快照/接手步骤）** |
 
 ### Phase A 工程文档（新增）

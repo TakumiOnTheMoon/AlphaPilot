@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 
+from app.api.deps import CurrentUser, require_auth
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.db.session import get_engine
@@ -15,13 +16,15 @@ router = APIRouter(tags=["system"])
 
 @router.get("/health")
 def health() -> dict:
-    """Liveness: process is up."""
-    return {"status": "ok", "app": get_settings().app_name}
+    """Public liveness: minimal status only (no app/config/version details)."""
+    return {"status": "ok"}
 
 
 @router.get("/ready")
-def ready() -> dict:
-    """Readiness: dependencies (DB) reachable."""
+def ready(
+    _auth: CurrentUser = Depends(require_auth),
+) -> dict:
+    """Authenticated readiness: dependencies (DB) reachable."""
     settings = get_settings()
     db_ok = False
     db_error: str | None = None
@@ -52,7 +55,9 @@ def health_live() -> dict:
 
 
 @router.get("/health/ready")
-def health_ready() -> JSONResponse:
+def health_ready(
+    _auth: CurrentUser = Depends(require_auth),
+) -> JSONResponse:
     """Readiness probe: lightweight SELECT 1 + Alembic revision; 503 on DB failure."""
     try:
         with get_engine().connect() as conn:

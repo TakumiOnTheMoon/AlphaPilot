@@ -18,6 +18,7 @@ import SettingsApiKeysTab from "@/components/settings/SettingsApiKeysTab";
 import SettingsTradingTab from "@/components/settings/SettingsTradingTab";
 import SettingsAlertsTab from "@/components/settings/SettingsAlertsTab";
 import SettingsUiTab from "@/components/settings/SettingsUiTab";
+import useGuestLock from "@/hooks/useGuestLock";
 
 const DEFAULT_PREFERENCES: UserPreferences = {
   trading_defaults: {
@@ -51,8 +52,10 @@ export default function SettingsCenter() {
   const [prefs, setPrefs] = useState<UserPreferences>(DEFAULT_PREFERENCES);
   const [username, setUsername] = useState<string | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  const { locked } = useGuestLock();
 
   const load = useCallback(async () => {
+    if (locked === true || locked === null) return;
     setError(null);
     void fetchAuthMe().then((me) => setUsername(me.username ?? undefined)).catch(() => undefined);
     const [ov, ch, keys, pr] = await Promise.allSettled([
@@ -63,7 +66,7 @@ export default function SettingsCenter() {
     if (ch.status === "fulfilled") setChannels(ch.value.channels);
     if (keys.status === "fulfilled") setCredentials(keys.value.credentials);
     if (pr.status === "fulfilled") setPrefs(pr.value.preferences);
-  }, []);
+  }, [locked]);
 
   useEffect(() => {
     void load();
@@ -71,6 +74,11 @@ export default function SettingsCenter() {
 
   return (
     <main data-testid="settings-center" className="mx-auto max-w-[1400px] p-4 sm:p-6 lg:p-7">
+      {locked === true && (
+        <p data-testid="settings-guest-notice" className="mb-4 rounded-lg bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
+          个人配置中心受登录保护，请 <a href="/login?next=/settings" className="underline">登录以解锁</a> 推送渠道、API 凭证与偏好设置。
+        </p>
+      )}
       <SettingsOverviewHeader overview={overview} username={username} onRefresh={() => void load()} error={error} />
       <div className="mb-4 flex flex-wrap gap-1 border-b border-slate-200 dark:border-white/10">
         {TABS.map(([key, label]) => (

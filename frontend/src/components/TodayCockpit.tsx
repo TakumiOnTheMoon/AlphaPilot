@@ -16,6 +16,7 @@ import {
 } from "@/lib/api";
 import { regimeLabel } from "@/components/RegimeRibbon";
 import useUserPreferences from "@/hooks/useUserPreferences";
+import useGuestLock from "@/hooks/useGuestLock";
 
 const PRESET_KEY = "alphapilot.portfolio_studio.presets";
 const DEEP_LINK_CLASS = "text-[11px] text-slate-500 underline hover:text-slate-700 dark:hover:text-slate-300";
@@ -66,8 +67,10 @@ export default function TodayCockpit() {
   const [pushNotice, setPushNotice] = useState<string | null>(null);
   const [pushError, setPushError] = useState<string | null>(null);
   const prefs = useUserPreferences();
+  const { locked } = useGuestLock();
 
   const load = useCallback(async () => {
+    if (locked === true || locked === null) return;
     setLoading(true);
     const latest = readLatestPreset();
     setPreset(latest);
@@ -99,7 +102,7 @@ export default function TodayCockpit() {
     else nextErrors.digest = errText(digestRes.reason);
     setErrors(nextErrors);
     setLoading(false);
-  }, [prefs]);
+  }, [locked, prefs]);
 
   useEffect(() => {
     void load();
@@ -137,6 +140,11 @@ export default function TodayCockpit() {
         <h1 className="text-xl font-semibold">今日驾驶舱</h1>
         <span className="text-xs text-slate-500">本地 API 聚合 · 纯研究辅助 · 不构成投资建议</span>
       </div>
+      {locked === true && (
+        <p data-testid="today-guest-notice" className="rounded-lg border border-amber-300/40 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
+          当前为游客模式，请 <Link href="/login?next=/today" className="underline">登录以解锁</Link> 今日驾驶舱（市场环境、调仓计划、风险与巡检摘要）。
+        </p>
+      )}
 
       {/* F21: top market regime badge + duration */}
       <section data-testid="today-regime-card" className={`${CARD_CLASS} flex flex-wrap items-center gap-3`}>
