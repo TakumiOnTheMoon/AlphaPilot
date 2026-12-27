@@ -99,6 +99,18 @@ PROTECTED_EXPECTED = [
     ("POST", "/api/v1/portfolio/monte-carlo"),
     ("POST", "/api/v1/portfolio/compare"),
     ("POST", "/api/v1/research/factors/ic"),
+    ("GET", "/api/v1/settings/channels"),
+    ("PUT", "/api/v1/settings/channels/feishu"),
+    ("DELETE", "/api/v1/settings/channels/feishu"),
+    ("POST", "/api/v1/settings/channels/feishu/test"),
+    ("GET", "/api/v1/settings/api-keys"),
+    ("PUT", "/api/v1/settings/api-keys/llm_assistant"),
+    ("DELETE", "/api/v1/settings/api-keys/llm_assistant"),
+    ("POST", "/api/v1/settings/api-keys/llm_assistant/test"),
+    ("GET", "/api/v1/settings/preferences"),
+    ("PUT", "/api/v1/settings/preferences/trading_defaults"),
+    ("GET", "/api/v1/settings/preferences/export"),
+    ("GET", "/api/v1/settings/overview"),
 ]
 
 

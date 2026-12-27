@@ -43,6 +43,7 @@ from app.api.screener import router as screener_router
 from app.api.system_diagnostics import router as system_diagnostics_router
 from app.api.system_health import router as system_health_router
 from app.api.system_sync import router as sync_router
+from app.api.user_settings import router as user_settings_router
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.logging import configure_logging, get_logger
@@ -156,6 +157,7 @@ def create_app() -> FastAPI:
     app.include_router(research_router, prefix=settings.api_prefix)
     app.include_router(regime_router, prefix=settings.api_prefix)
     app.include_router(reports_router, prefix=settings.api_prefix)
+    app.include_router(user_settings_router, prefix=settings.api_prefix)
     app.include_router(research_risk_router, prefix=settings.api_prefix)
     app.include_router(research_quality_router, prefix=settings.api_prefix)
     app.include_router(chart_router, prefix=settings.api_prefix)
