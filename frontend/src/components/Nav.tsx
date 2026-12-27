@@ -52,7 +52,10 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     title: "资产账本",
     emoji: "💼",
-    items: [{ href: "/portfolio", label: "组合与多账户", icon: "portfolio" }],
+    items: [
+      { href: "/portfolio", label: "组合与多账户", icon: "portfolio" },
+      { href: "/portfolio?view=studio", label: "组合工作室", icon: "portfolio" },
+    ],
   },
   {
     title: "系统与安全",

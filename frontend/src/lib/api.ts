@@ -3579,6 +3579,130 @@ export function fetchBlendAttribution(
 
 
 
+
+// ---- U11 / F16-F18: portfolio studio ----
+
+export interface PortfolioStudioPayload {
+  symbols: number[];
+  start_date?: string;
+  end_date?: string;
+  rebalance_freq?: "daily" | "weekly" | "monthly" | "quarterly" | "buy_and_hold";
+  allocation_method?: "equal_weight" | "inverse_vol" | "min_variance" | "custom_weights";
+  lookback_days?: number;
+  max_weight?: number;
+  initial_capital?: number;
+  fee_bps?: number;
+  slippage_bps?: number;
+  custom_weights?: Record<string, number>;
+  shrinkage?: number;
+  train_days?: number;
+  test_days?: number;
+  weights?: Record<string, number>;
+}
+
+export interface PortfolioStudioMetrics {
+  total_return_pct: number;
+  annualized_return_pct: number;
+  sharpe_ratio: number;
+  max_drawdown_pct: number;
+  annualized_volatility_pct: number;
+  final_equity: number;
+  bar_count: number;
+}
+
+export interface PortfolioStudioBacktestResponse {
+  dates: string[];
+  symbols: string[];
+  portfolio_curve: number[];
+  benchmark_equal_weight_curve: number[];
+  asset_curves: number[][];
+  metrics: PortfolioStudioMetrics;
+  benchmark_metrics: PortfolioStudioMetrics;
+  excess_return: number;
+  drawdowns: { start_date: string; trough_date: string; recovery_date: string | null; depth_pct: number }[];
+  total_turnover: number;
+  avg_rebalance_turnover: number;
+  total_cost_pct: number;
+  rebalance_count: number;
+  rebalance_events: {
+    date: string;
+    pre_weights: Record<string, number>;
+    target_weights: Record<string, number>;
+    turnover: number;
+    cost_pct: number;
+  }[];
+  notice: string;
+}
+
+export interface PortfolioStudioWalkForwardResponse {
+  has_walk_forward: boolean;
+  reason: string | null;
+  folds: {
+    fold_index: number;
+    train_range: { start: string; end: string };
+    test_range: { start: string; end: string };
+    weights: Record<string, number>;
+    oos_return: number;
+    benchmark_return: number;
+    excess_return: number;
+    oos_sharpe: number;
+    oos_max_drawdown: number;
+    weight_turnover_from_prev: number;
+  }[];
+  oos_dates: string[];
+  oos_curve: number[];
+  oos_benchmark_curve: number[];
+  oos_metrics: PortfolioStudioMetrics;
+  oos_benchmark_metrics: PortfolioStudioMetrics;
+  stability: {
+    win_rate_vs_benchmark?: number;
+    avg_fold_turnover?: number;
+    weight_std_by_asset?: Record<string, number>;
+  };
+  notice?: string;
+}
+
+export interface PortfolioStudioStressResponse {
+  scenarios: {
+    scenario: string;
+    label: string;
+    estimated_return_pct: number | null;
+    var_95_daily_pct: number | null;
+    spike_var_95_daily_pct?: number | null;
+    annualized_vol_pct?: number;
+    spike_annualized_vol_pct?: number;
+    vol_change_pct?: number;
+    period?: { start: string | null; end: string | null };
+  }[];
+  weights: Record<string, number>;
+  note: string;
+}
+
+export function postPortfolioBacktest(payload: PortfolioStudioPayload): Promise<PortfolioStudioBacktestResponse> {
+  return postJson<PortfolioStudioBacktestResponse>("/api/v1/portfolio/backtest", payload);
+}
+
+export function postPortfolioWalkForward(
+  payload: PortfolioStudioPayload,
+): Promise<PortfolioStudioWalkForwardResponse> {
+  return postJson<PortfolioStudioWalkForwardResponse>("/api/v1/portfolio/walk-forward", payload);
+}
+
+export function postPortfolioStressTest(payload: PortfolioStudioPayload): Promise<PortfolioStudioStressResponse> {
+  return postJson<PortfolioStudioStressResponse>("/api/v1/portfolio/stress-test", payload);
+}
+
+export async function exportPortfolioReportMd(payload: PortfolioStudioPayload): Promise<void> {
+  await exportPostCsv("/api/v1/portfolio/report/export.md", payload, "portfolio_report.md");
+}
+
+export async function exportPortfolioRebalanceCsv(
+  payload: PortfolioStudioPayload,
+): Promise<void> {
+  await exportPostCsv("/api/v1/portfolio/rebalance/export.csv", payload, "portfolio_rebalance_ledger.csv");
+}
+
+
 // ---- U10 / A10-F15: interactive factor lab ----
 
 export const FACTOR_ENGINE_NAMES = [

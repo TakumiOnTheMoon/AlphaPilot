@@ -30,6 +30,7 @@ const QUICK_PAGES: PaletteItem[] = [
   { id: "page-backtest", label: "回测实验室", hint: "快速跳转", href: "/backtest" },
   { id: "page-alerts", label: "告警中心", hint: "快速跳转", href: "/alerts" },
   { id: "page-portfolio", label: "组合与多账户", hint: "快速跳转", href: "/portfolio" },
+  { id: "page-portfolio-studio", label: "组合工作室", hint: "快速跳转", href: "/portfolio?view=studio" },
   { id: "page-system", label: "系统状态", hint: "快速跳转", href: "/system" },
   { id: "page-diagnostics", label: "运维诊断与数据质量巡检", hint: "快速跳转", href: "/diagnostics" },
   { id: "page-security", label: "安全设置", hint: "快速跳转", href: "/settings/security" },

@@ -1,0 +1,800 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import {
+  ApiError,
+  exportPortfolioReportMd,
+  exportPortfolioRebalanceCsv,
+  fetchSecurities,
+  fetchWatchlists,
+  postPortfolioBacktest,
+  postPortfolioStressTest,
+  postPortfolioWalkForward,
+  type PortfolioStudioBacktestResponse,
+  type PortfolioStudioStressResponse,
+  type PortfolioStudioWalkForwardResponse,
+  type PortfolioStudioPayload,
+  type SecuritySummary,
+} from "@/lib/api";
+
+const STORAGE_KEY = "alphapilot.portfolio_studio.presets";
+
+type Config = {
+  symbols: number[];
+  rebalance_freq: "daily" | "weekly" | "monthly" | "quarterly" | "buy_and_hold";
+  allocation_method: "equal_weight" | "inverse_vol" | "min_variance" | "custom_weights";
+  max_weight: number;
+  lookback_days: number;
+  fee_bps: number;
+  slippage_bps: number;
+  start_date: string;
+  end_date: string;
+  custom_weights: Record<string, number>;
+};
+
+const DEFAULT_CONFIG: Config = {
+  symbols: [],
+  rebalance_freq: "monthly",
+  allocation_method: "equal_weight",
+  max_weight: 1.0,
+  lookback_days: 60,
+  fee_bps: 10,
+  slippage_bps: 5,
+  start_date: "",
+  end_date: "",
+  custom_weights: {},
+};
+
+interface SavedPreset {
+  name: string;
+  config: Config;
+}
+
+function errText(err: unknown): string {
+  return err instanceof ApiError ? `${err.code}: ${err.message}` : "unknown error";
+}
+
+function EquityChart({
+  curve,
+  benchmark,
+  visible,
+  onToggle,
+}: {
+  curve: number[];
+  benchmark: number[];
+  visible: [boolean, boolean];
+  onToggle: (idx: 0 | 1) => void;
+}) {
+  const [hover, setHover] = useState<number | null>(null);
+  if (curve.length < 2) return <p className="text-xs text-slate-500">暂无净值曲线</p>;
+  const all = [...(visible[0] ? curve : []), ...(visible[1] ? benchmark : [])];
+  const min = Math.min(...all);
+  const max = Math.max(...all);
+  const span = max - min || 1;
+  const y = (v: number) => 170 - (v - min) / span * 150;
+  const x = (i: number) => 10 + i / (curve.length - 1) * 640;
+  const build = (vals: number[]) => vals.map((v, i) => `${i === 0 ? "M" : "L"} ${x(i)} ${y(v)}`).join(" ");
+  return (
+    <div data-testid="portfolio-equity-chart" className="relative">
+      <div className="mb-1 flex gap-2 text-[11px]">
+        <button
+          type="button"
+          data-testid="legend-portfolio"
+          onClick={() => onToggle(0)}
+          className={visible[0] ? "text-blue-600 dark:text-blue-400" : "text-slate-400 line-through"}
+        >
+          ● 组合净值
+        </button>
+        <button
+          type="button"
+          data-testid="legend-benchmark"
+          onClick={() => onToggle(1)}
+          className={visible[1] ? "text-slate-600 dark:text-slate-300" : "text-slate-400 line-through"}
+        >
+          ● 等权基准
+        </button>
+        {hover !== null && (
+          <span className="ml-auto tabular-nums text-slate-500">
+            {hover + 1}/{curve.length} · {curve[hover].toFixed(0)} vs {benchmark[hover]?.toFixed(0)}
+          </span>
+        )}
+      </div>
+      <svg
+        viewBox="0 0 660 180"
+        role="img"
+        aria-label="组合净值与等权基准对比曲线"
+        className="h-44 w-full"
+        onMouseLeave={() => setHover(null)}
+        onMouseMove={(e) => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          const idx = Math.round(((e.clientX - rect.left) / rect.width) * 660 - 10);
+          const ratio = (idx - 10) / 640;
+          setHover(Math.max(0, Math.min(curve.length - 1, Math.round(ratio * (curve.length - 1)))));
+        }}
+      >
+        {visible[1] && <path d={build(benchmark)} fill="none" stroke="#94a3b8" strokeWidth="1.5" strokeDasharray="4 3" />}
+        {visible[0] && <path d={build(curve)} fill="none" stroke="#2563eb" strokeWidth="2" />}
+        {hover !== null && (
+          <line x1={x(hover)} x2={x(hover)} y1="10" y2="175" stroke="#64748b" strokeDasharray="2 2" />
+        )}
+      </svg>
+    </div>
+  );
+}
+
+function DrawdownChart({ dates, curve }: { dates: string[]; curve: number[] }) {
+  if (curve.length < 2) return <p className="text-xs text-slate-500">暂无回撤曲线</p>;
+  let peak = curve[0];
+  const dd = curve.map((v) => {
+    peak = Math.max(peak, v);
+    return peak > 0 ? -(peak - v) / peak * 100 : 0;
+  });
+  const worst = Math.min(...dd) || -1;
+  const path = dd
+    .map((v, i) => `${i === 0 ? "M" : "L"} ${10 + i / (dd.length - 1) * 640} ${12 + (v / worst) * 140}`)
+    .join(" ");
+  return (
+    <div data-testid="portfolio-drawdown-chart" className="mt-3">
+      <p className="mb-1 text-[11px] text-slate-500">
+        水下回撤曲线 · 最深 {worst.toFixed(2)}% · {dates[0]} ~ {dates[dates.length - 1]}
+      </p>
+      <svg viewBox="0 0 660 165" role="img" aria-label="水下回撤曲线" className="h-32 w-full">
+        <line x1="10" x2="650" y1="12" y2="12" stroke="#cbd5e1" strokeWidth="1" />
+        <path d={path} fill="none" stroke="#e11d48" strokeWidth="1.5" />
+      </svg>
+    </div>
+  );
+}
+
+
+/** U11: interactive multi-asset portfolio rebalance & walk-forward studio (read-only). */
+export default function PortfolioStudioPanel() {
+  const [config, setConfig] = useState<Config>({ ...DEFAULT_CONFIG });
+  const [watchlist, setWatchlist] = useState<{ security_id: number; tags?: string[] }[]>([]);
+  const [securities, setSecurities] = useState<SecuritySummary[]>([]);
+  const [tab, setTab] = useState<"backtest" | "walk-forward" | "stress">("backtest");
+  const [trainDays, setTrainDays] = useState(90);
+  const [testDays, setTestDays] = useState(30);
+  const [legend, setLegend] = useState<[boolean, boolean]>([true, true]);
+  const [backtest, setBacktest] = useState<PortfolioStudioBacktestResponse | null>(null);
+  const [walkForward, setWalkForward] = useState<PortfolioStudioWalkForwardResponse | null>(null);
+  const [stress, setStress] = useState<PortfolioStudioStressResponse | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [presets, setPresets] = useState<SavedPreset[]>([]);
+  const [presetName, setPresetName] = useState("");
+
+  useEffect(() => {
+    fetchSecurities({ limit: 200 })
+      .then((r) => setSecurities(r.items ?? []))
+      .catch(() => setSecurities([]));
+    fetchWatchlists()
+      .then((lists) => {
+        const first = lists[0];
+        if (first?.items) setWatchlist(first.items);
+      })
+      .catch(() => setWatchlist([]));
+    try {
+      const raw = window.localStorage?.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) setPresets(parsed);
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const payload = useCallback(
+    (): PortfolioStudioPayload => ({
+      symbols: config.symbols,
+      rebalance_freq: config.rebalance_freq,
+      allocation_method: config.allocation_method,
+      lookback_days: config.lookback_days,
+      max_weight: config.max_weight,
+      fee_bps: config.fee_bps,
+      slippage_bps: config.slippage_bps,
+      start_date: config.start_date || undefined,
+      end_date: config.end_date || undefined,
+      custom_weights: config.allocation_method === "custom_weights" ? config.custom_weights : undefined,
+      train_days: trainDays,
+      test_days: testDays,
+    }),
+    [config, trainDays, testDays],
+  );
+
+  const run = useCallback(
+    async (targetTab: "backtest" | "walk-forward" | "stress" = tab) => {
+      if (config.symbols.length < 2 || config.symbols.length > 20) {
+        setError("请选择 2~20 只标的");
+        return;
+      }
+      setBusy(true);
+      setError(null);
+      try {
+        const p = payload();
+        if (targetTab === "backtest") {
+          setBacktest(await postPortfolioBacktest(p));
+        } else if (targetTab === "walk-forward") {
+          setWalkForward(await postPortfolioWalkForward(p));
+        } else {
+          const [stressRes, backtestRes] = await Promise.all([
+            postPortfolioStressTest(p),
+            backtest ? Promise.resolve(backtest) : postPortfolioBacktest(p),
+          ]);
+          setStress(stressRes);
+          setBacktest(backtestRes);
+        }
+      } catch (err) {
+        setError(errText(err));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [backtest, config.symbols.length, payload, tab],
+  );
+
+  function toggleSymbol(id: number) {
+    setConfig((prev) => ({
+      ...prev,
+      symbols: prev.symbols.includes(id)
+        ? prev.symbols.filter((s) => s !== id)
+        : prev.symbols.length < 20
+          ? [...prev.symbols, id]
+          : prev.symbols,
+    }));
+  }
+
+  function importByTag(tag: string) {
+    const norm = tag.trim();
+    const matched = watchlist
+      .filter((item) => (item.tags ?? []).some((t) => t.toLowerCase() === norm.toLowerCase()))
+      .map((item) => item.security_id)
+      .slice(0, 20);
+    if (matched.length >= 2) setConfig((prev) => ({ ...prev, symbols: matched }));
+    else setNotice(`标签「${tag}」匹配不足 2 只标的`);
+  }
+
+  function savePreset() {
+    const name = presetName.trim() || `组合 ${presets.length + 1}`;
+    const next = [...presets.filter((p) => p.name !== name), { name, config: { ...config } }].slice(-8);
+    setPresets(next);
+    setNotice(`已保存本地组合预设：${name}`);
+    setPresetName("");
+    try {
+      window.localStorage?.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function deletePreset(name: string) {
+    const next = presets.filter((p) => p.name !== name);
+    setPresets(next);
+    try {
+      window.localStorage?.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async function onExport(type: "md" | "csv") {
+    setError(null);
+    try {
+      if (type === "md") await exportPortfolioReportMd(payload());
+      else await exportPortfolioRebalanceCsv(payload());
+      setNotice(type === "md" ? "研究报告 .md 已下载" : "调仓台账 .csv 已下载");
+    } catch (err) {
+      setError(errText(err));
+    }
+  }
+
+
+  return (
+    <section
+      data-testid="portfolio-studio-panel"
+      className="mb-6 rounded-xl border border-slate-200 p-4 dark:border-white/10"
+    >
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <h2 className="text-lg font-medium">组合工作室</h2>
+        <span className="text-xs text-slate-500">多资产漂移再平衡 · 滚动样本外优化 · 纯研究模拟</span>
+        <button
+          type="button"
+          data-testid="portfolio-studio-run"
+          onClick={() => void run()}
+          disabled={busy}
+          className="ml-auto rounded bg-slate-900 px-3 py-1 text-xs text-white disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900"
+        >
+          {busy ? "计算中…" : "运行分析"}
+        </button>
+      </div>
+
+      <div className="mb-3" data-testid="portfolio-symbol-picker">
+        <div className="mb-1 flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="text-slate-500">
+            资产池（{config.symbols.length}/20）：
+            {config.symbols.map((id) => securities.find((s) => s.security_id === id)?.code ?? id).join(" · ") || "未选择"}
+          </span>
+          <input
+            data-testid="portfolio-tag-import"
+            aria-label="按自选标签导入"
+            placeholder="标签一键导入"
+            className="w-28 rounded border border-slate-300 px-2 py-0.5 text-xs dark:border-white/10 dark:bg-white/[0.04]"
+            onKeyDown={(e) => {
+              if (e.key === "Enter") importByTag((e.target as HTMLInputElement).value);
+            }}
+          />
+          <button
+            type="button"
+            data-testid="portfolio-import-watchlist"
+            onClick={() => {
+              const ids = watchlist.map((i) => i.security_id).slice(0, 20);
+              if (ids.length >= 2) setConfig((prev) => ({ ...prev, symbols: ids }));
+            }}
+            className="rounded border border-slate-300 px-2 py-0.5 text-[11px] dark:border-white/10"
+          >
+            导入自选
+          </button>
+        </div>
+        <div className="flex max-h-20 flex-wrap gap-1 overflow-y-auto">
+          {securities
+            .filter((s) => s.security_type === "stock")
+            .slice(0, 40)
+            .map((sec) => {
+              const active = config.symbols.includes(sec.security_id);
+              return (
+                <button
+                  key={sec.security_id}
+                  type="button"
+                  data-testid={`portfolio-symbol-${sec.security_id}`}
+                  aria-pressed={active}
+                  onClick={() => toggleSymbol(sec.security_id)}
+                  className={`rounded-full border px-2 py-0.5 text-[11px] ${
+                    active
+                      ? "border-blue-400 bg-blue-50 text-blue-700 dark:border-blue-500/40 dark:bg-blue-500/10 dark:text-blue-300"
+                      : "border-slate-200 text-slate-500 dark:border-white/10"
+                  }`}
+                >
+                  {sec.code} {sec.name}
+                </button>
+              );
+            })}
+        </div>
+      </div>
+
+
+      <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        <label className="text-xs">
+          <span className="mb-1 block text-slate-500">再平衡频率</span>
+          <select
+            data-testid="portfolio-rebalance-freq"
+            value={config.rebalance_freq}
+            onChange={(e) => setConfig((p) => ({ ...p, rebalance_freq: e.target.value as Config["rebalance_freq"] }))}
+            className="w-full rounded border border-slate-300 px-2 py-1 dark:border-white/10 dark:bg-white/[0.04]"
+          >
+            <option value="monthly">月度</option>
+            <option value="weekly">周度</option>
+            <option value="quarterly">季度</option>
+            <option value="daily">每日</option>
+            <option value="buy_and_hold">买入持有</option>
+          </select>
+        </label>
+        <label className="text-xs">
+          <span className="mb-1 block text-slate-500">权重优化方法</span>
+          <select
+            data-testid="portfolio-allocation-method"
+            value={config.allocation_method}
+            onChange={(e) => setConfig((p) => ({ ...p, allocation_method: e.target.value as Config["allocation_method"] }))}
+            className="w-full rounded border border-slate-300 px-2 py-1 dark:border-white/10 dark:bg-white/[0.04]"
+          >
+            <option value="equal_weight">等权</option>
+            <option value="inverse_vol">逆波动率</option>
+            <option value="min_variance">最小方差</option>
+            <option value="custom_weights">自定义</option>
+          </select>
+        </label>
+        <label className="text-xs tabular-nums">
+          <span className="mb-1 flex justify-between text-slate-500">
+            <span>单资产上限</span>
+            <span>{config.max_weight.toFixed(2)}</span>
+          </span>
+          <input
+            type="range"
+            data-testid="portfolio-max-weight"
+            min={0.1}
+            max={1}
+            step={0.05}
+            value={config.max_weight}
+            onChange={(e) => setConfig((p) => ({ ...p, max_weight: Number(e.target.value) }))}
+            className="w-full accent-blue-600"
+          />
+        </label>
+        <label className="text-xs">
+          <span className="mb-1 block text-slate-500">回看窗口(日)</span>
+          <input
+            type="number"
+            data-testid="portfolio-lookback"
+            min={2}
+            max={500}
+            value={config.lookback_days}
+            onChange={(e) => setConfig((p) => ({ ...p, lookback_days: Number(e.target.value) }))}
+            className="w-full rounded border border-slate-300 px-2 py-1 tabular-nums dark:border-white/10 dark:bg-white/[0.04]"
+          />
+        </label>
+        <label className="text-xs">
+          <span className="mb-1 block text-slate-500">手续费 / 滑点 (bps)</span>
+          <span className="flex gap-1">
+            <input
+              type="number"
+              data-testid="portfolio-fee-bps"
+              min={0}
+              max={500}
+              value={config.fee_bps}
+              onChange={(e) => setConfig((p) => ({ ...p, fee_bps: Number(e.target.value) }))}
+              className="w-1/2 rounded border border-slate-300 px-1 py-1 tabular-nums dark:border-white/10 dark:bg-white/[0.04]"
+            />
+            <input
+              type="number"
+              data-testid="portfolio-slippage-bps"
+              min={0}
+              max={500}
+              value={config.slippage_bps}
+              onChange={(e) => setConfig((p) => ({ ...p, slippage_bps: Number(e.target.value) }))}
+              className="w-1/2 rounded border border-slate-300 px-1 py-1 tabular-nums dark:border-white/10 dark:bg-white/[0.04]"
+            />
+          </span>
+        </label>
+        <label className="text-xs">
+          <span className="mb-1 block text-slate-500">区间（可选）</span>
+          <span className="flex gap-1">
+            <input
+              type="date"
+              data-testid="portfolio-start-date"
+              value={config.start_date}
+              onChange={(e) => setConfig((p) => ({ ...p, start_date: e.target.value }))}
+              className="w-1/2 rounded border border-slate-300 px-1 py-1 text-[10px] dark:border-white/10 dark:bg-white/[0.04]"
+            />
+            <input
+              type="date"
+              data-testid="portfolio-end-date"
+              value={config.end_date}
+              onChange={(e) => setConfig((p) => ({ ...p, end_date: e.target.value }))}
+              className="w-1/2 rounded border border-slate-300 px-1 py-1 text-[10px] dark:border-white/10 dark:bg-white/[0.04]"
+            />
+          </span>
+        </label>
+      </div>
+
+      {config.allocation_method === "custom_weights" && (
+        <div className="mb-3 flex flex-wrap gap-2 text-xs">
+          {config.symbols.map((id) => (
+            <label key={id} className="tabular-nums">
+              <span className="mr-1 text-slate-500">{id}:</span>
+              <input
+                type="number"
+                min={0}
+                step={0.1}
+                value={config.custom_weights[String(id)] ?? 1}
+                onChange={(e) =>
+                  setConfig((p) => ({
+                    ...p,
+                    custom_weights: { ...p.custom_weights, [String(id)]: Number(e.target.value) },
+                  }))
+                }
+                className="w-16 rounded border border-slate-300 px-1 py-0.5 dark:border-white/10 dark:bg-white/[0.04]"
+              />
+            </label>
+          ))}
+        </div>
+      )}
+
+
+      <div className="mb-3 flex gap-2" role="tablist" aria-label="组合工作室视图">
+        {(
+          [
+            ["backtest", "回测与净值曲线", "portfolio-tab-backtest"],
+            ["walk-forward", "滚动 Walk-Forward", "portfolio-tab-walk-forward"],
+            ["stress", "压力测试与导出", "portfolio-tab-stress"],
+          ] as const
+        ).map(([key, label, testId]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            data-testid={testId}
+            onClick={() => {
+              setTab(key);
+              void run(key);
+            }}
+            className={`rounded px-3 py-1.5 text-xs ${
+              tab === key
+                ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                : "border border-slate-300 dark:border-white/10"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {error && <p data-testid="portfolio-studio-error" className="mb-2 text-xs text-red-600 dark:text-red-400">{error}</p>}
+      {notice && <p data-testid="portfolio-studio-notice" className="mb-2 text-xs text-emerald-600 dark:text-emerald-400">{notice}</p>}
+
+      {tab === "backtest" && (
+        <div data-testid="portfolio-backtest-view">
+          {backtest ? (
+            <>
+              <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {[
+                  ["组合总收益", `${backtest.metrics.total_return_pct.toFixed(2)}%`, "portfolio-kpi-return"],
+                  ["年化夏普", backtest.metrics.sharpe_ratio.toFixed(3), "portfolio-kpi-sharpe"],
+                  ["最大回撤", `${backtest.metrics.max_drawdown_pct.toFixed(2)}%`, "portfolio-kpi-drawdown"],
+                  ["总换手 / 成本", `${backtest.total_turnover.toFixed(2)} / ${backtest.total_cost_pct.toFixed(2)}%`, "portfolio-kpi-turnover"],
+                ].map(([label, val, testId]) => (
+                  <div key={testId} data-testid={testId} className="rounded-lg border border-slate-200 p-2 dark:border-white/10">
+                    <div className="text-[11px] text-slate-500">{label}</div>
+                    <div className="text-base font-semibold tabular-nums">{val}</div>
+                  </div>
+                ))}
+              </div>
+              <EquityChart
+                curve={backtest.portfolio_curve}
+                benchmark={backtest.benchmark_equal_weight_curve}
+                visible={legend}
+                onToggle={(i) => setLegend((p) => (i === 0 ? [!p[0], p[1]] : [p[0], !p[1]]))}
+              />
+              <DrawdownChart dates={backtest.dates} curve={backtest.portfolio_curve} />
+            </>
+          ) : (
+            <p className="text-xs text-slate-500">请选择资产池并运行回测。</p>
+          )}
+        </div>
+      )}
+
+
+      {tab === "backtest" && backtest && (
+        <>
+          <div data-testid="portfolio-weights" className="mt-3">
+            <p className="mb-1 text-xs text-slate-500">最新目标权重</p>
+            {Object.entries(backtest.rebalance_events.at(-1)?.target_weights ?? {}).map(([sym, w]) => (
+              <div key={sym} className="mb-1 flex items-center gap-2 text-xs tabular-nums">
+                <span className="w-16 text-slate-500">{sym}</span>
+                <div className="h-2 flex-1 overflow-hidden rounded bg-slate-100 dark:bg-white/[0.06]">
+                  <div className="h-full rounded bg-blue-500/70" style={{ width: `${Math.max(0, Math.min(100, w * 100))}%` }} />
+                </div>
+                <span className="w-12 text-right">{(w * 100).toFixed(1)}%</span>
+              </div>
+            ))}
+          </div>
+          <div className="mt-3 overflow-x-auto">
+            <table data-testid="portfolio-drawdowns-table" className="w-full text-xs tabular-nums">
+              <thead className="text-slate-500">
+                <tr><th className="px-2 py-1 text-left">Top 3 回撤区间</th><th className="px-2 py-1 text-right">峰值→谷值</th><th className="px-2 py-1 text-right">恢复日</th><th className="px-2 py-1 text-right">深度</th></tr>
+              </thead>
+              <tbody>
+                {backtest.drawdowns.map((ep, i) => (
+                  <tr key={i} className="border-t border-slate-100 dark:border-white/5">
+                    <td className="px-2 py-1">{ep.start_date}</td>
+                    <td className="px-2 py-1 text-right">{ep.trough_date}</td>
+                    <td className="px-2 py-1 text-right">{ep.recovery_date ?? "未恢复"}</td>
+                    <td className="px-2 py-1 text-right text-rose-600 dark:text-rose-400">{ep.depth_pct.toFixed(2)}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="mt-3 overflow-x-auto">
+            <table data-testid="portfolio-rebalance-table" className="w-full text-xs tabular-nums">
+              <thead className="text-slate-500">
+                <tr><th className="px-2 py-1 text-left">调仓日期</th><th className="px-2 py-1 text-right">换手率</th><th className="px-2 py-1 text-right">成本%</th><th className="px-2 py-1 text-left">目标权重</th></tr>
+              </thead>
+              <tbody>
+                {backtest.rebalance_events.slice(-12).reverse().map((ev) => (
+                  <tr key={ev.date} className="border-t border-slate-100 dark:border-white/5">
+                    <td className="px-2 py-1">{ev.date}</td>
+                    <td className="px-2 py-1 text-right">{(ev.turnover * 100).toFixed(2)}%</td>
+                    <td className="px-2 py-1 text-right">{ev.cost_pct.toFixed(3)}</td>
+                    <td className="px-2 py-1 text-[11px] text-slate-500">
+                      {Object.entries(ev.target_weights).map(([s, w]) => `${s}:${(w * 100).toFixed(0)}%`).join(" ")}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+
+
+      {tab === "walk-forward" && (
+        <div data-testid="portfolio-walk-forward-view">
+          <div className="mb-3 flex flex-wrap gap-4 text-xs tabular-nums">
+            <label className="flex items-center gap-2">
+              <span className="text-slate-500">训练窗口 {trainDays} 日</span>
+              <input
+                type="range"
+                data-testid="portfolio-train-days"
+                min={30}
+                max={500}
+                step={10}
+                value={trainDays}
+                onChange={(e) => setTrainDays(Number(e.target.value))}
+                className="w-32 accent-blue-600"
+              />
+            </label>
+            <label className="flex items-center gap-2">
+              <span className="text-slate-500">测试窗口 {testDays} 日</span>
+              <input
+                type="range"
+                data-testid="portfolio-test-days"
+                min={10}
+                max={250}
+                step={5}
+                value={testDays}
+                onChange={(e) => setTestDays(Number(e.target.value))}
+                className="w-32 accent-blue-600"
+              />
+            </label>
+          </div>
+          {walkForward?.has_walk_forward ? (
+            <>
+              <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <div data-testid="portfolio-wf-winrate" className="rounded-lg border border-slate-200 p-2 text-xs dark:border-white/10">
+                  <span className="text-slate-500">跑赢等权胜率</span>
+                  <div className="text-base font-semibold tabular-nums">
+                    {((walkForward.stability.win_rate_vs_benchmark ?? 0) * 100).toFixed(1)}%
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-200 p-2 text-xs dark:border-white/10">
+                  <span className="text-slate-500">平均折间换手</span>
+                  <div className="text-base font-semibold tabular-nums">
+                    {((walkForward.stability.avg_fold_turnover ?? 0) * 100).toFixed(2)}%
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-200 p-2 text-xs dark:border-white/10">
+                  <span className="text-slate-500">样本外总收益</span>
+                  <div className="text-base font-semibold tabular-nums">
+                    {walkForward.oos_metrics.total_return_pct.toFixed(2)}%
+                  </div>
+                </div>
+              </div>
+              <EquityChart
+                curve={walkForward.oos_curve}
+                benchmark={walkForward.oos_benchmark_curve}
+                visible={legend}
+                onToggle={(i) => setLegend((p) => (i === 0 ? [!p[0], p[1]] : [p[0], !p[1]]))}
+              />
+              <div className="mt-3 overflow-x-auto">
+                <table data-testid="portfolio-fold-table" className="w-full text-xs tabular-nums">
+                  <thead className="text-slate-500">
+                    <tr>
+                      <th className="px-2 py-1 text-left">折</th>
+                      <th className="px-2 py-1 text-left">测试区间</th>
+                      <th className="px-2 py-1 text-right">样本外收益</th>
+                      <th className="px-2 py-1 text-right">基准收益</th>
+                      <th className="px-2 py-1 text-right">超额</th>
+                      <th className="px-2 py-1 text-left">权重演化</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {walkForward.folds.map((f) => (
+                      <tr key={f.fold_index} className="border-t border-slate-100 dark:border-white/5">
+                        <td className="px-2 py-1">#{f.fold_index + 1}</td>
+                        <td className="px-2 py-1">{f.test_range.start} ~ {f.test_range.end}</td>
+                        <td className="px-2 py-1 text-right">{f.oos_return.toFixed(2)}%</td>
+                        <td className="px-2 py-1 text-right">{f.benchmark_return.toFixed(2)}%</td>
+                        <td className={`px-2 py-1 text-right ${f.excess_return >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400"}`}>
+                          {f.excess_return >= 0 ? "+" : ""}{f.excess_return.toFixed(2)}%
+                        </td>
+                        <td className="px-2 py-1 text-[11px] text-slate-500">
+                          {Object.entries(f.weights).map(([s, w]) => `${s}:${(w * 100).toFixed(0)}%`).join(" ")}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : (
+            <p data-testid="portfolio-wf-empty" className="text-xs text-slate-500">
+              {walkForward?.reason ?? "请选择资产池以执行 Walk-Forward 验证。"}
+            </p>
+          )}
+        </div>
+      )}
+
+
+      {tab === "stress" && (
+        <div data-testid="portfolio-stress-view">
+          <div className="mb-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
+            {(stress?.scenarios ?? []).map((sc) => (
+              <div
+                key={sc.scenario}
+                data-testid={`portfolio-stress-${sc.scenario}`}
+                className="rounded-lg border border-slate-200 p-2 text-xs dark:border-white/10"
+              >
+                <div className="text-slate-500">{sc.label}</div>
+                <div className="mt-1 text-base font-semibold tabular-nums text-rose-600 dark:text-rose-400">
+                  {sc.estimated_return_pct !== null
+                    ? `${sc.estimated_return_pct.toFixed(2)}%`
+                    : `VaR95 ${(sc.spike_var_95_daily_pct ?? sc.var_95_daily_pct ?? 0).toFixed(2)}%`}
+                </div>
+                <div className="text-[11px] tabular-nums text-slate-500">
+                  {sc.spike_annualized_vol_pct
+                    ? `年化波动 ${sc.annualized_vol_pct?.toFixed(1)}% → ${sc.spike_annualized_vol_pct.toFixed(1)}%`
+                    : sc.period?.start
+                      ? `${sc.period.start} ~ ${sc.period.end}`
+                      : "确定性情景"}
+                </div>
+              </div>
+            ))}
+          </div>
+          {!stress && <p className="mb-3 text-xs text-slate-500">请选择资产池以运行压力测试。</p>}
+
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid="portfolio-export-md"
+              onClick={() => void onExport("md")}
+              className="rounded border border-slate-300 px-2.5 py-1 text-xs hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
+            >
+              下载研究报告 .md
+            </button>
+            <button
+              type="button"
+              data-testid="portfolio-export-csv"
+              onClick={() => void onExport("csv")}
+              className="rounded border border-slate-300 px-2.5 py-1 text-xs hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
+            >
+              下载调仓台账 .csv
+            </button>
+          </div>
+
+          <div data-testid="portfolio-presets" className="flex flex-wrap items-center gap-1.5 text-xs">
+            <input
+              data-testid="portfolio-preset-name"
+              value={presetName}
+              onChange={(e) => setPresetName(e.target.value)}
+              placeholder="本地组合预设名称"
+              className="w-36 rounded border border-slate-300 px-2 py-1 dark:border-white/10 dark:bg-white/[0.04]"
+            />
+            <button
+              type="button"
+              data-testid="portfolio-preset-save"
+              onClick={savePreset}
+              className="rounded border border-slate-300 px-2 py-1 dark:border-white/10"
+            >
+              保存预设
+            </button>
+            {presets.map((p) => (
+              <span key={p.name} className="inline-flex items-center gap-1 rounded-full border border-slate-200 px-2 py-0.5 dark:border-white/10">
+                <button
+                  type="button"
+                  data-testid={`portfolio-preset-load-${p.name}`}
+                  onClick={() => {
+                    setConfig({ ...p.config });
+                    setNotice(`已加载本地组合预设：${p.name}`);
+                  }}
+                >
+                  {p.name}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`删除 ${p.name}`}
+                  data-testid={`portfolio-preset-delete-${p.name}`}
+                  onClick={() => deletePreset(p.name)}
+                  className="text-slate-400 hover:text-rose-500"
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

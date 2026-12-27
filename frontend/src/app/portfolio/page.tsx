@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import PortfolioStudioPanel from "@/components/PortfolioStudioPanel";
 import AccountSwitcher, { type AccountScope } from "@/components/AccountSwitcher";
 import { EmptyState, ErrorState, LoadingState, QualityBadge } from "@/components/StateViews";
 import AttributionCard from "@/components/AttributionCard";
@@ -107,6 +108,7 @@ export default function PortfolioPage() {
   const [busy, setBusy] = useState(false);
   const [auth, setAuth] = useState<AuthMe | null>(null);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const [studioMode, setStudioMode] = useState<"ledger" | "studio">("ledger");
   const [portfolioTab, setPortfolioTab] = useState<"overview" | "review">("overview");
 
   const isAll = accountScope === "ALL";
@@ -178,6 +180,12 @@ export default function PortfolioPage() {
     },
     [journalRange],
   );
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("view") === "studio") {
+      setStudioMode("studio");
+    }
+  }, []);
 
   useEffect(() => {
     void load(txTypeFilter, accountScope);
@@ -316,6 +324,40 @@ export default function PortfolioPage() {
 
   return (
     <main className="mx-auto max-w-[1400px] p-4 sm:p-6 lg:p-7">
+      <div className="mb-4 flex gap-2" role="tablist" aria-label="组合页面视图">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={studioMode === "ledger"}
+          data-testid="portfolio-mode-ledger"
+          onClick={() => setStudioMode("ledger")}
+          className={`rounded px-3 py-1.5 text-sm ${
+            studioMode === "ledger"
+              ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+              : "border border-slate-300 dark:border-white/10"
+          }`}
+        >
+          持仓与账本
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={studioMode === "studio"}
+          data-testid="portfolio-mode-studio"
+          onClick={() => setStudioMode("studio")}
+          className={`rounded px-3 py-1.5 text-sm ${
+            studioMode === "studio"
+              ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+              : "border border-slate-300 dark:border-white/10"
+          }`}
+        >
+          组合工作室
+        </button>
+      </div>
+      {studioMode === "studio" ? (
+        <PortfolioStudioPanel />
+      ) : (
+        <>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-semibold">持仓与账本</h1>
         <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-200">
@@ -816,6 +858,8 @@ export default function PortfolioPage() {
           )}
         </>
         )}
+        </>
+      )}
         </>
       )}
     </main>

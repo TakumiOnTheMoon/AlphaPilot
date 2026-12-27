@@ -1,0 +1,139 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import PortfolioStudioPanel from "@/components/PortfolioStudioPanel";
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status });
+}
+
+const metrics = {
+  total_return_pct: 12.5,
+  annualized_return_pct: 8.2,
+  sharpe_ratio: 1.12,
+  max_drawdown_pct: 7.3,
+  annualized_volatility_pct: 14.1,
+  final_equity: 112500,
+  bar_count: 120,
+};
+
+const backtest = {
+  dates: ["2025-01-01", "2025-01-02", "2025-01-03"],
+  symbols: ["1", "2"],
+  portfolio_curve: [100000, 102000, 112500],
+  benchmark_equal_weight_curve: [100000, 101000, 108000],
+  asset_curves: [[1, 1.02, 1.1], [1, 1.0, 1.15]],
+  metrics,
+  benchmark_metrics: metrics,
+  excess_return: 4.5,
+  drawdowns: [{ start_date: "2025-01-01", trough_date: "2025-01-02", recovery_date: null, depth_pct: 3.2 }],
+  total_turnover: 0.45,
+  avg_rebalance_turnover: 0.22,
+  total_cost_pct: 0.18,
+  rebalance_count: 2,
+  rebalance_events: [
+    {
+      date: "2025-01-01",
+      pre_weights: { "1": 0.5, "2": 0.5 },
+      target_weights: { "1": 0.6, "2": 0.4 },
+      turnover: 0.1,
+      cost_pct: 0.03,
+    },
+  ],
+  notice: "研究模拟",
+};
+
+const walkForward = {
+  has_walk_forward: true,
+  reason: null,
+  folds: [
+    {
+      fold_index: 0,
+      train_range: { start: "2025-01-01", end: "2025-03-31" },
+      test_range: { start: "2025-04-01", end: "2025-04-30" },
+      weights: { "1": 0.6, "2": 0.4 },
+      oos_return: 3.1,
+      benchmark_return: 2.0,
+      excess_return: 1.1,
+      oos_sharpe: 0.9,
+      oos_max_drawdown: 1.2,
+      weight_turnover_from_prev: 0.1,
+    },
+  ],
+  oos_dates: ["2025-04-01"],
+  oos_curve: [100000, 103100],
+  oos_benchmark_curve: [100000, 102000],
+  oos_metrics: metrics,
+  oos_benchmark_metrics: metrics,
+  stability: { win_rate_vs_benchmark: 1.0, avg_fold_turnover: 0.1, weight_std_by_asset: { "1": 0.02 } },
+};
+
+const stress = {
+  scenarios: [
+    { scenario: "market_crash_10", label: "全市场同步下跌 10%", estimated_return_pct: -10, var_95_daily_pct: null },
+    { scenario: "market_crash_20", label: "全市场同步下跌 20%", estimated_return_pct: -20, var_95_daily_pct: null },
+    { scenario: "vol_spike_2x", label: "波动率翻倍", estimated_return_pct: null, var_95_daily_pct: 1.2, spike_var_95_daily_pct: 2.4, annualized_vol_pct: 14, spike_annualized_vol_pct: 28 },
+    { scenario: "worst_historical_20d", label: "历史最差 20 日", estimated_return_pct: -8.5, var_95_daily_pct: null, period: { start: "2025-01-01", end: "2025-01-20" } },
+  ],
+  weights: { "1": 0.6, "2": 0.4 },
+  note: "研究模拟",
+};
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+
+describe("U11 portfolio studio", () => {
+  it("submits config, switches tabs, renders SVG/weight/fold/stress views and exports", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/v1/securities")) return jsonResponse({ items: [{ security_id: 1, code: "600000", name: "A", security_type: "stock" }, { security_id: 2, code: "000001", name: "B", security_type: "stock" }] });
+      if (url.includes("/api/v1/watchlists")) return jsonResponse([{ id: 1, name: "默认", items: [{ security_id: 1, tags: ["核心"] }, { security_id: 2, tags: ["核心"] }] }]);
+      if (url.includes("/portfolio/walk-forward")) return jsonResponse(walkForward);
+      if (url.includes("/portfolio/stress-test")) return jsonResponse(stress);
+      if (url.includes("/portfolio/report/export.md") || url.includes("/portfolio/rebalance/export.csv")) {
+        return new Response("# report\n", { status: 200 });
+      }
+      if (url.includes("/portfolio/backtest")) return jsonResponse(backtest);
+      return jsonResponse({});
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<PortfolioStudioPanel />);
+
+    await waitFor(() => expect(screen.getByTestId("portfolio-symbol-1")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("portfolio-symbol-1"));
+    fireEvent.click(screen.getByTestId("portfolio-symbol-2"));
+    fireEvent.change(screen.getByTestId("portfolio-allocation-method"), { target: { value: "min_variance" } });
+    fireEvent.change(screen.getByTestId("portfolio-rebalance-freq"), { target: { value: "weekly" } });
+    fireEvent.click(screen.getByTestId("portfolio-studio-run"));
+
+    await waitFor(() => expect(screen.getByTestId("portfolio-equity-chart")).toBeInTheDocument());
+    expect(screen.getByTestId("portfolio-drawdown-chart")).toBeInTheDocument();
+    expect(screen.getByTestId("portfolio-kpi-sharpe")).toHaveTextContent("1.120");
+    expect(screen.getByTestId("portfolio-weights")).toHaveTextContent("60.0%");
+    expect(screen.getByTestId("portfolio-rebalance-table")).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some((c) => String(c[1]?.body ?? "").includes('"allocation_method":"min_variance"'))).toBe(true);
+
+    fireEvent.click(screen.getByTestId("portfolio-tab-walk-forward"));
+    await waitFor(() => expect(screen.getByTestId("portfolio-fold-table")).toBeInTheDocument());
+    expect(screen.getByTestId("portfolio-wf-winrate")).toHaveTextContent("100.0%");
+
+    fireEvent.click(screen.getByTestId("portfolio-tab-stress"));
+    await waitFor(() => expect(screen.getByTestId("portfolio-stress-market_crash_10")).toBeInTheDocument());
+    expect(screen.getByTestId("portfolio-stress-vol_spike_2x")).toHaveTextContent("2.40%");
+
+    fireEvent.change(screen.getByTestId("portfolio-preset-name"), { target: { value: "防御组合" } });
+    fireEvent.click(screen.getByTestId("portfolio-preset-save"));
+    expect(screen.getByTestId("portfolio-preset-load-防御组合")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("portfolio-preset-delete-防御组合"));
+    expect(screen.queryByTestId("portfolio-preset-load-防御组合")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("portfolio-export-md"));
+    fireEvent.click(screen.getByTestId("portfolio-export-csv"));
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some((c) => String(c[0]).includes("/portfolio/report/export.md"))).toBe(true),
+    );
+    expect(fetchMock.mock.calls.some((c) => String(c[0]).includes("/portfolio/rebalance/export.csv"))).toBe(true);
+  });
+});
