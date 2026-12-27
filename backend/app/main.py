@@ -28,6 +28,7 @@ from app.api.ledger import router as ledger_router
 from app.api.portfolio import router as portfolio_router
 from app.api.portfolio_accounts import router as portfolio_accounts_router
 from app.api.portfolio_risk import router as portfolio_risk_router
+from app.api.portfolio_studio import router as portfolio_studio_router
 from app.api.quotes import router as quotes_router
 from app.api.reconciliation import router as reconciliation_router
 from app.api.research import router as research_router
@@ -159,6 +160,7 @@ def create_app() -> FastAPI:
     app.include_router(correlation_router, prefix=settings.api_prefix)
     app.include_router(ledger_router, prefix=settings.api_prefix)
     app.include_router(portfolio_router, prefix=settings.api_prefix)
+    app.include_router(portfolio_studio_router, prefix=settings.api_prefix)
     app.include_router(portfolio_accounts_router, prefix=settings.api_prefix)
     app.include_router(portfolio_risk_router, prefix=settings.api_prefix)
     app.include_router(reconciliation_router, prefix=settings.api_prefix)
