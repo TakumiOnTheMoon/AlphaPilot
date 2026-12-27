@@ -78,6 +78,23 @@ class Settings(BaseSettings):
     # A04: optional in-process rate limiter for heavy endpoints (default off = zero overhead).
     rate_limit_enabled: bool = False
 
+    # A15: optional multi-channel push adapters (all off by default; zero network in CI).
+    notify_feishu_enabled: bool = False
+    feishu_webhook_url: str = ""
+    feishu_webhook_secret: str = ""
+    notify_dingtalk_enabled: bool = False
+    dingtalk_webhook_url: str = ""
+    dingtalk_webhook_secret: str = ""
+    notify_wecom_enabled: bool = False
+    wecom_webhook_url: str = ""
+    notify_discord_enabled: bool = False
+    discord_webhook_url: str = ""
+    notify_slack_enabled: bool = False
+    slack_webhook_url: str = ""
+    notify_webhook_enabled: bool = False
+    notify_webhook_url: str = ""
+    notify_webhook_secret: str = ""
+
     # Phase T: dual-mode realtime quotes (disabled by default for CI / local Mock baseline).
     realtime_quotes_mode: Literal["disabled", "direct", "ingest"] = "disabled"
     realtime_poll_interval_seconds: int = Field(default=5, ge=1, le=300)
