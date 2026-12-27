@@ -9,6 +9,7 @@ import {
   exportPortfolioReportMd,
   exportPortfolioRebalanceCsv,
   exportRebalancePlanCsv,
+  exportSensitivityCsv,
   fetchSecurities,
   fetchWatchlists,
   postPortfolioBacktest,
@@ -16,6 +17,7 @@ import {
   postPortfolioWalkForward,
   postRebalancePlan,
   postRegimeAnalyze,
+  postSensitivity,
   postCorrelationRisk,
   postNotificationDispatch,
   type PortfolioStudioBacktestResponse,
@@ -26,6 +28,7 @@ import {
   type RebalancePlanResponse,
   type RegimeAnalyzeResponse,
   type CorrelationRiskResponse,
+  type SensitivityResponse,
   type SecuritySummary,
 } from "@/lib/api";
 
@@ -164,7 +167,7 @@ export default function PortfolioStudioPanel() {
   const [config, setConfig] = useState<Config>({ ...DEFAULT_CONFIG });
   const [watchlist, setWatchlist] = useState<{ security_id: number; tags?: string[] }[]>([]);
   const [securities, setSecurities] = useState<SecuritySummary[]>([]);
-  const [tab, setTab] = useState<"backtest" | "walk-forward" | "stress" | "rebalance" | "regime" | "correlation">("backtest");
+  const [tab, setTab] = useState<"backtest" | "walk-forward" | "stress" | "rebalance" | "regime" | "correlation" | "sensitivity">("backtest");
   const [trainDays, setTrainDays] = useState(90);
   const [testDays, setTestDays] = useState(30);
   const [legend, setLegend] = useState<[boolean, boolean]>([true, true]);
@@ -181,6 +184,9 @@ export default function PortfolioStudioPanel() {
   const [highVolCashRatio, setHighVolCashRatio] = useState(0.5);
   const [corrWindow, setCorrWindow] = useState<30 | 60 | 120 | 250>(120);
   const [corrRisk, setCorrRisk] = useState<CorrelationRiskResponse | null>(null);
+  const [sensitivityResult, setSensitivityResult] = useState<SensitivityResponse | null>(null);
+  const [sensitivityDimension, setSensitivityDimension] = useState<"freq" | "max_weight">("freq");
+  const [sensitivityMetric, setSensitivityMetric] = useState<"sharpe" | "total_return" | "max_drawdown" | "robustness_score">("robustness_score");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -238,9 +244,22 @@ export default function PortfolioStudioPanel() {
     [payload, planPositions, cashBalance, driftThreshold, minTradeAmount, lotSize],
   );
 
+  const sensitivityPayload = useCallback(
+    () => ({
+      symbols: config.symbols,
+      x_param: "lookback_days" as const,
+      x_values: [20, 40, 60, 90],
+      y_param: (sensitivityDimension === "freq" ? "rebalance_freq" : "max_weight") as
+        | "rebalance_freq"
+        | "max_weight",
+      y_values: sensitivityDimension === "freq" ? ["monthly", "quarterly"] : [0.4, 0.6, 1.0],
+    }),
+    [config.symbols, sensitivityDimension],
+  );
+
   const run = useCallback(
     async (
-      targetTab: "backtest" | "walk-forward" | "stress" | "rebalance" | "regime" | "correlation" = tab,
+      targetTab: "backtest" | "walk-forward" | "stress" | "rebalance" | "regime" | "correlation" | "sensitivity" = tab,
     ) => {
       if (config.symbols.length < 2 || config.symbols.length > 20) {
         setError("请选择 2~20 只标的");
@@ -266,6 +285,8 @@ export default function PortfolioStudioPanel() {
               allocation_method: config.allocation_method === "custom_weights" ? "erc" : config.allocation_method,
             }),
           );
+        } else if (targetTab === "sensitivity") {
+          setSensitivityResult(await postSensitivity(sensitivityPayload()));
         } else {
           const [stressRes, backtestRes] = await Promise.all([
             postPortfolioStressTest(p),
@@ -280,13 +301,18 @@ export default function PortfolioStudioPanel() {
         setBusy(false);
       }
     },
-    [backtest, config.symbols.length, config.allocation_method, corrWindow, highVolCashRatio, payload, planPayload, tab],
+    [backtest, config.allocation_method, config.symbols.length, corrWindow, highVolCashRatio, payload, planPayload, sensitivityPayload, tab],
   );
 
   useEffect(() => {
     if (tab === "correlation") void run("correlation");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [corrWindow]);
+
+  useEffect(() => {
+    if (tab === "sensitivity") void run("sensitivity");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sensitivityDimension]);
 
   function toggleSymbol(id: number) {
     setConfig((prev) => ({
@@ -561,6 +587,7 @@ export default function PortfolioStudioPanel() {
             ["rebalance", "调仓计划", "portfolio-tab-rebalance"],
             ["regime", "市场状态", "portfolio-tab-regime"],
             ["correlation", "相关性与风险平价", "portfolio-tab-correlation"],
+            ["sensitivity", "参数高原", "portfolio-tab-sensitivity"],
           ] as const
         ).map(([key, label, testId]) => (
           <button
@@ -1141,6 +1168,114 @@ export default function PortfolioStudioPanel() {
             </>
           ) : (
             <p className="text-xs text-slate-500">请选择资产池后运行相关性风险分析。</p>
+          )}
+        </div>
+      )}
+
+      {tab === "sensitivity" && (
+        <div data-testid="portfolio-sensitivity-view">
+          <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+            <select
+              data-testid="portfolio-sensitivity-dimension"
+              aria-label="扫描维度"
+              value={sensitivityDimension}
+              onChange={(e) => setSensitivityDimension(e.target.value as "freq" | "max_weight")}
+              className="rounded border border-slate-300 px-2 py-1 dark:border-white/10 dark:bg-white/[0.04]"
+            >
+              <option value="freq">回看窗口 × 调仓频率</option>
+              <option value="max_weight">回看窗口 × 单资产上限</option>
+            </select>
+            <select
+              data-testid="portfolio-sensitivity-metric"
+              aria-label="热力指标"
+              value={sensitivityMetric}
+              onChange={(e) =>
+                setSensitivityMetric(
+                  e.target.value as "sharpe" | "total_return" | "max_drawdown" | "robustness_score",
+                )
+              }
+              className="rounded border border-slate-300 px-2 py-1 dark:border-white/10 dark:bg-white/[0.04]"
+            >
+              <option value="robustness_score">稳健分</option>
+              <option value="sharpe">夏普</option>
+              <option value="total_return">总收益</option>
+              <option value="max_drawdown">最大回撤</option>
+            </select>
+          </div>
+          {sensitivityResult ? (
+            <>
+              <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px] tabular-nums text-slate-500">
+                <span>
+                  最稳健高原中心：{String(sensitivityResult.most_robust_cell.x_value)} ×{" "}
+                  {String(sensitivityResult.most_robust_cell.y_value)}（稳健分{" "}
+                  {sensitivityResult.most_robust_cell.robustness_score.toFixed(3)}）
+                </span>
+                <span>
+                  最高夏普：{String(sensitivityResult.best_cell.x_value)} ×{" "}
+                  {String(sensitivityResult.best_cell.y_value)}（{sensitivityResult.best_cell.sharpe.toFixed(3)}）
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table data-testid="portfolio-sensitivity-matrix" className="w-full text-xs tabular-nums">
+                  <thead className="text-slate-500">
+                    <tr>
+                      <th className="px-2 py-1 text-left">{sensitivityResult.x_param} \\ {sensitivityResult.y_param}</th>
+                      {sensitivityResult.y_values.map((yv) => (
+                        <th key={String(yv)} className="px-2 py-1 text-right">{String(yv)}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sensitivityResult.x_values.map((xv, i) => (
+                      <tr key={String(xv)} className="border-t border-slate-100 dark:border-white/5">
+                        <td className="px-2 py-1 text-slate-500">{String(xv)}</td>
+                        {sensitivityResult.y_values.map((yv, j) => {
+                          const cell = sensitivityResult.cells.find(
+                            (c) => String(c.x_value) === String(xv) && String(c.y_value) === String(yv),
+                          );
+                          const val = cell ? Number(cell[sensitivityMetric]) : 0;
+                          const isRobust =
+                            String(sensitivityResult.most_robust_cell.x_value) === String(xv) &&
+                            String(sensitivityResult.most_robust_cell.y_value) === String(yv);
+                          const isBest =
+                            String(sensitivityResult.best_cell.x_value) === String(xv) &&
+                            String(sensitivityResult.best_cell.y_value) === String(yv);
+                          return (
+                            <td
+                              key={String(yv)}
+                              className={`px-2 py-1 text-right ${
+                                isRobust
+                                  ? "bg-emerald-500/20 font-semibold text-emerald-700 dark:text-emerald-300"
+                                  : isBest
+                                    ? "bg-blue-500/15 text-blue-700 dark:text-blue-300"
+                                    : "bg-slate-500/[0.04]"
+                              }`}
+                            >
+                              {val.toFixed(3)}
+                              {isRobust ? " ★" : isBest ? " ▲" : ""}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <button
+                type="button"
+                data-testid="portfolio-sensitivity-export"
+                onClick={() =>
+                  void exportSensitivityCsv(sensitivityPayload())
+                    .then(() => setNotice("参数网格 CSV 已导出。"))
+                    .catch((err) => setError(errText(err)))
+                }
+                className="mt-2 rounded border border-slate-300 px-2.5 py-1 text-xs hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
+              >
+                导出网格 CSV
+              </button>
+            </>
+          ) : (
+            <p className="text-xs text-slate-500">请选择资产池后扫描参数高原。</p>
           )}
         </div>
       )}

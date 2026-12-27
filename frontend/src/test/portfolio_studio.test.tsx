@@ -216,3 +216,50 @@ describe("U14 correlation heatmap and risk parity", () => {
     );
   });
 });
+
+describe("U17 parameter sensitivity plateau", () => {
+  it("renders dimension/metric selectors, plateau heatmap and CSV export", async () => {
+    const sens = {
+      x_param: "lookback_days",
+      y_param: "rebalance_freq",
+      x_values: [20, 40],
+      y_values: ["monthly", "quarterly"],
+      symbols: ["1", "2"],
+      sharpe_matrix: [[0.8, 0.9], [1.1, 1.0]],
+      return_matrix: [[8, 9], [11, 10]],
+      drawdown_matrix: [[5, 4], [3, 4]],
+      cells: [
+        { x_value: 20, y_value: "monthly", total_return: 8, sharpe: 0.8, max_drawdown: 5, robustness_score: 0.7 },
+        { x_value: 20, y_value: "quarterly", total_return: 9, sharpe: 0.9, max_drawdown: 4, robustness_score: 0.8 },
+        { x_value: 40, y_value: "monthly", total_return: 11, sharpe: 1.1, max_drawdown: 3, robustness_score: 0.95 },
+        { x_value: 40, y_value: "quarterly", total_return: 10, sharpe: 1.0, max_drawdown: 4, robustness_score: 0.9 },
+      ],
+      best_cell: { x_value: 40, y_value: "monthly", total_return: 11, sharpe: 1.1, max_drawdown: 3, robustness_score: 0.95 },
+      most_robust_cell: { x_value: 40, y_value: "monthly", total_return: 11, sharpe: 1.1, max_drawdown: 3, robustness_score: 0.95 },
+      notice: "研究模拟",
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/v1/securities")) return jsonResponse({ items: [{ security_id: 1, code: "600000", name: "A", security_type: "stock" }, { security_id: 2, code: "000001", name: "B", security_type: "stock" }] });
+      if (url.includes("/api/v1/watchlists")) return jsonResponse([]);
+      if (url.includes("/portfolio/sensitivity/export.csv")) return new Response("x_value,y_value\n", { status: 200 });
+      if (url.includes("/portfolio/sensitivity")) return jsonResponse(sens);
+      return jsonResponse(backtest);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<PortfolioStudioPanel />);
+    await waitFor(() => expect(screen.getByTestId("portfolio-symbol-1")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("portfolio-symbol-1"));
+    fireEvent.click(screen.getByTestId("portfolio-symbol-2"));
+    fireEvent.click(screen.getByTestId("portfolio-tab-sensitivity"));
+    await waitFor(() => expect(screen.getByTestId("portfolio-sensitivity-matrix")).toBeInTheDocument());
+    expect(screen.getByTestId("portfolio-sensitivity-matrix")).toHaveTextContent("★");
+    fireEvent.change(screen.getByTestId("portfolio-sensitivity-metric"), { target: { value: "sharpe" } });
+    expect(screen.getByTestId("portfolio-sensitivity-matrix")).toHaveTextContent("1.100");
+    fireEvent.click(screen.getByTestId("portfolio-sensitivity-export"));
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some((c) => String(c[0]).includes("/portfolio/sensitivity/export.csv"))).toBe(true),
+    );
+  });
+});
+

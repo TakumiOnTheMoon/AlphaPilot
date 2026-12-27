@@ -4011,3 +4011,48 @@ export function postSentinelEvaluate(
   return postJson<SentinelEvalResponse>("/api/v1/alerts/sentinel/evaluate", payload);
 }
 
+
+
+// ---- U17 / A17-F25: 2D parameter sensitivity plateau ----
+
+export interface SensitivityCell {
+  x_value: string | number;
+  y_value: string | number;
+  total_return: number;
+  sharpe: number;
+  max_drawdown: number;
+  robustness_score: number;
+}
+
+export interface SensitivityResponse {
+  x_param: string;
+  y_param: string;
+  x_values: (string | number)[];
+  y_values: (string | number)[];
+  symbols: string[];
+  sharpe_matrix: number[][];
+  return_matrix: number[][];
+  drawdown_matrix: number[][];
+  cells: SensitivityCell[];
+  best_cell: SensitivityCell;
+  most_robust_cell: SensitivityCell;
+  notice: string;
+}
+
+export interface SensitivityPayload {
+  symbols: number[];
+  x_param: "lookback_days" | "max_weight";
+  x_values: number[];
+  y_param: "rebalance_freq" | "max_weight";
+  y_values: (string | number)[];
+  allocation_method?: PortfolioStudioPayload["allocation_method"];
+}
+
+export function postSensitivity(payload: SensitivityPayload): Promise<SensitivityResponse> {
+  return postJson<SensitivityResponse>("/api/v1/portfolio/sensitivity", payload);
+}
+
+export async function exportSensitivityCsv(payload: SensitivityPayload): Promise<void> {
+  await exportPostCsv("/api/v1/portfolio/sensitivity/export.csv", payload, "portfolio_sensitivity.csv");
+}
+
