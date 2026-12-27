@@ -4122,3 +4122,38 @@ export function postBlackLitterman(
   return postJson<BlackLittermanResponse>("/api/v1/portfolio/black-litterman", payload);
 }
 
+
+
+// ---- U20 / A20-F28: Monte Carlo fan chart and CVaR ----
+
+export interface MonteCarloResponse {
+  seed: number;
+  mode: "bootstrap" | "normal";
+  num_paths: number;
+  horizon_days: number;
+  p10_curve: number[];
+  p25_curve: number[];
+  p50_curve: number[];
+  p75_curve: number[];
+  p90_curve: number[];
+  var_95: number;
+  cvar_95: number;
+  prob_loss: number;
+  prob_drawdown_10: number;
+  prob_drawdown_20: number;
+  median_terminal_return: number;
+  sample_paths?: number[][];
+  notice: string;
+}
+
+export function postPortfolioMonteCarlo(
+  payload: PortfolioStudioPayload & {
+    horizon_days?: 60 | 120 | 252;
+    num_paths?: 200 | 500 | 1000;
+    seed?: number;
+    mode?: "bootstrap" | "normal";
+  },
+): Promise<MonteCarloResponse> {
+  return postJson<MonteCarloResponse>("/api/v1/portfolio/monte-carlo", payload);
+}
+

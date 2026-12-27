@@ -305,3 +305,49 @@ describe("U19 Black-Litterman view workbench", () => {
   });
 });
 
+
+describe("U20 Monte Carlo fan chart and tail risk", () => {
+  it("renders SVG fan chart and 4 tail risk cards", async () => {
+    const mc = {
+      seed: 42,
+      mode: "bootstrap",
+      num_paths: 500,
+      horizon_days: 120,
+      p10_curve: [100000, 98000, 95000],
+      p25_curve: [100000, 100500, 99000],
+      p50_curve: [100000, 102000, 105000],
+      p75_curve: [100000, 104000, 110000],
+      p90_curve: [100000, 108000, 118000],
+      var_95: 8.4,
+      cvar_95: 11.2,
+      prob_loss: 0.32,
+      prob_drawdown_10: 0.25,
+      prob_drawdown_20: 0.08,
+      median_terminal_return: 5.0,
+      notice: "研究辅助",
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/api/v1/securities")) return jsonResponse({ items: [{ security_id: 1, code: "600000", name: "A", security_type: "stock" }, { security_id: 2, code: "000001", name: "B", security_type: "stock" }] });
+      if (url.includes("/api/v1/watchlists")) return jsonResponse([]);
+      if (url.includes("/portfolio/monte-carlo")) {
+        expect(String(init?.body ?? "")).toContain('"seed":42');
+        return jsonResponse(mc);
+      }
+      return jsonResponse(backtest);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<PortfolioStudioPanel />);
+    await waitFor(() => expect(screen.getByTestId("portfolio-symbol-1")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("portfolio-symbol-1"));
+    fireEvent.click(screen.getByTestId("portfolio-symbol-2"));
+    fireEvent.click(screen.getByTestId("portfolio-tab-monte-carlo"));
+    await waitFor(() => expect(screen.getByTestId("mc-horizon")).toBeInTheDocument());
+    fireEvent.change(screen.getByTestId("mc-horizon"), { target: { value: "60" } });
+    fireEvent.click(screen.getByTestId("portfolio-studio-run"));
+    await waitFor(() => expect(screen.getByTestId("monte-carlo-fan-chart")).toBeInTheDocument());
+    expect(screen.getByTestId("mc-tail-cards")).toHaveTextContent("8.4% / 11.2%");
+    expect(screen.getByTestId("mc-tail-cards")).toHaveTextContent("32.0%");
+  });
+});
+

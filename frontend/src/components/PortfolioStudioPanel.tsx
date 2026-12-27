@@ -1,5 +1,6 @@
 "use client";
 
+import MonteCarloFanChart from "@/components/MonteCarloFanChart";
 import Link from "next/link";
 import RegimeRibbon, { regimeLabel } from "@/components/RegimeRibbon";
 
@@ -20,6 +21,7 @@ import {
   postSensitivity,
   postCorrelationRisk,
   postBlackLitterman,
+  postPortfolioMonteCarlo,
   postNotificationDispatch,
   type PortfolioStudioBacktestResponse,
   type PortfolioStudioStressResponse,
@@ -32,6 +34,7 @@ import {
   type SensitivityResponse,
   type BLViewInput,
   type BlackLittermanResponse,
+  type MonteCarloResponse,
   type SecuritySummary,
 } from "@/lib/api";
 
@@ -170,7 +173,7 @@ export default function PortfolioStudioPanel() {
   const [config, setConfig] = useState<Config>({ ...DEFAULT_CONFIG });
   const [watchlist, setWatchlist] = useState<{ security_id: number; tags?: string[] }[]>([]);
   const [securities, setSecurities] = useState<SecuritySummary[]>([]);
-  const [tab, setTab] = useState<"backtest" | "walk-forward" | "stress" | "rebalance" | "regime" | "correlation" | "sensitivity" | "black_litterman">("backtest");
+  const [tab, setTab] = useState<"backtest" | "walk-forward" | "stress" | "rebalance" | "regime" | "correlation" | "sensitivity" | "black_litterman" | "monte_carlo">("backtest");
   const [trainDays, setTrainDays] = useState(90);
   const [testDays, setTestDays] = useState(30);
   const [legend, setLegend] = useState<[boolean, boolean]>([true, true]);
@@ -199,6 +202,10 @@ export default function PortfolioStudioPanel() {
   const [blReturn, setBlReturn] = useState(10);
   const [blConfidence, setBlConfidence] = useState(0.5);
   const [blPrior, setBlPrior] = useState<"equal_weight" | "inverse_vol" | "erc">("equal_weight");
+  const [mcResult, setMcResult] = useState<MonteCarloResponse | null>(null);
+  const [mcHorizon, setMcHorizon] = useState<60 | 120 | 252>(120);
+  const [mcPaths, setMcPaths] = useState<200 | 500 | 1000>(500);
+  const [mcMode, setMcMode] = useState<"bootstrap" | "normal">("bootstrap");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -271,7 +278,7 @@ export default function PortfolioStudioPanel() {
 
   const run = useCallback(
     async (
-      targetTab: "backtest" | "walk-forward" | "stress" | "rebalance" | "regime" | "correlation" | "sensitivity" | "black_litterman" = tab,
+      targetTab: "backtest" | "walk-forward" | "stress" | "rebalance" | "regime" | "correlation" | "sensitivity" | "black_litterman" | "monte_carlo" = tab,
     ) => {
       if (config.symbols.length < 2 || config.symbols.length > 20) {
         setError("请选择 2~20 只标的");
@@ -307,6 +314,16 @@ export default function PortfolioStudioPanel() {
               views: blViews,
             }),
           );
+        } else if (targetTab === "monte_carlo") {
+          setMcResult(
+            await postPortfolioMonteCarlo({
+              ...payload(),
+              horizon_days: mcHorizon,
+              num_paths: mcPaths,
+              mode: mcMode,
+              seed: 42,
+            }),
+          );
         } else {
           const [stressRes, backtestRes] = await Promise.all([
             postPortfolioStressTest(p),
@@ -321,7 +338,7 @@ export default function PortfolioStudioPanel() {
         setBusy(false);
       }
     },
-    [backtest, blPrior, blViews, config.allocation_method, config.symbols.length, corrWindow, highVolCashRatio, payload, planPayload, sensitivityPayload, tab],
+    [backtest, blPrior, blViews, config.allocation_method, config.symbols.length, corrWindow, highVolCashRatio, mcHorizon, mcMode, mcPaths, payload, planPayload, sensitivityPayload, tab],
   );
 
   useEffect(() => {
@@ -609,6 +626,7 @@ export default function PortfolioStudioPanel() {
             ["correlation", "相关性与风险平价", "portfolio-tab-correlation"],
             ["sensitivity", "参数高原", "portfolio-tab-sensitivity"],
             ["black_litterman", "BL 观点融合", "portfolio-tab-black-litterman"],
+            ["monte_carlo", "蒙特卡洛模拟", "portfolio-tab-monte-carlo"],
           ] as const
         ).map(([key, label, testId]) => (
           <button
@@ -1455,6 +1473,67 @@ export default function PortfolioStudioPanel() {
             </div>
           ) : (
             <p className="text-xs text-slate-500">添加观点并点击「运行分析」查看先验均衡 vs BL 后验。</p>
+          )}
+        </div>
+      )}
+
+
+      {tab === "monte_carlo" && (
+        <div data-testid="portfolio-monte-carlo-view">
+          <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+            <select
+              data-testid="mc-horizon"
+              aria-label="预测天数"
+              value={mcHorizon}
+              onChange={(e) => setMcHorizon(Number(e.target.value) as 60 | 120 | 252)}
+              className="rounded border border-slate-300 px-2 py-1 tabular-nums dark:border-white/10 dark:bg-white/[0.04]"
+            >
+              <option value={60}>60 日</option>
+              <option value={120}>120 日</option>
+              <option value={252}>252 日</option>
+            </select>
+            <select
+              data-testid="mc-paths"
+              aria-label="模拟路径数"
+              value={mcPaths}
+              onChange={(e) => setMcPaths(Number(e.target.value) as 200 | 500 | 1000)}
+              className="rounded border border-slate-300 px-2 py-1 tabular-nums dark:border-white/10 dark:bg-white/[0.04]"
+            >
+              <option value={200}>200 路径</option>
+              <option value={500}>500 路径</option>
+              <option value={1000}>1000 路径</option>
+            </select>
+            <select
+              data-testid="mc-mode"
+              aria-label="采样模式"
+              value={mcMode}
+              onChange={(e) => setMcMode(e.target.value as "bootstrap" | "normal")}
+              className="rounded border border-slate-300 px-2 py-1 dark:border-white/10 dark:bg-white/[0.04]"
+            >
+              <option value="bootstrap">Bootstrap（保留肥尾）</option>
+              <option value="normal">正态参数模拟</option>
+            </select>
+            <span className="text-[11px] text-slate-500 tabular-nums">seed=42 可复现</span>
+          </div>
+          {mcResult ? (
+            <>
+              <MonteCarloFanChart data={mcResult} />
+              <div data-testid="mc-tail-cards" className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {[
+                  { label: "期末亏损概率", value: `${(mcResult.prob_loss * 100).toFixed(1)}%` },
+                  { label: "回撤超 10%", value: `${(mcResult.prob_drawdown_10 * 100).toFixed(1)}%` },
+                  { label: "回撤超 20%", value: `${(mcResult.prob_drawdown_20 * 100).toFixed(1)}%` },
+                  { label: "95% VaR / CVaR", value: `${mcResult.var_95.toFixed(1)}% / ${mcResult.cvar_95.toFixed(1)}%` },
+                ].map((card) => (
+                  <div key={card.label} className="rounded-lg border border-slate-200 p-2 text-xs dark:border-white/10">
+                    <span className="block text-[10px] text-slate-500">{card.label}</span>
+                    <span className="block font-medium tabular-nums">{card.value}</span>
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p className="text-xs text-slate-500">选择参数后点击「运行分析」生成置信锥与尾部风险。</p>
           )}
         </div>
       )}
