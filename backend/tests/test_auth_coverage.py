@@ -93,6 +93,8 @@ PROTECTED_EXPECTED = [
     ("POST", "/api/v1/alerts/sentinel/evaluate"),
     ("POST", "/api/v1/portfolio/sensitivity"),
     ("POST", "/api/v1/portfolio/sensitivity/export.csv"),
+    ("POST", "/api/v1/reports/periodic/preview"),
+    ("POST", "/api/v1/reports/periodic/export.md"),
 ]
 
 
