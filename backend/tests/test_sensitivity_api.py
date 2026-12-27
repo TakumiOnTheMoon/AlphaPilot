@@ -52,7 +52,7 @@ def test_sensitivity_api_and_export():
     assert len(body["sharpe_matrix"]) == 2
     assert all(len(r) == 2 for r in body["sharpe_matrix"])
     assert len(body["cells"]) == 4
-    assert body["best_cell"]["sharpe"] >= 0
+    assert abs(body["best_cell"]["sharpe"] - max(c["sharpe"] for c in body["cells"])) < 1e-6
     assert "most_robust_cell" in body
     assert resp.headers["cache-control"] == "no-store"
 
