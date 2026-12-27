@@ -80,6 +80,9 @@ PROTECTED_EXPECTED = [
     ("POST", "/api/v1/research/factors/export.csv"),
     ("POST", "/api/v1/portfolio/backtest"),
     ("POST", "/api/v1/portfolio/walk-forward"),
+    ("POST", "/api/v1/portfolio/stress-test"),
+    ("POST", "/api/v1/portfolio/report/export.md"),
+    ("POST", "/api/v1/portfolio/rebalance/export.csv"),
 ]
 
 

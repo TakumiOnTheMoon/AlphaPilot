@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -18,9 +20,11 @@ from app.domain.portfolio_backtest import (
     REBALANCE_FREQUENCIES,
     run_portfolio_rebalance_backtest,
     run_portfolio_walk_forward,
+    solve_target_weights,
 )
 from app.domain.portfolio_optimizer import custom_weights as validate_custom_weights
 from app.services.batch_guards import enforce_batch_limit
+from app.services.csv_export import safe_csv_response
 
 router = APIRouter(tags=["portfolio"])
 
@@ -182,3 +186,206 @@ def portfolio_walk_forward(
         )
     except ValueError as exc:
         raise _error(422, "validation_error", str(exc)) from exc
+
+
+# ---- F18: stress test, Markdown report & rebalance CSV ----
+
+
+class PortfolioStressRequest(PortfolioBacktestRequest):
+    weights: dict[str, float] | None = None
+
+
+def _aligned_backtest(
+    db: Session, payload: PortfolioBacktestRequest
+) -> tuple[list[str], list[list[float]], list[str], dict[str, Any]]:
+    if payload.allocation_method not in ALLOCATION_METHODS:
+        raise _error(422, "validation_error", f"不支持的权重优化方法: {payload.allocation_method}")
+    if payload.rebalance_freq not in REBALANCE_FREQUENCIES:
+        raise _error(422, "validation_error", f"不支持的再平衡频率: {payload.rebalance_freq}")
+    dates, close_matrix, symbols = load_aligned_data(
+        db, payload.symbols, payload.start_date, payload.end_date
+    )
+    if payload.max_weight < 1.0 / len(symbols) - 1e-9:
+        raise _error(422, "validation_error", "max_weight 必须 >= 1/N")
+    if payload.allocation_method == "custom_weights":
+        try:
+            validate_custom_weights(symbols, payload.custom_weights or {})
+        except ValueError as exc:
+            raise _error(422, "validation_error", str(exc)) from exc
+    try:
+        result = run_portfolio_rebalance_backtest(
+            dates,
+            close_matrix,
+            symbols,
+            rebalance_freq=payload.rebalance_freq,
+            allocation_method=payload.allocation_method,
+            lookback_days=payload.lookback_days,
+            max_weight=payload.max_weight,
+            initial_capital=payload.initial_capital,
+            fee_bps=payload.fee_bps,
+            slippage_bps=payload.slippage_bps,
+            custom_weights_map=payload.custom_weights,
+            shrinkage=payload.shrinkage,
+        )
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
+    return dates, close_matrix, symbols, result
+
+
+@router.post("/portfolio/stress-test")
+def portfolio_stress_test(
+    payload: PortfolioStressRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> dict[str, Any]:
+    """Deterministic 4-scenario stress test from current target weights & covariance."""
+    from app.domain.portfolio_stress import run_portfolio_stress_test
+
+    dates, close_matrix, symbols, _ = _aligned_backtest(db, payload)
+    try:
+        if payload.weights is not None:
+            weights = validate_custom_weights(symbols, payload.weights)
+        else:
+            returns = [
+                [0.0] + [(row[t] - row[t - 1]) / row[t - 1] for t in range(1, len(row))]
+                for row in close_matrix
+            ]
+            weights = solve_target_weights(
+                symbols,
+                [r[-payload.lookback_days :] for r in returns],
+                allocation_method=payload.allocation_method,
+                lookback_days=payload.lookback_days,
+                max_weight=payload.max_weight,
+                custom=payload.custom_weights,
+                shrinkage=payload.shrinkage,
+            )
+        return run_portfolio_stress_test(
+            dates, close_matrix, symbols, weights, shrinkage=payload.shrinkage
+        )
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
+
+
+@router.post("/portfolio/report/export.md")
+def portfolio_report_export_md(
+    payload: PortfolioBacktestRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> Response:
+    """Structured Markdown research report (read-only, no-store)."""
+    from app.domain.portfolio_stress import run_portfolio_stress_test
+
+    dates, close_matrix, symbols, result = _aligned_backtest(db, payload)
+    returns = [
+        [0.0] + [(row[t] - row[t - 1]) / row[t - 1] for t in range(1, len(row))]
+        for row in close_matrix
+    ]
+    weights = solve_target_weights(
+        symbols,
+        [r[-payload.lookback_days :] for r in returns],
+        allocation_method=payload.allocation_method,
+        lookback_days=payload.lookback_days,
+        max_weight=payload.max_weight,
+        custom=payload.custom_weights,
+        shrinkage=payload.shrinkage,
+    )
+    stress = run_portfolio_stress_test(
+        dates, close_matrix, symbols, weights, shrinkage=payload.shrinkage
+    )
+    wf = run_portfolio_walk_forward(
+        dates,
+        close_matrix,
+        symbols,
+        train_days=min(90, max(30, len(dates) // 3)),
+        test_days=min(30, max(10, len(dates) // 6)),
+        allocation_method="equal_weight"
+        if payload.allocation_method == "custom_weights"
+        else payload.allocation_method,
+        max_weight=payload.max_weight,
+        fee_bps=payload.fee_bps,
+        slippage_bps=payload.slippage_bps,
+        shrinkage=payload.shrinkage,
+    )
+    m, bm = result["metrics"], result["benchmark_metrics"]
+    lines = [
+        "# 多资产组合再平衡研究报告",
+        "",
+        "> **研究模拟用途，不构成投资建议**；不写账本、不触发交易。",
+        "",
+        "## 1. 资产池与参数",
+        f"- 资产池：{', '.join(symbols)}（共 {len(symbols)} 只）",
+        f"- 区间：{dates[0]} ~ {dates[-1]}（{len(dates)} 个共同交易日）",
+        f"- 再平衡频率：{payload.rebalance_freq}；权重方法：{payload.allocation_method}",
+        f"- 回看窗口：{payload.lookback_days} 日；单资产上限：{payload.max_weight:.2f}；手续费 {payload.fee_bps} bps / 滑点 {payload.slippage_bps} bps",
+        "",
+        "## 2. 核心绩效对比",
+        "| 指标 | 组合 | 等权基准 | 差值 |",
+        "| --- | ---: | ---: | ---: |",
+        f"| 总收益 (%) | {m['total_return_pct']:.2f} | {bm['total_return_pct']:.2f} | {result['excess_return']:.2f} |",
+        f"| 年化收益 (%) | {m['annualized_return_pct']:.2f} | {bm['annualized_return_pct']:.2f} | {m['annualized_return_pct'] - bm['annualized_return_pct']:.2f} |",
+        f"| 夏普比率 | {m['sharpe_ratio']:.3f} | {bm['sharpe_ratio']:.3f} | {m['sharpe_ratio'] - bm['sharpe_ratio']:.3f} |",
+        f"| 最大回撤 (%) | {m['max_drawdown_pct']:.2f} | {bm['max_drawdown_pct']:.2f} | {m['max_drawdown_pct'] - bm['max_drawdown_pct']:.2f} |",
+        f"| 年化波动率 (%) | {m['annualized_volatility_pct']:.2f} | {bm['annualized_volatility_pct']:.2f} | {m['annualized_volatility_pct'] - bm['annualized_volatility_pct']:.2f} |",
+        "",
+        "## 3. Top 3 回撤区间",
+    ]
+    if result["drawdowns"]:
+        for ep in result["drawdowns"]:
+            lines.append(
+                f"- {ep['start_date']} → {ep['trough_date']}（恢复：{ep['recovery_date'] or '未恢复'}）：{ep['depth_pct']:.2f}%"
+            )
+    else:
+        lines.append("- 暂无回撤区间")
+    lines.extend(["", "## 4. Walk-Forward 摘要"])
+    if wf["has_walk_forward"]:
+        lines.extend(
+            [
+                f"- 折数：{len(wf['folds'])}；跑赢等权基准胜率：{wf['stability']['win_rate_vs_benchmark'] * 100:.1f}%",
+                f"- 样本外总收益：{wf['oos_metrics']['total_return_pct']:.2f}%；等权基准：{wf['oos_benchmark_metrics']['total_return_pct']:.2f}%",
+                f"- 平均折间换手：{wf['stability']['avg_fold_turnover']:.4f}",
+            ]
+        )
+    else:
+        lines.append(f"- {wf['reason']}")
+    lines.extend(
+        [
+            "",
+            "## 5. 压力测试",
+            "| 情景 | 预计收益/回撤 (%) | 95% 日 VaR (%) |",
+            "| --- | ---: | ---: |",
+        ]
+    )
+    for sc in stress["scenarios"]:
+        val = sc.get("estimated_return_pct")
+        var95 = sc.get("spike_var_95_daily_pct") or sc.get("var_95_daily_pct")
+        lines.append(
+            f"| {sc['label']} | {'—' if val is None else f'{val:.2f}'} | {'—' if var95 is None else f'{var95:.2f}'} |"
+        )
+    lines.extend(["", "---", PORTFOLIO_NOTE, ""])
+    return Response(
+        "\n".join(lines),
+        media_type="text/markdown; charset=utf-8",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.post("/portfolio/rebalance/export.csv")
+def portfolio_rebalance_export_csv(
+    payload: PortfolioBacktestRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> Response:
+    """Export the rebalance ledger as a formula-safe UTF-8 (BOM) CSV."""
+    _, _, _, result = _aligned_backtest(db, payload)
+    headers = ["date", "turnover", "cost_pct", "pre_weights", "target_weights"]
+    rows = [
+        [
+            ev["date"],
+            ev["turnover"],
+            ev["cost_pct"],
+            json.dumps(ev["pre_weights"], ensure_ascii=False),
+            json.dumps(ev["target_weights"], ensure_ascii=False),
+        ]
+        for ev in result["rebalance_events"]
+    ]
+    return safe_csv_response("portfolio_rebalance_ledger.csv", headers, rows)
