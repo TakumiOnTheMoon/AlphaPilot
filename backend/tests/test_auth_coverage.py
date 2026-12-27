@@ -90,6 +90,7 @@ PROTECTED_EXPECTED = [
     ("GET", "/api/v1/notifications/channels"),
     ("POST", "/api/v1/notifications/test"),
     ("POST", "/api/v1/notifications/dispatch"),
+    ("POST", "/api/v1/alerts/sentinel/evaluate"),
 ]
 
 

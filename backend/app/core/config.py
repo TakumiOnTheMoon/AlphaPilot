@@ -75,6 +75,9 @@ class Settings(BaseSettings):
     # A09: optional daily watchlist digest Telegram push at sync end (default off, 1/day).
     watchlist_digest_telegram_enabled: bool = False
 
+    # F24: optional post-sync sentinel alert evaluation + multi-channel dispatch (default off).
+    alert_rules_auto_dispatch_enabled: bool = False
+
     # A04: optional in-process rate limiter for heavy endpoints (default off = zero overhead).
     rate_limit_enabled: bool = False
 

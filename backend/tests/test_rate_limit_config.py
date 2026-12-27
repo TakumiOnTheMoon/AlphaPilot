@@ -119,6 +119,7 @@ def test_diagnostics_config_strict_whitelist_and_auth(monkeypatch):
         "notify_discord_enabled",
         "notify_slack_enabled",
         "notify_webhook_enabled",
+        "alert_rules_auto_dispatch_enabled",
     }
     assert set(body.keys()) == expected_keys
     assert body["alert_cooldown_backend"] == "db"

@@ -408,6 +408,7 @@ class SafeRuntimeConfigOut(BaseModel):
     notify_discord_enabled: bool
     notify_slack_enabled: bool
     notify_webhook_enabled: bool
+    alert_rules_auto_dispatch_enabled: bool
 
 
 @router.get("/system/diagnostics/config", response_model=SafeRuntimeConfigOut)
@@ -432,4 +433,5 @@ def diagnostics_config(
         notify_discord_enabled=settings.notify_discord_enabled,
         notify_slack_enabled=settings.notify_slack_enabled,
         notify_webhook_enabled=settings.notify_webhook_enabled,
+        alert_rules_auto_dispatch_enabled=settings.alert_rules_auto_dispatch_enabled,
     )
