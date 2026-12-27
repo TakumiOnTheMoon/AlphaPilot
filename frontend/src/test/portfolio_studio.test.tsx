@@ -137,3 +137,41 @@ describe("U11 portfolio studio", () => {
     expect(fetchMock.mock.calls.some((c) => String(c[0]).includes("/portfolio/rebalance/export.csv"))).toBe(true);
   });
 });
+
+
+describe("U12 rebalance plan tab", () => {
+  it("renders rebalance plan table, balance bar and CSV export", async () => {
+    const plan = {
+      orders: [
+        { symbol: "1", side: "SELL", shares: 100, trade_shares: 50, price: 100, current_value: 10000, current_weight: 0.5, target_value: 5000, target_weight: 0.25, drift_pct: -0.25, estimated_amount: 5000, fee: 5, slippage_cost: 2.5, total_cost: 7.5, reason: "drift_threshold" },
+        { symbol: "2", side: "BUY", shares: 100, trade_shares: 50, price: 100, current_value: 10000, current_weight: 0.5, target_value: 15000, target_weight: 0.75, drift_pct: 0.25, estimated_amount: 5000, fee: 5, slippage_cost: 2.5, total_cost: 7.5, reason: "drift_threshold" },
+      ],
+      summary: { total_buy_amount: 5000, total_sell_amount: 5000, total_estimated_cost: 15, total_turnover: 0.25, cash_before: 10000, projected_cash: 9992.5, total_equity_before: 30000, total_equity_after: 29985, order_count: 2 },
+      risk_comparison: { annualized_vol_before_pct: 18, annualized_vol_after_pct: 16, change_pct: -2 },
+      notice: "研究模拟",
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/v1/securities")) return jsonResponse({ items: [{ security_id: 1, code: "600000", name: "A", security_type: "stock" }, { security_id: 2, code: "000001", name: "B", security_type: "stock" }] });
+      if (url.includes("/api/v1/watchlists")) return jsonResponse([]);
+      if (url.includes("/portfolio/rebalance/plan/export.csv")) return new Response("symbol,side\n", { status: 200 });
+      if (url.includes("/portfolio/rebalance/plan")) return jsonResponse(plan);
+      return jsonResponse(backtest);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<PortfolioStudioPanel />);
+    await waitFor(() => expect(screen.getByTestId("portfolio-symbol-1")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("portfolio-symbol-1"));
+    fireEvent.click(screen.getByTestId("portfolio-symbol-2"));
+    fireEvent.click(screen.getByTestId("portfolio-tab-rebalance"));
+    await waitFor(() => expect(screen.getByTestId("portfolio-fill-positions")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("portfolio-fill-positions"));
+    fireEvent.click(screen.getByTestId("portfolio-studio-run"));
+    await waitFor(() => expect(screen.getByTestId("portfolio-plan-table")).toBeInTheDocument());
+    expect(screen.getByTestId("portfolio-plan-balance")).toHaveTextContent("预计剩余现金");
+    fireEvent.click(screen.getByTestId("portfolio-plan-export-csv"));
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some((c) => String(c[0]).includes("/portfolio/rebalance/plan/export.csv"))).toBe(true),
+    );
+  });
+});

@@ -5,15 +5,19 @@ import {
   ApiError,
   exportPortfolioReportMd,
   exportPortfolioRebalanceCsv,
+  exportRebalancePlanCsv,
   fetchSecurities,
   fetchWatchlists,
   postPortfolioBacktest,
   postPortfolioStressTest,
   postPortfolioWalkForward,
+  postRebalancePlan,
   type PortfolioStudioBacktestResponse,
   type PortfolioStudioStressResponse,
   type PortfolioStudioWalkForwardResponse,
   type PortfolioStudioPayload,
+  type RebalancePlanPayload,
+  type RebalancePlanResponse,
   type SecuritySummary,
 } from "@/lib/api";
 
@@ -152,13 +156,19 @@ export default function PortfolioStudioPanel() {
   const [config, setConfig] = useState<Config>({ ...DEFAULT_CONFIG });
   const [watchlist, setWatchlist] = useState<{ security_id: number; tags?: string[] }[]>([]);
   const [securities, setSecurities] = useState<SecuritySummary[]>([]);
-  const [tab, setTab] = useState<"backtest" | "walk-forward" | "stress">("backtest");
+  const [tab, setTab] = useState<"backtest" | "walk-forward" | "stress" | "rebalance">("backtest");
   const [trainDays, setTrainDays] = useState(90);
   const [testDays, setTestDays] = useState(30);
   const [legend, setLegend] = useState<[boolean, boolean]>([true, true]);
   const [backtest, setBacktest] = useState<PortfolioStudioBacktestResponse | null>(null);
   const [walkForward, setWalkForward] = useState<PortfolioStudioWalkForwardResponse | null>(null);
   const [stress, setStress] = useState<PortfolioStudioStressResponse | null>(null);
+  const [rebalancePlan, setRebalancePlan] = useState<RebalancePlanResponse | null>(null);
+  const [planPositions, setPlanPositions] = useState<Record<string, number>>({});
+  const [cashBalance, setCashBalance] = useState(100000);
+  const [driftThreshold, setDriftThreshold] = useState(0.02);
+  const [minTradeAmount, setMinTradeAmount] = useState(100);
+  const [lotSize, setLotSize] = useState(100);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -204,8 +214,20 @@ export default function PortfolioStudioPanel() {
     [config, trainDays, testDays],
   );
 
+  const planPayload = useCallback(
+    (): RebalancePlanPayload => ({
+      ...payload(),
+      positions: Object.entries(planPositions).map(([symbol, shares]) => ({ symbol, shares })),
+      cash_balance: cashBalance,
+      drift_threshold: driftThreshold,
+      min_trade_amount: minTradeAmount,
+      lot_size: lotSize,
+    }),
+    [payload, planPositions, cashBalance, driftThreshold, minTradeAmount, lotSize],
+  );
+
   const run = useCallback(
-    async (targetTab: "backtest" | "walk-forward" | "stress" = tab) => {
+    async (targetTab: "backtest" | "walk-forward" | "stress" | "rebalance" = tab) => {
       if (config.symbols.length < 2 || config.symbols.length > 20) {
         setError("请选择 2~20 只标的");
         return;
@@ -218,6 +240,8 @@ export default function PortfolioStudioPanel() {
           setBacktest(await postPortfolioBacktest(p));
         } else if (targetTab === "walk-forward") {
           setWalkForward(await postPortfolioWalkForward(p));
+        } else if (targetTab === "rebalance") {
+          setRebalancePlan(await postRebalancePlan(planPayload()));
         } else {
           const [stressRes, backtestRes] = await Promise.all([
             postPortfolioStressTest(p),
@@ -232,7 +256,7 @@ export default function PortfolioStudioPanel() {
         setBusy(false);
       }
     },
-    [backtest, config.symbols.length, payload, tab],
+    [backtest, config.symbols.length, payload, planPayload, tab],
   );
 
   function toggleSymbol(id: number) {
@@ -496,6 +520,7 @@ export default function PortfolioStudioPanel() {
             ["backtest", "回测与净值曲线", "portfolio-tab-backtest"],
             ["walk-forward", "滚动 Walk-Forward", "portfolio-tab-walk-forward"],
             ["stress", "压力测试与导出", "portfolio-tab-stress"],
+            ["rebalance", "调仓计划", "portfolio-tab-rebalance"],
           ] as const
         ).map(([key, label, testId]) => (
           <button
@@ -795,6 +820,166 @@ export default function PortfolioStudioPanel() {
           </div>
         </div>
       )}
+
+      {tab === "rebalance" && (
+        <div data-testid="portfolio-rebalance-view">
+          <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <label className="text-xs">
+              <span className="mb-1 block text-slate-500">可用现金</span>
+              <input
+                type="number"
+                data-testid="portfolio-cash-balance"
+                min={0}
+                value={cashBalance}
+                onChange={(e) => setCashBalance(Number(e.target.value))}
+                className="w-full rounded border border-slate-300 px-2 py-1 tabular-nums dark:border-white/10 dark:bg-white/[0.04]"
+              />
+            </label>
+            <label className="text-xs">
+              <span className="mb-1 block text-slate-500">偏离阈值</span>
+              <input
+                type="number"
+                data-testid="portfolio-drift-threshold"
+                min={0}
+                max={1}
+                step={0.01}
+                value={driftThreshold}
+                onChange={(e) => setDriftThreshold(Number(e.target.value))}
+                className="w-full rounded border border-slate-300 px-2 py-1 tabular-nums dark:border-white/10 dark:bg-white/[0.04]"
+              />
+            </label>
+            <label className="text-xs">
+              <span className="mb-1 block text-slate-500">最小交易额</span>
+              <input
+                type="number"
+                data-testid="portfolio-min-trade"
+                min={0}
+                value={minTradeAmount}
+                onChange={(e) => setMinTradeAmount(Number(e.target.value))}
+                className="w-full rounded border border-slate-300 px-2 py-1 tabular-nums dark:border-white/10 dark:bg-white/[0.04]"
+              />
+            </label>
+            <label className="text-xs">
+              <span className="mb-1 block text-slate-500">整手数</span>
+              <input
+                type="number"
+                data-testid="portfolio-lot-size"
+                min={1}
+                value={lotSize}
+                onChange={(e) => setLotSize(Number(e.target.value))}
+                className="w-full rounded border border-slate-300 px-2 py-1 tabular-nums dark:border-white/10 dark:bg-white/[0.04]"
+              />
+            </label>
+          </div>
+
+          <div data-testid="portfolio-plan-positions" className="mb-3 flex flex-wrap gap-2 text-xs">
+            <button
+              type="button"
+              data-testid="portfolio-fill-positions"
+              onClick={() => {
+                const next: Record<string, number> = {};
+                config.symbols.forEach((id, idx) => {
+                  next[String(id)] = idx === 0 ? 200 : 100;
+                });
+                setPlanPositions(next);
+              }}
+              className="rounded border border-slate-300 px-2 py-1 dark:border-white/10"
+            >
+              从资产池填充持仓
+            </button>
+            {config.symbols.map((id) => (
+              <label key={id} className="tabular-nums">
+                <span className="mr-1 text-slate-500">{id} 股数:</span>
+                <input
+                  type="number"
+                  min={0}
+                  data-testid={`portfolio-position-${id}`}
+                  value={planPositions[String(id)] ?? 0}
+                  onChange={(e) =>
+                    setPlanPositions((p) => ({ ...p, [String(id)]: Number(e.target.value) }))
+                  }
+                  className="w-20 rounded border border-slate-300 px-1 py-0.5 dark:border-white/10 dark:bg-white/[0.04]"
+                />
+              </label>
+            ))}
+          </div>
+
+          {rebalancePlan ? (
+            <>
+              <div data-testid="portfolio-plan-balance" className="mb-3">
+                <p className="mb-1 text-xs text-slate-500 tabular-nums">
+                  买入 {rebalancePlan.summary.total_buy_amount.toFixed(0)} · 卖出{" "}
+                  {rebalancePlan.summary.total_sell_amount.toFixed(0)} · 预计费用{" "}
+                  {rebalancePlan.summary.total_estimated_cost.toFixed(2)} · 预计剩余现金{" "}
+                  {rebalancePlan.summary.projected_cash.toFixed(2)}
+                </p>
+                <div className="flex h-2 overflow-hidden rounded bg-slate-100 dark:bg-white/[0.06]">
+                  <div
+                    className="bg-emerald-500/60"
+                    style={{
+                      width: `${Math.min(100, rebalancePlan.summary.total_buy_amount / (rebalancePlan.summary.total_buy_amount + rebalancePlan.summary.total_sell_amount || 1) * 100)}%`,
+                    }}
+                  />
+                  <div className="flex-1 bg-rose-500/50" />
+                </div>
+              </div>
+              <div className="mb-3 overflow-x-auto">
+                <table data-testid="portfolio-plan-table" className="w-full text-xs tabular-nums">
+                  <thead className="text-slate-500">
+                    <tr>
+                      <th className="px-2 py-1 text-left">标的</th>
+                      <th className="px-2 py-1 text-left">动作</th>
+                      <th className="px-2 py-1 text-right">股数</th>
+                      <th className="px-2 py-1 text-right">偏离</th>
+                      <th className="px-2 py-1 text-right">预估金额</th>
+                      <th className="px-2 py-1 text-right">费用</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rebalancePlan.orders.map((o) => (
+                      <tr key={o.symbol} className="border-t border-slate-100 dark:border-white/5">
+                        <td className="px-2 py-1">{o.symbol}</td>
+                        <td className="px-2 py-1">
+                          <span
+                            className={
+                              o.side === "BUY"
+                                ? "text-emerald-600 dark:text-emerald-400"
+                                : o.side === "SELL"
+                                  ? "text-rose-600 dark:text-rose-400"
+                                  : "text-slate-400"
+                            }
+                          >
+                            {o.side}
+                          </span>
+                        </td>
+                        <td className="px-2 py-1 text-right">{o.trade_shares}</td>
+                        <td className="px-2 py-1 text-right">{(o.drift_pct * 100).toFixed(2)}%</td>
+                        <td className="px-2 py-1 text-right">{o.estimated_amount.toFixed(2)}</td>
+                        <td className="px-2 py-1 text-right">{o.total_cost.toFixed(2)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <button
+                type="button"
+                data-testid="portfolio-plan-export-csv"
+                onClick={() =>
+                  void exportRebalancePlanCsv(planPayload())
+                    .then(() => setNotice("调仓计划 CSV 已导出。"))
+                    .catch((err) => setError(errText(err)))
+                }
+                className="rounded border border-slate-300 px-2.5 py-1 text-xs hover:bg-slate-100 dark:border-white/10 dark:hover:bg-white/[0.06]"
+              >
+                导出调仓 CSV
+              </button>
+            </>
+          ) : (
+            <p className="text-xs text-slate-500">填写持仓与参数后点击「运行分析」生成调仓计划。</p>
+          )}
+        </div>
+      )}
     </section>
   );
 }
+

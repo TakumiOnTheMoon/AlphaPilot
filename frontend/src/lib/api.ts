@@ -3702,6 +3702,70 @@ export async function exportPortfolioRebalanceCsv(
   await exportPostCsv("/api/v1/portfolio/rebalance/export.csv", payload, "portfolio_rebalance_ledger.csv");
 }
 
+// ---- U12 / F19-F20: rebalance trade plan ----
+
+export interface RebalancePositionInput {
+  symbol: string;
+  shares: number;
+}
+
+export interface RebalancePlanPayload extends PortfolioStudioPayload {
+  positions: RebalancePositionInput[];
+  cash_balance: number;
+  drift_threshold?: number;
+  min_trade_amount?: number;
+  lot_size?: number;
+  target_weights?: Record<string, number>;
+  include_risk_comparison?: boolean;
+}
+
+export interface RebalanceOrder {
+  symbol: string;
+  side: "BUY" | "SELL" | "HOLD";
+  shares: number;
+  trade_shares: number;
+  price: number;
+  current_value: number;
+  current_weight: number;
+  target_value: number;
+  target_weight: number;
+  drift_pct: number;
+  estimated_amount: number;
+  fee: number;
+  slippage_cost: number;
+  total_cost: number;
+  reason: string;
+}
+
+export interface RebalancePlanResponse {
+  orders: RebalanceOrder[];
+  summary: {
+    total_buy_amount: number;
+    total_sell_amount: number;
+    total_estimated_cost: number;
+    total_turnover: number;
+    cash_before: number;
+    projected_cash: number;
+    total_equity_before: number;
+    total_equity_after: number;
+    order_count: number;
+  };
+  risk_comparison?: {
+    annualized_vol_before_pct: number;
+    annualized_vol_after_pct: number;
+    change_pct: number;
+  };
+  notice: string;
+}
+
+export function postRebalancePlan(payload: RebalancePlanPayload): Promise<RebalancePlanResponse> {
+  return postJson<RebalancePlanResponse>("/api/v1/portfolio/rebalance/plan", payload);
+}
+
+export async function exportRebalancePlanCsv(payload: RebalancePlanPayload): Promise<void> {
+  await exportPostCsv("/api/v1/portfolio/rebalance/plan/export.csv", payload, "rebalance_trade_plan.csv");
+}
+
 
 // ---- U10 / A10-F15: interactive factor lab ----
 
