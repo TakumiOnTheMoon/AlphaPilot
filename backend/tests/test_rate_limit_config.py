@@ -113,6 +113,12 @@ def test_diagnostics_config_strict_whitelist_and_auth(monkeypatch):
         "alert_cooldown_backend",
         "request_log_slow_ms",
         "rate_limit_enabled",
+        "notify_feishu_enabled",
+        "notify_dingtalk_enabled",
+        "notify_wecom_enabled",
+        "notify_discord_enabled",
+        "notify_slack_enabled",
+        "notify_webhook_enabled",
     }
     assert set(body.keys()) == expected_keys
     assert body["alert_cooldown_backend"] == "db"
