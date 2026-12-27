@@ -151,6 +151,15 @@
 | [reports/F26_PERIODIC_REPORT_API.md](reports/F26_PERIODIC_REPORT_API.md) | **F26 交付报告（周期复盘预览/导出/分发 API）** |
 | [reports/U18_PERIODIC_REPORT_UI.md](reports/U18_PERIODIC_REPORT_UI.md) | **U18 交付报告（周期复盘导出卡片 UI）** |
 | [reports/B04_FRONTEND_LINT_CLEANUP.md](reports/B04_FRONTEND_LINT_CLEANUP.md) | **B04 交付报告（前端 lint 脚本收敛）** |
+| [reports/A19_BLACK_LITTERMAN_CORE.md](reports/A19_BLACK_LITTERMAN_CORE.md) | **A19 交付报告（纯 Python Black-Litterman 核心）** |
+| [reports/F27_BLACK_LITTERMAN_API.md](reports/F27_BLACK_LITTERMAN_API.md) | **F27 交付报告（Black-Litterman 观点融合 API）** |
+| [reports/U19_BLACK_LITTERMAN_UI.md](reports/U19_BLACK_LITTERMAN_UI.md) | **U19 交付报告（BL 观点融合面板）** |
+| [reports/A20_MONTE_CARLO_CORE.md](reports/A20_MONTE_CARLO_CORE.md) | **A20 交付报告（纯 Python 蒙特卡洛与 CVaR 引擎）** |
+| [reports/F28_MONTE_CARLO_API.md](reports/F28_MONTE_CARLO_API.md) | **F28 交付报告（蒙特卡洛尾部风险 API）** |
+| [reports/U20_MONTE_CARLO_UI.md](reports/U20_MONTE_CARLO_UI.md) | **U20 交付报告（SVG 蒙特卡洛置信锥 UI）** |
+| [reports/A21_RANK_IC_AND_PORTFOLIO_ARENA.md](reports/A21_RANK_IC_AND_PORTFOLIO_ARENA.md) | **A21 交付报告（Rank IC 与组合擂台核心）** |
+| [reports/F29_ARENA_AND_FACTOR_IC_API.md](reports/F29_ARENA_AND_FACTOR_IC_API.md) | **F29 交付报告（组合擂台与因子 Rank IC API）** |
+| [reports/U21_ARENA_AND_IC_UI.md](reports/U21_ARENA_AND_IC_UI.md) | **U21 交付报告（组合擂台与因子 IC UI）** |
 | [HANDOFF_CONTEXT.md](HANDOFF_CONTEXT.md) | **开发交接上下文（给下一个开发 Agent 的现状快照/接手步骤）** |
 
 ### Phase A 工程文档（新增）
