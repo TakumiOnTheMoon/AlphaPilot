@@ -17,6 +17,7 @@ from app.domain.portfolio_backtest import (
     ALLOCATION_METHODS,
     REBALANCE_FREQUENCIES,
     run_portfolio_rebalance_backtest,
+    run_portfolio_walk_forward,
 )
 from app.domain.portfolio_optimizer import custom_weights as validate_custom_weights
 from app.services.batch_guards import enforce_batch_limit
@@ -137,3 +138,47 @@ def portfolio_backtest(
     except ValueError as exc:
         raise _error(422, "validation_error", str(exc)) from exc
     return {**result, "notice": PORTFOLIO_NOTE}
+
+
+class PortfolioWalkForwardRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    symbols: list[int]
+    start_date: date | None = None
+    end_date: date | None = None
+    train_days: int = Field(default=90, ge=30, le=500)
+    test_days: int = Field(default=30, ge=10, le=250)
+    allocation_method: str = Field(default="inverse_vol")
+    max_weight: float = Field(default=1.0, ge=0.05, le=1.0)
+    fee_bps: float = Field(default=10.0, ge=0, le=500)
+    slippage_bps: float = Field(default=5.0, ge=0, le=500)
+    initial_capital: float = Field(default=100000.0, gt=0, le=100000000.0)
+    shrinkage: float = Field(default=0.1, ge=0, le=1)
+
+
+@router.post("/portfolio/walk-forward")
+def portfolio_walk_forward(
+    payload: PortfolioWalkForwardRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> dict[str, Any]:
+    """Rolling out-of-sample optimizer validation (read-only)."""
+    dates, close_matrix, symbols = load_aligned_data(
+        db, payload.symbols, payload.start_date, payload.end_date
+    )
+    try:
+        return run_portfolio_walk_forward(
+            dates,
+            close_matrix,
+            symbols,
+            train_days=payload.train_days,
+            test_days=payload.test_days,
+            allocation_method=payload.allocation_method,
+            max_weight=payload.max_weight,
+            fee_bps=payload.fee_bps,
+            slippage_bps=payload.slippage_bps,
+            initial_capital=payload.initial_capital,
+            shrinkage=payload.shrinkage,
+        )
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc

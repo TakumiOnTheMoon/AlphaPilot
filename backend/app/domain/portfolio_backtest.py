@@ -7,6 +7,7 @@ cost is charged on the resulting turnover. Research simulation only.
 
 from __future__ import annotations
 
+import statistics
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -189,4 +190,156 @@ def run_portfolio_rebalance_backtest(
         "total_cost_pct": round(total_cost_pct * 100.0, 6),
         "rebalance_count": len(events),
         "rebalance_events": events[-MAX_REBALANCE_EVENTS:],
+    }
+
+
+# ---- F17: rolling walk-forward out-of-sample validation ----
+
+
+def run_portfolio_walk_forward(
+    dates: Sequence[str],
+    close_matrix: Sequence[Sequence[float]],
+    symbols: Sequence[str],
+    *,
+    train_days: int = 90,
+    test_days: int = 30,
+    allocation_method: str = "inverse_vol",
+    max_weight: float = 1.0,
+    fee_bps: float = 10.0,
+    slippage_bps: float = 5.0,
+    initial_capital: float = 100000.0,
+    shrinkage: float = 0.1,
+) -> dict[str, Any]:
+    """Rolling train/test folds; weights solved strictly on train, applied to OOS test."""
+    n, total = len(symbols), len(dates)
+    if n < 2 or n > 20:
+        raise ValueError("标的数必须在 2~20 之间")
+    if total < 2 or any(len(row) != total for row in close_matrix):
+        raise ValueError("收盘价矩阵与交易日数量不匹配")
+    if not 30 <= train_days <= 500 or not 10 <= test_days <= 250:
+        raise ValueError("train_days 须在 30~500，test_days 须在 10~250")
+    if allocation_method not in ("inverse_vol", "min_variance", "equal_weight"):
+        raise ValueError(f"不支持的 Walk-Forward 优化方法: {allocation_method}")
+    if max_weight < 1.0 / n - 1e-9 or max_weight > 1.0:
+        raise ValueError("max_weight 必须 >= 1/N 且 <= 1")
+    if fee_bps < 0 or slippage_bps < 0 or initial_capital <= 0:
+        raise ValueError("费率与初始资金参数不合法")
+
+    min_days = train_days + 2 * test_days
+    if total < min_days:
+        return {
+            "has_walk_forward": False,
+            "reason": f"共同交易日仅 {total} 天，至少需要 {min_days} 天才能切出 ≥ 2 折（训练 {train_days} / 测试 {test_days}）",
+            "folds": [],
+            "oos_dates": [],
+            "oos_curve": [],
+            "oos_benchmark_curve": [],
+            "oos_metrics": compute_equity_metrics([], initial_cash=initial_capital),
+            "oos_benchmark_metrics": compute_equity_metrics([], initial_cash=initial_capital),
+            "stability": {},
+            "notice": "样本不足，未执行 Walk-Forward 验证。",
+        }
+
+    returns = _daily_returns(close_matrix)
+    cost_rate = 2.0 * (fee_bps + slippage_bps) / 10000.0
+    asset_values = [initial_capital / n] * n
+    bench_values = [initial_capital / n] * n
+    oos_dates: list[str] = []
+    oos_curve: list[float] = []
+    oos_bench_curve: list[float] = []
+    folds: list[dict[str, Any]] = []
+    prev_weights = [1.0 / n] * n
+    fold_index = 0
+    start = 0
+    while start + train_days + test_days <= total:
+        train_end = start + train_days
+        test_end = train_end + test_days
+        train_returns = [row[max(1, start) : train_end] for row in returns]
+        target = solve_target_weights(
+            symbols,
+            train_returns,
+            allocation_method=allocation_method,
+            lookback_days=train_days,
+            max_weight=max_weight,
+            shrinkage=shrinkage,
+        )
+        w_target = [target[str(s)] for s in symbols]
+        total_before = sum(asset_values)
+        w_drift = [v / total_before for v in asset_values] if total_before > 0 else [1.0 / n] * n
+        switch_turnover = 0.5 * sum(abs(w_target[i] - w_drift[i]) for i in range(n))
+        asset_values = [
+            total_before * (1.0 - switch_turnover * cost_rate) * w_target[i] for i in range(n)
+        ]
+        b_total = sum(bench_values)
+        b_drift = [v / b_total for v in bench_values] if b_total > 0 else [1.0 / n] * n
+        b_turnover = 0.5 * sum(abs(1.0 / n - b_drift[i]) for i in range(n))
+        bench_values = [b_total * (1.0 - b_turnover * cost_rate) / n] * n
+        fold_start_eq = sum(asset_values)
+        fold_bench_start = sum(bench_values)
+        fold_curve: list[float] = []
+        fold_bench_curve: list[float] = []
+        for t in range(train_end, test_end):
+            for i in range(n):
+                asset_values[i] *= 1.0 + returns[i][t]
+                bench_values[i] *= 1.0 + returns[i][t]
+            oos_dates.append(dates[t])
+            oos_curve.append(sum(asset_values))
+            oos_bench_curve.append(sum(bench_values))
+            fold_curve.append(sum(asset_values))
+            fold_bench_curve.append(sum(bench_values))
+        fold_ret = (fold_curve[-1] / fold_start_eq - 1.0) * 100.0 if fold_start_eq > 0 else 0.0
+        bench_ret = (
+            (fold_bench_curve[-1] / fold_bench_start - 1.0) * 100.0 if fold_bench_start > 0 else 0.0
+        )
+        fold_metrics = compute_equity_metrics([fold_start_eq, *fold_curve])
+        folds.append(
+            {
+                "fold_index": fold_index,
+                "train_range": {"start": dates[start], "end": dates[train_end - 1]},
+                "test_range": {"start": dates[train_end], "end": dates[test_end - 1]},
+                "weights": {str(symbols[i]): round(w_target[i], 6) for i in range(n)},
+                "oos_return": round(fold_ret, 4),
+                "benchmark_return": round(bench_ret, 4),
+                "excess_return": round(fold_ret - bench_ret, 4),
+                "oos_sharpe": fold_metrics["sharpe_ratio"],
+                "oos_max_drawdown": fold_metrics["max_drawdown_pct"],
+                "weight_turnover_from_prev": round(
+                    0.5 * sum(abs(w_target[i] - prev_weights[i]) for i in range(n)), 6
+                ),
+            }
+        )
+        prev_weights = w_target
+        fold_index += 1
+        start += test_days
+
+    wins = sum(1 for f in folds if f["excess_return"] > 0)
+    by_asset: dict[str, list[float]] = {str(s): [] for s in symbols}
+    for f in folds:
+        for s, w in f["weights"].items():
+            by_asset.setdefault(s, []).append(w)
+    weight_std = {
+        s: round(statistics.pstdev(vals), 6) if len(vals) >= 2 else 0.0
+        for s, vals in by_asset.items()
+    }
+    return {
+        "has_walk_forward": True,
+        "reason": None,
+        "folds": folds,
+        "oos_dates": oos_dates,
+        "oos_curve": [round(v, 4) for v in oos_curve],
+        "oos_benchmark_curve": [round(v, 4) for v in oos_bench_curve],
+        "oos_metrics": compute_equity_metrics(oos_curve, initial_cash=initial_capital),
+        "oos_benchmark_metrics": compute_equity_metrics(
+            oos_bench_curve, initial_cash=initial_capital
+        ),
+        "stability": {
+            "win_rate_vs_benchmark": round(wins / len(folds), 4) if folds else 0.0,
+            "avg_fold_turnover": round(
+                sum(f["weight_turnover_from_prev"] for f in folds) / len(folds), 6
+            )
+            if folds
+            else 0.0,
+            "weight_std_by_asset": weight_std,
+        },
+        "notice": "滚动样本外验证仅基于已入库历史数据，不构成投资建议。",
     }
