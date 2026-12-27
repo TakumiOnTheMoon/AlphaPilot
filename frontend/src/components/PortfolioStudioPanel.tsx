@@ -1,5 +1,7 @@
 "use client";
 
+import RegimeRibbon, { regimeLabel } from "@/components/RegimeRibbon";
+
 import { useCallback, useEffect, useState } from "react";
 import {
   ApiError,
@@ -12,12 +14,14 @@ import {
   postPortfolioStressTest,
   postPortfolioWalkForward,
   postRebalancePlan,
+  postRegimeAnalyze,
   type PortfolioStudioBacktestResponse,
   type PortfolioStudioStressResponse,
   type PortfolioStudioWalkForwardResponse,
   type PortfolioStudioPayload,
   type RebalancePlanPayload,
   type RebalancePlanResponse,
+  type RegimeAnalyzeResponse,
   type SecuritySummary,
 } from "@/lib/api";
 
@@ -156,7 +160,7 @@ export default function PortfolioStudioPanel() {
   const [config, setConfig] = useState<Config>({ ...DEFAULT_CONFIG });
   const [watchlist, setWatchlist] = useState<{ security_id: number; tags?: string[] }[]>([]);
   const [securities, setSecurities] = useState<SecuritySummary[]>([]);
-  const [tab, setTab] = useState<"backtest" | "walk-forward" | "stress" | "rebalance">("backtest");
+  const [tab, setTab] = useState<"backtest" | "walk-forward" | "stress" | "rebalance" | "regime">("backtest");
   const [trainDays, setTrainDays] = useState(90);
   const [testDays, setTestDays] = useState(30);
   const [legend, setLegend] = useState<[boolean, boolean]>([true, true]);
@@ -169,6 +173,8 @@ export default function PortfolioStudioPanel() {
   const [driftThreshold, setDriftThreshold] = useState(0.02);
   const [minTradeAmount, setMinTradeAmount] = useState(100);
   const [lotSize, setLotSize] = useState(100);
+  const [regimeData, setRegimeData] = useState<RegimeAnalyzeResponse | null>(null);
+  const [highVolCashRatio, setHighVolCashRatio] = useState(0.5);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -227,7 +233,7 @@ export default function PortfolioStudioPanel() {
   );
 
   const run = useCallback(
-    async (targetTab: "backtest" | "walk-forward" | "stress" | "rebalance" = tab) => {
+    async (targetTab: "backtest" | "walk-forward" | "stress" | "rebalance" | "regime" = tab) => {
       if (config.symbols.length < 2 || config.symbols.length > 20) {
         setError("请选择 2~20 只标的");
         return;
@@ -242,6 +248,8 @@ export default function PortfolioStudioPanel() {
           setWalkForward(await postPortfolioWalkForward(p));
         } else if (targetTab === "rebalance") {
           setRebalancePlan(await postRebalancePlan(planPayload()));
+        } else if (targetTab === "regime") {
+          setRegimeData(await postRegimeAnalyze({ ...payload(), high_vol_cash_ratio: highVolCashRatio }));
         } else {
           const [stressRes, backtestRes] = await Promise.all([
             postPortfolioStressTest(p),
@@ -256,7 +264,7 @@ export default function PortfolioStudioPanel() {
         setBusy(false);
       }
     },
-    [backtest, config.symbols.length, payload, planPayload, tab],
+    [backtest, config.symbols.length, highVolCashRatio, payload, planPayload, tab],
   );
 
   function toggleSymbol(id: number) {
@@ -323,6 +331,14 @@ export default function PortfolioStudioPanel() {
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-medium">组合工作室</h2>
         <span className="text-xs text-slate-500">多资产漂移再平衡 · 滚动样本外优化 · 纯研究模拟</span>
+        {regimeData?.has_regime && (
+          <span
+            data-testid="portfolio-regime-badge"
+            className="rounded-full border border-slate-200 px-2 py-0.5 text-[11px] text-slate-600 dark:border-white/10 dark:text-slate-300"
+          >
+            当前环境：{regimeLabel(regimeData.current_regime)}
+          </span>
+        )}
         <button
           type="button"
           data-testid="portfolio-studio-run"
@@ -521,6 +537,7 @@ export default function PortfolioStudioPanel() {
             ["walk-forward", "滚动 Walk-Forward", "portfolio-tab-walk-forward"],
             ["stress", "压力测试与导出", "portfolio-tab-stress"],
             ["rebalance", "调仓计划", "portfolio-tab-rebalance"],
+            ["regime", "市场状态", "portfolio-tab-regime"],
           ] as const
         ).map(([key, label, testId]) => (
           <button
@@ -977,6 +994,25 @@ export default function PortfolioStudioPanel() {
           ) : (
             <p className="text-xs text-slate-500">填写持仓与参数后点击「运行分析」生成调仓计划。</p>
           )}
+        </div>
+      )}
+
+      {tab === "regime" && (
+        <div data-testid="portfolio-regime-view">
+          <label className="mb-3 flex items-center gap-2 text-xs tabular-nums">
+            <span className="text-slate-500">高波状态现金比例 {(highVolCashRatio * 100).toFixed(0)}%</span>
+            <input
+              type="range"
+              data-testid="portfolio-high-vol-cash"
+              min={0}
+              max={0.9}
+              step={0.1}
+              value={highVolCashRatio}
+              onChange={(e) => setHighVolCashRatio(Number(e.target.value))}
+              className="w-40 accent-blue-600"
+            />
+          </label>
+          <RegimeRibbon data={regimeData} />
         </div>
       )}
     </section>

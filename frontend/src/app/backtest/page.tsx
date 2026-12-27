@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import RegimeRibbonCard from "@/components/RegimeRibbonCard";
 import BacktestBookmarks, { type BacktestBookmark } from "@/components/BacktestBookmarks";
 import BacktestComparePanel from "@/components/BacktestComparePanel";
 import { DataSourceBanner } from "@/components/DataSourceBanner";
@@ -487,6 +488,7 @@ export default function BacktestPage() {
 
   return (
     <main className="mx-auto max-w-[1400px] p-4 sm:p-6 lg:p-7">
+      <RegimeRibbonCard />
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-semibold">策略回测</h1>
         <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-200">

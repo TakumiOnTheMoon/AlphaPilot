@@ -3853,3 +3853,53 @@ export async function exportFactorScorecardCsv(payload: FactorPayload): Promise<
   await exportPostCsv("/api/v1/research/factors/export.csv", payload, "factor_scorecard.csv");
 }
 
+
+
+// ---- U13 / A13-F21: market regime analysis ----
+
+export type MarketRegime =
+  | "bull_low_vol"
+  | "bull_high_vol"
+  | "bear_low_vol"
+  | "bear_high_vol";
+
+export interface RegimeSegment {
+  regime: MarketRegime;
+  start: string;
+  end: string;
+  days: number;
+}
+
+export interface RegimeAttribution {
+  days: number;
+  share_pct: number;
+  cumulative_return_pct: number;
+  annualized_return_pct: number;
+  sharpe_ratio: number;
+  max_drawdown_pct: number;
+}
+
+export interface RegimeAnalyzeResponse {
+  has_regime: boolean;
+  reason: string | null;
+  dates?: string[];
+  segments: RegimeSegment[];
+  current_regime: MarketRegime | null;
+  counts?: Record<string, number>;
+  attribution_by_regime?: Record<string, RegimeAttribution>;
+  defensive_comparison?: {
+    high_vol_cash_ratio: number;
+    raw_metrics: { total_return_pct: number; max_drawdown_pct: number; sharpe_ratio: number };
+    defensive_metrics: { total_return_pct: number; max_drawdown_pct: number; sharpe_ratio: number };
+    max_drawdown_improvement_pct: number;
+    return_delta_pct: number;
+  };
+  notice: string;
+}
+
+export function postRegimeAnalyze(
+  payload: PortfolioStudioPayload & { trend_window?: number; vol_window?: number; high_vol_cash_ratio?: number },
+): Promise<RegimeAnalyzeResponse> {
+  return postJson<RegimeAnalyzeResponse>("/api/v1/research/regime/analyze", payload);
+}
+
