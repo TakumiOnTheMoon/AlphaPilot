@@ -165,6 +165,7 @@
 | [reports/F30_USER_SETTINGS_API.md](reports/F30_USER_SETTINGS_API.md) | **F30 交付报告（全量配置中心 API）** |
 | [reports/U22_USER_SETTINGS_UI.md](reports/U22_USER_SETTINGS_UI.md) | **U22 交付报告（统一设置中心多 Tab UI）** |
 | [reports/V023_MULTI_USER_SETTINGS.md](reports/V023_MULTI_USER_SETTINGS.md) | **v0.23.0 交付汇总（A22 / F30 / U22）** |
+| [reports/A23_OPENAPI_TYPES_CI.md](reports/A23_OPENAPI_TYPES_CI.md) | **A23 交付报告（OpenAPI → TypeScript 类型生成与 CI 契约漂移检查）** |
 | [HANDOFF_CONTEXT.md](HANDOFF_CONTEXT.md) | **开发交接上下文（给下一个开发 Agent 的现状快照/接手步骤）** |
 
 ### Phase A 工程文档（新增）

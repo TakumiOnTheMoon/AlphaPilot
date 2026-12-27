@@ -43,6 +43,10 @@ jobs:
         run: ruff format --check app tests
       - name: Mypy type check
         run: mypy app
+      - name: OpenAPI contract drift check
+        run: |
+          python scripts/export_openapi.py
+          git diff --exit-code ../docs/openapi.json
       - name: "Alembic migration (PostgreSQL: upgrade -> downgrade -1 -> upgrade)"
         run: |
           alembic -c alembic.ini upgrade head
@@ -69,6 +73,10 @@ jobs:
           node-version: "20"
       - name: Install dependencies
         run: npm ci
+      - name: OpenAPI TypeScript types drift check
+        run: |
+          npm run generate:types
+          git diff --exit-code src/lib/openapi-types.ts
       - name: Type check
         run: npm run typecheck
       - name: Unit tests (Vitest)
