@@ -4056,3 +4056,31 @@ export async function exportSensitivityCsv(payload: SensitivityPayload): Promise
   await exportPostCsv("/api/v1/portfolio/sensitivity/export.csv", payload, "portfolio_sensitivity.csv");
 }
 
+
+
+// ---- U18 / A18-F26: periodic review report card ----
+
+export interface PeriodicReportResponse {
+  period: "weekly" | "monthly";
+  title: string;
+  as_of: string;
+  sections: Record<string, string[]>;
+  markdown_report: string;
+  notice: string;
+  symbols: number[];
+  components: Record<string, unknown>;
+  dispatch_results: DeliveryResultOut[];
+}
+
+export function postPeriodicReportPreview(
+  payload: { period: "weekly" | "monthly"; symbols?: number[]; tag?: string } = { period: "weekly" },
+): Promise<PeriodicReportResponse> {
+  return postJson<PeriodicReportResponse>("/api/v1/reports/periodic/preview", payload);
+}
+
+export async function exportPeriodicReportMd(
+  payload: { period: "weekly" | "monthly"; symbols?: number[]; tag?: string },
+): Promise<void> {
+  await exportPostCsv("/api/v1/reports/periodic/export.md", payload, `alpha_pilot_${payload.period}_review.md`);
+}
+

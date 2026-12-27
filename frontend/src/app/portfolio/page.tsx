@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import PeriodicReportCard from "@/components/PeriodicReportCard";
 import PortfolioStudioPanel from "@/components/PortfolioStudioPanel";
 import AccountSwitcher, { type AccountScope } from "@/components/AccountSwitcher";
 import { EmptyState, ErrorState, LoadingState, QualityBadge } from "@/components/StateViews";
@@ -355,7 +356,10 @@ export default function PortfolioPage() {
         </button>
       </div>
       {studioMode === "studio" ? (
-        <PortfolioStudioPanel />
+        <>
+          <PeriodicReportCard />
+          <PortfolioStudioPanel />
+        </>
       ) : (
         <>
       <div className="mb-4 flex flex-wrap items-center gap-3">

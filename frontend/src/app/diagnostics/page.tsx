@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import AlertRulesPanel from "@/components/AlertRulesPanel";
 import NotificationChannelsPanel from "@/components/NotificationChannelsPanel";
+import PeriodicReportCard from "@/components/PeriodicReportCard";
 import AuthRequiredNotice from "@/components/AuthRequiredNotice";
 import RuntimeConfigCard from "@/components/RuntimeConfigCard";
 import AnalyticsLeaderboard from "@/components/AnalyticsLeaderboard";
@@ -146,6 +147,7 @@ export default function DiagnosticsPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6">
+      <PeriodicReportCard />
       <NotificationChannelsPanel />
       <AlertRulesPanel />
       <div className="mb-4 flex flex-wrap items-center gap-2">
