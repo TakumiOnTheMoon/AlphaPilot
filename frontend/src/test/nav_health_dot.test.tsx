@@ -30,8 +30,10 @@ describe("U06 nav health indicator", () => {
   it("shows a subtle emerald dot and diagnostics link when backend is healthy", async () => {
     stubHealth(true);
     render(<Nav />);
-    const indicator = await waitFor(() => screen.getByTestId("nav-health-indicator"));
-    expect(indicator).toHaveAttribute("data-health", "ok");
+    await waitFor(() =>
+      expect(screen.getByTestId("nav-health-indicator")).toHaveAttribute("data-health", "ok"),
+    );
+    const indicator = screen.getByTestId("nav-health-indicator");
     expect(indicator).toHaveAttribute("href", "/diagnostics");
     expect(screen.getByTestId("nav-health-dot").className).toContain("bg-emerald");
   });
@@ -39,8 +41,10 @@ describe("U06 nav health indicator", () => {
   it("shows an amber dot and status hint when backend liveness fails", async () => {
     stubHealth(false);
     render(<Nav />);
-    const indicator = await waitFor(() => screen.getByTestId("nav-health-indicator"));
-    expect(indicator).toHaveAttribute("data-health", "error");
+    await waitFor(() =>
+      expect(screen.getByTestId("nav-health-indicator")).toHaveAttribute("data-health", "error"),
+    );
+    const indicator = screen.getByTestId("nav-health-indicator");
     expect(indicator).toHaveAttribute("href", "/diagnostics");
     expect(screen.getByTestId("nav-health-dot").className).toContain("bg-amber");
     expect(screen.getByText("后端异常")).toBeInTheDocument();

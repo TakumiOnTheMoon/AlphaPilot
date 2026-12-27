@@ -127,6 +127,7 @@
 | [reports/F17_PORTFOLIO_WALK_FORWARD.md](reports/F17_PORTFOLIO_WALK_FORWARD.md) | **F17 交付报告（滚动样本外优化验证）** |
 | [reports/F18_PORTFOLIO_STRESS_AND_EXPORTS.md](reports/F18_PORTFOLIO_STRESS_AND_EXPORTS.md) | **F18 交付报告（压力测试与 MD/CSV 导出）** |
 | [reports/U11_PORTFOLIO_STUDIO_UI.md](reports/U11_PORTFOLIO_STUDIO_UI.md) | **U11 交付报告（交互式组合工作室 UI）** |
+| [reports/B03_FRONTEND_CI_FIX.md](reports/B03_FRONTEND_CI_FIX.md) | **B03 交付报告（修复 CI / frontend 测试竞态）** |
 | [HANDOFF_CONTEXT.md](HANDOFF_CONTEXT.md) | **开发交接上下文（给下一个开发 Agent 的现状快照/接手步骤）** |
 
 ### Phase A 工程文档（新增）
