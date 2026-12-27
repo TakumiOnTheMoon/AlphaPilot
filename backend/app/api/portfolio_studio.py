@@ -524,3 +524,91 @@ def portfolio_rebalance_plan(
 ) -> dict[str, Any]:
     """Deterministic rebalance trade plan from current positions (research aid only)."""
     return _build_plan(db, payload)
+
+
+# ---- F22: correlation matrix & risk parity budget ----
+
+
+class CorrelationRiskRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    symbols: list[int]
+    start_date: date | None = None
+    end_date: date | None = None
+    window: int = Field(default=120)
+    allocation_method: str = Field(default="erc")
+    max_weight: float = Field(default=1.0, ge=0.05, le=1.0)
+    custom_weights: dict[str, float] | None = None
+    shrinkage: float = Field(default=0.1, ge=0, le=1)
+
+
+@router.post("/portfolio/correlation-risk")
+def portfolio_correlation_risk(
+    payload: CorrelationRiskRequest,
+    db: Session = Depends(get_db),
+    _auth: CurrentUser = Depends(require_auth),
+) -> dict[str, Any]:
+    """Cross-asset correlation matrix, ERC/optimized weights and risk contributions."""
+    from app.domain.portfolio_optimizer import (
+        compute_correlation_matrix,
+        compute_covariance_matrix,
+        compute_risk_contributions,
+        equal_risk_contribution,
+    )
+
+    if payload.window not in (30, 60, 120, 250):
+        raise _error(422, "validation_error", "window 必须是 30/60/120/250")
+    if payload.allocation_method not in (*ALLOCATION_METHODS, "erc"):
+        raise _error(422, "validation_error", f"不支持的权重优化方法: {payload.allocation_method}")
+    _, close_matrix, symbols = load_aligned_data(
+        db, payload.symbols, payload.start_date, payload.end_date
+    )
+    returns = [
+        [0.0] + [(row[t] - row[t - 1]) / row[t - 1] for t in range(1, len(row))]
+        for row in close_matrix
+    ]
+    window = [r[-payload.window :] for r in returns]
+    corr = compute_correlation_matrix(window)
+    cov = compute_covariance_matrix(window, shrinkage=payload.shrinkage)
+    try:
+        if payload.allocation_method == "erc":
+            weights = equal_risk_contribution(symbols, cov)
+        else:
+            weights = solve_target_weights(
+                symbols,
+                window,
+                allocation_method=payload.allocation_method,
+                lookback_days=payload.window,
+                max_weight=payload.max_weight,
+                custom=payload.custom_weights,
+                shrinkage=payload.shrinkage,
+            )
+    except ValueError as exc:
+        raise _error(422, "validation_error", str(exc)) from exc
+    rc = compute_risk_contributions(symbols, weights, cov)
+    vol_daily = rc["portfolio_volatility"]
+    weighted_asset_vol = sum(
+        weights.get(s, 0.0) * (max(cov[i][i], 0.0) ** 0.5) for i, s in enumerate(symbols)
+    )
+    return {
+        "window": payload.window,
+        "symbols": symbols,
+        "allocation_method": payload.allocation_method,
+        "correlation_matrix": corr,
+        "weights": {s: round(weights.get(s, 0.0), 6) for s in symbols},
+        "risk_contributions": [
+            {
+                "symbol": symbols[i],
+                "weight": round(weights.get(symbols[i], 0.0), 6),
+                "mrc": rc["mrc"][i],
+                "rc": rc["rc"][i],
+                "rc_pct": rc["rc_pct"].get(symbols[i], 0.0),
+            }
+            for i in range(len(symbols))
+        ],
+        "portfolio_volatility": round(vol_daily * (252**0.5) * 100.0, 4),
+        "diversification_ratio": round(
+            weighted_asset_vol / vol_daily if vol_daily > 1e-12 else 1.0, 4
+        ),
+        "notice": PORTFOLIO_NOTE,
+    }
