@@ -131,6 +131,27 @@ AlphaPilot 采用「**低噪声深色终端 + 清爽浅色工作台**」双主�
 - 确认：破坏性动作（移除自选、删除预设、冲正）保持明确按钮/二次确认语义。
 - 通知：站内徽章计数；错误以卡片/通知文本清晰呈现 `code: message`。
 
+### 7.1 U23 动效系统（8 个开源动效库的适配落地）
+> 设计约束：**零新增运行时依赖**、不改变既有交互语义与 `data-testid`、不弯折/模糊数字文本、严格尊重 `prefers-reduced-motion`。
+
+统一缓动令牌（`globals.css` + `src/lib/motion.ts`，Bézier 求解器参考 `gre/bezier-easing` 的 Newton-Raphson + 二分回退）：
+
+| 令牌 | 曲线 | 时长 | 用途 | 借鉴库 |
+|------|------|------|------|--------|
+| `--ap-ease-snap` / `EASINGS.snap` | `cubic-bezier(0.2, 0, 0, 1)` | 160ms | 按压、主题图标、报价闪烁 | Bézier Easing / Animate UI |
+| `--ap-ease-layout` / `EASINGS.layout` | `cubic-bezier(0.22, 1, 0.36, 1)` | 240ms | `TabGroup` 共享胶囊滑动（FLIP） | Motion `layoutId` |
+| `--ap-ease-tick` / `EASINGS.tick` | `cubic-bezier(0.16, 1, 0.3, 1)` | 420ms | `RollingNumber` 逐位滚动 | NumberFlow |
+| `--ap-ease-reveal` / `EASINGS.reveal` | `cubic-bezier(0.22, 1, 0.36, 1)` | 280ms（45ms 错峰） | `/today` 卡片低幅入场 | React Bits |
+
+落地清单：
+- `TabGroup`（`Ui.tsx`）：单一绝对定位胶囊 + `transform/width` 过渡，替代逐按钮背景跳变；`aria-selected` 与键盘语义不变。
+- `RollingNumber`（`Ui.tsx` `StatCard` 与 `/today` 关键数字）：仅变化数字位垂直滚入，真实文本节点始终为最终值（`tabular-nums` 与测试/读屏零回归）；首屏与 reduced-motion 不动画。
+- 按钮完成态（`TodayCockpit` 一键推送、`PeriodicReportCard` 一键复制）：`ap-press` 按压 + `ap-pop` 勾选回弹，900ms 后复原。
+- `CommandPalette`：`.ap-glass` 克制玻璃层（blur 20px + saturate 140% + 指针高光）+ 240ms 入场，**不使用透镜折射避免弯折文字**。
+- 顶栏主题图标：`ap-theme-icon` 160ms 微旋。
+
+选型排除：`dnd-kit` 需后端持久化排序字段，否则自选重排在刷新后丢失产生误导；`liquid-glass-react` SVG 折射在 Safari/Firefox 部分支持且影响数据可读性；Animate UI / React Bits 全量原语需引入 Radix/Motion 重型栈，与 §8「不引入重型 UI 库」冲突。
+
 ---
 
 ## 8. 可访问性与响应式检查清单

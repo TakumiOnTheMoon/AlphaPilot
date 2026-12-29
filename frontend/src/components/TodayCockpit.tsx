@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ApiError,
   postCorrelationRisk,
@@ -15,8 +15,10 @@ import {
   type RebalancePlanResponse,
 } from "@/lib/api";
 import { regimeLabel } from "@/components/RegimeRibbon";
+import RollingNumber from "@/components/RollingNumber";
 import useUserPreferences from "@/hooks/useUserPreferences";
 import useGuestLock from "@/hooks/useGuestLock";
+import { DURATIONS_MS } from "@/lib/motion";
 
 const PRESET_KEY = "alphapilot.portfolio_studio.presets";
 const DEEP_LINK_CLASS = "text-[11px] text-slate-500 underline hover:text-slate-700 dark:hover:text-slate-300";
@@ -66,8 +68,14 @@ export default function TodayCockpit() {
   const [loading, setLoading] = useState(true);
   const [pushNotice, setPushNotice] = useState<string | null>(null);
   const [pushError, setPushError] = useState<string | null>(null);
+  const [pushed, setPushed] = useState(false);
+  const pushTimer = useRef<number | null>(null);
   const prefs = useUserPreferences();
   const { locked } = useGuestLock();
+
+  useEffect(() => () => {
+    if (pushTimer.current !== null) window.clearTimeout(pushTimer.current);
+  }, []);
 
   const load = useCallback(async () => {
     if (locked === true || locked === null) return;
@@ -119,6 +127,9 @@ export default function TodayCockpit() {
         markdown_body: digest.markdown_summary,
       });
       setPushNotice("已推送至已启用渠道");
+      setPushed(true);
+      if (pushTimer.current !== null) window.clearTimeout(pushTimer.current);
+      pushTimer.current = window.setTimeout(() => setPushed(false), DURATIONS_MS.success);
     } catch (err) {
       setPushError(errText(err));
     }
@@ -147,14 +158,14 @@ export default function TodayCockpit() {
       )}
 
       {/* F21: top market regime badge + duration */}
-      <section data-testid="today-regime-card" className={`${CARD_CLASS} flex flex-wrap items-center gap-3`}>
+      <section data-testid="today-regime-card" className={`${CARD_CLASS} ap-reveal flex flex-wrap items-center gap-3`} style={{ "--ap-reveal-index": 0 } as React.CSSProperties}>
         <div className="flex items-center gap-2">
           <span className="text-xs text-slate-500">市场环境</span>
           <span data-testid="today-regime-badge" className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs text-emerald-700 dark:text-emerald-300">
             {errors.regime ? "暂无数据" : regimeLabel(regime?.current_regime)}
           </span>
           <span data-testid="today-regime-days" className="text-xs tabular-nums text-slate-500">
-            {regimeDays !== null ? `持续 ${regimeDays} 个交易日` : "—"}
+            {regimeDays !== null ? <>持续 <RollingNumber value={regimeDays} /> 个交易日</> : "—"}
           </span>
         </div>
         {errors.regime && <span className="text-[11px] text-amber-600">局部降级：{errors.regime}</span>}
@@ -163,7 +174,7 @@ export default function TodayCockpit() {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* F19: left main card — drift alerts & BUY/SELL counts */}
-        <section data-testid="today-rebalance-card" className={CARD_CLASS}>
+        <section data-testid="today-rebalance-card" className={`${CARD_CLASS} ap-reveal`} style={{ "--ap-reveal-index": 1 } as React.CSSProperties}>
           <div className="mb-3 flex items-center gap-2">
             <h2 className="text-sm font-medium">偏离预警 &amp; 今日调仓</h2>
             <Link href="/portfolio?view=studio" data-testid="today-rebalance-link" className={`${DEEP_LINK_CLASS} ml-auto`}>调仓计划 →</Link>
@@ -178,17 +189,17 @@ export default function TodayCockpit() {
             <div className="space-y-2 text-xs tabular-nums">
               <p className="text-slate-500">预设：{preset.name}（{preset.symbols.length} 只标的）</p>
               <div className="flex flex-wrap gap-3">
-                <span className="rounded bg-emerald-500/10 px-2 py-1 text-emerald-700 dark:text-emerald-300">BUY {buyCount} 笔</span>
-                <span className="rounded bg-rose-500/10 px-2 py-1 text-rose-700 dark:text-rose-300">SELL {sellCount} 笔</span>
-                <span className="text-slate-500">预计费用 {plan.summary.total_estimated_cost.toFixed(2)}</span>
+                <span className="rounded bg-emerald-500/10 px-2 py-1 text-emerald-700 dark:text-emerald-300">BUY <RollingNumber value={buyCount} /> 笔</span>
+                <span className="rounded bg-rose-500/10 px-2 py-1 text-rose-700 dark:text-rose-300">SELL <RollingNumber value={sellCount} /> 笔</span>
+                <span className="text-slate-500">预计费用 <RollingNumber value={plan.summary.total_estimated_cost.toFixed(2)} /></span>
               </div>
-              <p className="text-slate-500">总换手率 {(plan.summary.total_turnover * 100).toFixed(2)}% · 预计剩余现金 {plan.summary.projected_cash.toFixed(2)}</p>
+              <p className="text-slate-500">总换手率 <RollingNumber value={(plan.summary.total_turnover * 100).toFixed(2)} />% · 预计剩余现金 {plan.summary.projected_cash.toFixed(2)}</p>
             </div>
           ) : <p className="text-xs text-slate-500">{loading ? "计算中…" : "暂无调仓计划"}</p>}
         </section>
 
         {/* F22: right main card — risk concentration Top 4 + diversification ratio */}
-        <section data-testid="today-risk-card" className={CARD_CLASS}>
+        <section data-testid="today-risk-card" className={`${CARD_CLASS} ap-reveal`} style={{ "--ap-reveal-index": 2 } as React.CSSProperties}>
           <div className="mb-3 flex items-center gap-2">
             <h2 className="text-sm font-medium">风险集中度 Top 4</h2>
             <Link href="/portfolio?view=studio" data-testid="today-risk-link" className={`${DEEP_LINK_CLASS} ml-auto`}>风险平价 →</Link>
@@ -197,7 +208,7 @@ export default function TodayCockpit() {
             <p className="text-xs text-amber-600">局部降级：{errors.risk}</p>
           ) : risk ? (
             <div className="space-y-2 text-xs tabular-nums">
-              <p className="text-slate-500">分散化比率 {risk.diversification_ratio.toFixed(3)} · 年化波动率 {risk.portfolio_volatility.toFixed(2)}%</p>
+              <p className="text-slate-500">分散化比率 <RollingNumber value={risk.diversification_ratio.toFixed(3)} /> · 年化波动率 <RollingNumber value={risk.portfolio_volatility.toFixed(2)} />%</p>
               {rankRisk.map((item) => (
                 <div key={item.symbol} className="flex items-center gap-2">
                   <span className="w-16 shrink-0 text-slate-500">{item.symbol}</span>
@@ -216,7 +227,7 @@ export default function TodayCockpit() {
       </div>
 
       {/* F13 + F23: bottom wide digest card */}
-      <section data-testid="today-digest-card" className={CARD_CLASS}>
+      <section data-testid="today-digest-card" className={`${CARD_CLASS} ap-reveal`} style={{ "--ap-reveal-index": 3 } as React.CSSProperties}>
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <h2 className="text-sm font-medium">今日巡检摘要</h2>
           <Link href="/screener" data-testid="today-screener-link" className={DEEP_LINK_CLASS}>多因子选股 →</Link>
@@ -224,11 +235,21 @@ export default function TodayCockpit() {
           <button
             type="button"
             data-testid="today-push-digest"
+            data-pushed={pushed ? "true" : "false"}
             disabled={!digest}
             onClick={() => void onPushDigest()}
-            className="ml-auto rounded border border-slate-300 px-2.5 py-1 text-xs disabled:opacity-40 dark:border-white/10"
+            className="ap-press ml-auto rounded border border-slate-300 px-2.5 py-1 text-xs disabled:opacity-40 dark:border-white/10"
           >
-            一键推送
+            {pushed ? (
+              <span className="ap-pop inline-flex items-center gap-1" data-testid="today-push-done">
+                <svg aria-hidden="true" viewBox="0 0 16 16" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="m3 8 3.5 3.5L13 5" />
+                </svg>
+                已推送
+              </span>
+            ) : (
+              "一键推送"
+            )}
           </button>
         </div>
         {errors.digest ? (

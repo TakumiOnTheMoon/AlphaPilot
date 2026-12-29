@@ -117,6 +117,8 @@ describe("Today Cockpit", () => {
 
     fireEvent.click(screen.getByTestId("today-push-digest"));
     await waitFor(() => expect(screen.getByText("已推送至已启用渠道")).toBeInTheDocument());
+    expect(screen.getByTestId("today-push-digest")).toHaveAttribute("data-pushed", "true");
+    expect(screen.getByTestId("today-push-done")).toBeInTheDocument();
   });
 
   it("degrades only the failing card", async () => {

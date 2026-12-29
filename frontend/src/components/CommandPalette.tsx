@@ -209,7 +209,14 @@ export default function CommandPalette() {
         className="absolute inset-0 bg-slate-950/55 backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
         onClick={close}
       />
-      <div className="relative w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#131722]">
+      <div
+        className="relative w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white/90 shadow-2xl ap-glass ap-palette-enter dark:border-white/10 dark:bg-[#131722]/90"
+        onMouseMove={(event) => {
+          const rect = event.currentTarget.getBoundingClientRect();
+          event.currentTarget.style.setProperty("--ap-glass-x", `${event.clientX - rect.left}px`);
+          event.currentTarget.style.setProperty("--ap-glass-y", `${event.clientY - rect.top}px`);
+        }}
+      >
         <div className="flex items-center gap-2 border-b border-slate-200 px-3.5 py-3 dark:border-white/10">
           <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 text-slate-400" fill="none" stroke="currentColor" strokeWidth="1.8">
             <circle cx="11" cy="11" r="7" />

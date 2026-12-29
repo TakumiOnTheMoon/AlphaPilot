@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { DURATIONS_MS } from "@/lib/motion";
 import {
   ApiError,
   exportPeriodicReportMd,
@@ -20,6 +21,12 @@ export default function PeriodicReportCard() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const copyTimer = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+  }, []);
 
   const load = useCallback(async (p: "weekly" | "monthly") => {
     setBusy(true);
@@ -42,6 +49,9 @@ export default function PeriodicReportCard() {
     try {
       await navigator.clipboard?.writeText(report.markdown_report);
       setNotice("已复制 Markdown 复盘报告");
+      setCopied(true);
+      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => setCopied(false), DURATIONS_MS.success);
     } catch {
       setError("复制失败，请使用下载");
     }
@@ -101,13 +111,29 @@ export default function PeriodicReportCard() {
           ))}
         </div>
         <div className="ml-auto flex flex-wrap gap-1.5 text-xs">
-          <button type="button" data-testid="periodic-copy" disabled={busy || !report} onClick={() => void onCopy()} className="rounded border border-slate-300 px-2 py-1 disabled:opacity-40 dark:border-white/10">
-            一键复制
+          <button
+            type="button"
+            data-testid="periodic-copy"
+            data-copied={copied ? "true" : "false"}
+            disabled={busy || !report}
+            onClick={() => void onCopy()}
+            className="ap-press rounded border border-slate-300 px-2 py-1 disabled:opacity-40 dark:border-white/10"
+          >
+            {copied ? (
+              <span className="ap-pop inline-flex items-center gap-1" data-testid="periodic-copy-done">
+                <svg aria-hidden="true" viewBox="0 0 16 16" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="m3 8 3.5 3.5L13 5" />
+                </svg>
+                已复制
+              </span>
+            ) : (
+              "一键复制"
+            )}
           </button>
-          <button type="button" data-testid="periodic-download" disabled={busy || !report} onClick={() => void onDownload()} className="rounded border border-slate-300 px-2 py-1 disabled:opacity-40 dark:border-white/10">
+          <button type="button" data-testid="periodic-download" disabled={busy || !report} onClick={() => void onDownload()} className="ap-press rounded border border-slate-300 px-2 py-1 disabled:opacity-40 dark:border-white/10">
             下载 .md
           </button>
-          <button type="button" data-testid="periodic-push" disabled={busy || !report} onClick={() => void onPush()} className="rounded border border-slate-300 px-2 py-1 disabled:opacity-40 dark:border-white/10">
+          <button type="button" data-testid="periodic-push" disabled={busy || !report} onClick={() => void onPush()} className="ap-press rounded border border-slate-300 px-2 py-1 disabled:opacity-40 dark:border-white/10">
             推送到已启用渠道
           </button>
         </div>

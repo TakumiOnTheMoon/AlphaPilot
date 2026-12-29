@@ -43,6 +43,8 @@ describe("U18 periodic review report card", () => {
 
     fireEvent.click(screen.getByTestId("periodic-copy"));
     await waitFor(() => expect(writeText).toHaveBeenCalled());
+    expect(screen.getByTestId("periodic-copy")).toHaveAttribute("data-copied", "true");
+    expect(screen.getByTestId("periodic-copy-done")).toBeInTheDocument();
     fireEvent.click(screen.getByTestId("periodic-download"));
     await waitFor(() => expect(screen.getByTestId("periodic-notice")).toHaveTextContent("已下载"));
     fireEvent.click(screen.getByTestId("periodic-push"));

@@ -1,15 +1,16 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import RollingNumber from "@/components/RollingNumber";
 
 export const surfaceClass =
   "rounded-xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-[#131722]";
 export const inputClass =
   "w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 outline-none transition-colors placeholder:text-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-100";
 export const primaryButtonClass =
-  "rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-40 dark:bg-white dark:text-slate-900";
+  "ap-press rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-40 dark:bg-white dark:text-slate-900";
 export const secondaryButtonClass =
-  "rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-600 transition-colors hover:bg-slate-100 disabled:opacity-40 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/[0.06]";
+  "ap-press rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100 disabled:opacity-40 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/[0.06]";
 
 export function Card({
   children,
@@ -91,7 +92,13 @@ export function StatCard({
   return (
     <div className={`${surfaceClass} px-4 py-3`}>
       <div className="text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">{label}</div>
-      <div className={`mt-1 truncate text-xl font-semibold tabular-nums ${toneClass}`}>{value}</div>
+      <div className={`mt-1 truncate text-xl font-semibold tabular-nums ${toneClass}`}>
+        {typeof value === "number" || typeof value === "string" ? (
+          <RollingNumber value={value} />
+        ) : (
+          value
+        )}
+      </div>
       {hint && <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{hint}</div>}
     </div>
   );
@@ -108,25 +115,68 @@ export function TabGroup<T extends string>({
   onChange: (key: T) => void;
   ariaLabel?: string;
 }) {
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const buttonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [pill, setPill] = useState<{ left: number; top: number; width: number; height: number } | null>(
+    null,
+  );
+
+  // Motion-inspired FLIP measurement: animate one shared pill via transform/width
+  // on the --ap-ease-layout curve instead of per-button background jumps.
+  useEffect(() => {
+    const measure = () => {
+      const btn = buttonRefs.current[value];
+      if (!btn) return;
+      setPill({
+        left: btn.offsetLeft,
+        top: btn.offsetTop,
+        width: btn.offsetWidth,
+        height: btn.offsetHeight,
+      });
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    if (listRef.current) observer.observe(listRef.current);
+    return () => observer.disconnect();
+  }, [value, tabs]);
+
   return (
     <div
+      ref={listRef}
       role="tablist"
       aria-label={ariaLabel}
-      className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-slate-100/70 p-1 dark:border-white/10 dark:bg-white/[0.04]"
+      className="relative inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-slate-100/70 p-1 dark:border-white/10 dark:bg-white/[0.04]"
     >
+      {pill && pill.width > 0 && (
+        <span
+          aria-hidden="true"
+          data-testid="tab-active-pill"
+          className="ap-tab-indicator pointer-events-none absolute rounded-lg bg-white shadow-sm dark:bg-white/10"
+          style={{
+            transform: `translateX(${pill.left}px)`,
+            top: `${pill.top}px`,
+            width: `${pill.width}px`,
+            height: `${pill.height}px`,
+          }}
+        />
+      )}
       {tabs.map((tab) => {
         const active = tab.key === value;
         return (
           <button
             key={tab.key}
+            ref={(el) => {
+              buttonRefs.current[tab.key] = el;
+            }}
             type="button"
             role="tab"
             aria-selected={active}
             data-testid={`tab-${tab.key}`}
             onClick={() => onChange(tab.key)}
-            className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+            className={`relative z-10 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
               active
-                ? "bg-white text-slate-900 shadow-sm dark:bg-white/10 dark:text-white"
+                ? "text-slate-900 dark:text-white"
                 : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
             }`}
           >
