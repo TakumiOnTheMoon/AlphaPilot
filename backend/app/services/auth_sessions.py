@@ -22,6 +22,8 @@ AUDIT_EVENT_TYPES = frozenset(
         "totp_verified",
         "logout",
         "session_revoked",
+        "user_created",
+        "user_updated",
     }
 )
 LAST_SEEN_TOUCH_SECONDS = 60

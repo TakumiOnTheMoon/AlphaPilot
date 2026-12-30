@@ -21,6 +21,7 @@ import {
   type TotpSetup,
   type TotpStatus,
 } from "@/lib/api";
+import UserManagementPanel from "@/components/settings/UserManagementPanel";
 import { createPasskeyCredential, isPasskeySupported } from "@/lib/webauthn-browser";
 import { formatDateTime } from "@/lib/format";
 
@@ -31,6 +32,8 @@ const AUDIT_EVENT_LABELS: Record<string, string> = {
   totp_verified: "2FA 验证通过",
   logout: "退出登录",
   session_revoked: "会话吊销",
+  user_created: "创建用户",
+  user_updated: "更新用户",
 };
 
 function errText(err: unknown): string {
@@ -570,6 +573,8 @@ export default function SecuritySettingsPage() {
           </div>
         )}
       </section>
+
+      <UserManagementPanel />
     </main>
   );
 }

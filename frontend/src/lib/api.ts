@@ -2423,6 +2423,57 @@ export function fetchAuthAuditLogs(limit = 30): Promise<AuthAuditLogListResponse
   return getJson<AuthAuditLogListResponse>(`/api/v1/auth/audit-logs?limit=${limit}`);
 }
 
+// ---- Admin-only multi-user management ----
+
+export interface ManagedUser {
+  id: number;
+  username: string;
+  role: "admin" | "viewer" | string;
+  is_active: boolean;
+  totp_enabled: boolean;
+  recovery_codes_remaining: number;
+  passkey_count: number;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface ManagedUserListResponse {
+  items: ManagedUser[];
+  total: number;
+}
+
+export interface CreateUserPayload {
+  username: string;
+  password?: string;
+  role?: "admin" | "viewer";
+  is_active?: boolean;
+}
+
+export interface UpdateUserPayload {
+  username?: string;
+  password?: string;
+  role?: "admin" | "viewer";
+  is_active?: boolean;
+}
+
+export interface CreateUserResponse {
+  user: ManagedUser;
+  generated_password: string | null;
+  notice: string;
+}
+
+export function fetchManagedUsers(): Promise<ManagedUserListResponse> {
+  return getJson<ManagedUserListResponse>("/api/v1/auth/users");
+}
+
+export function createManagedUser(payload: CreateUserPayload): Promise<CreateUserResponse> {
+  return postJson<CreateUserResponse>("/api/v1/auth/users", payload);
+}
+
+export function updateManagedUser(userId: number, payload: UpdateUserPayload): Promise<ManagedUser> {
+  return patchJson<ManagedUser>(`/api/v1/auth/users/${userId}`, payload);
+}
+
 // ---- Phase V Stage 3: local database health check ----
 
 export interface SystemDataHealthResponse {
