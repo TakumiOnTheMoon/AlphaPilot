@@ -46,6 +46,7 @@ export default function CommandPalette() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
+  const [inputFocused, setInputFocused] = useState(false);
   const [stocks, setStocks] = useState<MarketSearchItem[]>([]);
   const [presets, setPresets] = useState<StrategyPreset[]>([]);
   const [digest, setDigest] = useState<DailyDigest | null>(null);
@@ -217,7 +218,7 @@ export default function CommandPalette() {
           event.currentTarget.style.setProperty("--ap-glass-y", `${event.clientY - rect.top}px`);
         }}
       >
-        <div className="ap-glow-ring rounded-t-2xl border-0">
+        <div data-active={inputFocused ? "true" : undefined} className="ap-glow-ring rounded-t-2xl border-0">
           <div className="flex items-center gap-2 rounded-t-[15px] px-3.5 py-3">
             <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 text-slate-400" fill="none" stroke="currentColor" strokeWidth="1.8">
               <circle cx="11" cy="11" r="7" />
@@ -228,6 +229,8 @@ export default function CommandPalette() {
               data-testid="command-input"
               aria-label="命令搜索与快速跳转"
               value={query}
+              onFocus={() => setInputFocused(true)}
+              onBlur={() => setInputFocused(false)}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={onInputKeyDown}
               placeholder="搜索股票代码/名称，或跳转页面…"

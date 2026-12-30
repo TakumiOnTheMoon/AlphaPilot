@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import FactorRadarChart, { type RadarAxis } from "@/components/FactorRadarChart";
 import {
   ApiError,
   fetchAnalyticsSnapshotDiff,
@@ -88,6 +89,32 @@ export default function SymbolAnalyticsCard({ securityId }: { securityId: number
   }
 
   const m = latest?.metrics_json;
+  const clampRadar = (v: number | null | undefined) =>
+    typeof v === "number" && Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 0;
+  const radarAxes: RadarAxis[] = m
+    ? [
+        { key: "trend", label: "趋势评分", value: clampRadar(m.trend_score), raw: fmt(m.trend_score) },
+        {
+          key: "sharpe",
+          label: "夏普映射",
+          value: clampRadar(m.sharpe_ratio === null || m.sharpe_ratio === undefined ? null : ((m.sharpe_ratio + 2) / 4) * 100),
+          raw: fmt(m.sharpe_ratio),
+        },
+        {
+          key: "vol",
+          label: "波动控制",
+          value: clampRadar(m.annualized_volatility_pct === null || m.annualized_volatility_pct === undefined ? null : 100 - m.annualized_volatility_pct),
+          raw: fmtPct(m.annualized_volatility_pct),
+        },
+        { key: "rsi", label: "RSI(14)", value: clampRadar(m.rsi_14), raw: fmt(m.rsi_14) },
+        {
+          key: "bollinger",
+          label: "布林位置",
+          value: clampRadar(m.bollinger_position === null || m.bollinger_position === undefined ? null : m.bollinger_position * 100),
+          raw: fmt(m.bollinger_position, 3),
+        },
+      ]
+    : [];
   const items = history?.items ?? [];
   const trendSeries = useMemo(
     () =>
@@ -192,6 +219,18 @@ export default function SymbolAnalyticsCard({ securityId }: { securityId: number
           {latest?.notice && (
             <p className="mt-2 text-[11px] text-slate-500">{latest.notice}</p>
           )}
+          <div className="mt-3 flex flex-wrap items-center gap-4">
+            <FactorRadarChart
+              axes={radarAxes}
+              score={m.trend_score}
+              title="五维分析快照"
+              data-testid="analytics-factor-radar"
+            />
+            <p className="max-w-xs text-[11px] text-slate-500">
+              五维研究视图由本地快照指标归一化映射（夏普按 [-2, 2] 映射至 0~100，波动控制 = 100 − 年化波动率%），
+              仅作形态对比，非预测或买卖建议。
+            </p>
+          </div>
         </>
       ) : (
         !loading && (

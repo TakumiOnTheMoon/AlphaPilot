@@ -12,6 +12,7 @@ import BenchmarkCompareCard from "@/components/BenchmarkCompareCard";
 import BoardWeightChart from "@/components/BoardWeightChart";
 import CorrelationCard from "@/components/CorrelationCard";
 import CsvImportPanel from "@/components/CsvImportPanel";
+import DonutSpotlight from "@/components/DonutSpotlight";
 import IndustryWeightChart from "@/components/IndustryWeightChart";
 import JournalStatsCard from "@/components/JournalStatsCard";
 import PortfolioRiskCard from "@/components/PortfolioRiskCard";
@@ -592,6 +593,23 @@ export default function PortfolioPage() {
                 </tbody>
               </table>
             </div>
+          )}
+
+          {portfolio.positions.length > 0 && (
+            <section className="mb-4 rounded-xl border border-slate-200 p-4 dark:border-white/10">
+              <h2 className="mb-2 text-base font-medium">持仓分布聚光</h2>
+              <DonutSpotlight
+                data-testid="portfolio-donut-spotlight"
+                segments={portfolio.positions.map((p) => ({
+                  key: String(p.security_id),
+                  label: `${p.code} ${p.name}`,
+                  value: p.market_value ?? 0,
+                  amount: p.market_value ?? 0,
+                }))}
+                totalLabel="持仓市值"
+                formatAmount={(v) => formatMoney(v)}
+              />
+            </section>
           )}
 
           {attribution && (

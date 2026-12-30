@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DURATIONS_MS } from "@/lib/motion";
+import InlineActionBar from "@/components/InlineActionBar";
 import { MorphPill } from "@/components/Ui";
 import {
   ApiError,
@@ -106,7 +107,12 @@ export default function PeriodicReportCard() {
             { key: "monthly", label: "月报", testId: "periodic-report-monthly" },
           ]}
         />
-        <div className="ml-auto flex flex-wrap gap-1.5 text-xs">
+        <InlineActionBar
+          completed={copied}
+          ariaLabel="复盘报告快捷操作"
+          data-testid="periodic-action-bar"
+          className="ml-auto"
+        >
           <button
             type="button"
             data-testid="periodic-copy"
@@ -132,7 +138,7 @@ export default function PeriodicReportCard() {
           <button type="button" data-testid="periodic-push" disabled={busy || !report} onClick={() => void onPush()} className="ap-press rounded border border-slate-300 px-2 py-1 disabled:opacity-40 dark:border-white/10">
             推送到已启用渠道
           </button>
-        </div>
+        </InlineActionBar>
       </div>
       <pre
         data-testid="periodic-report-preview"

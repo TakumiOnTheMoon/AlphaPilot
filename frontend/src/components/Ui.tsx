@@ -175,7 +175,7 @@ export function TabGroup<T extends string>({
           data-testid="tab-active-pill"
           data-accent-glow={accentGlow ? "true" : undefined}
           data-reduced-motion={reduced ? "true" : undefined}
-          className="ap-tab-indicator ap-pill-surface pointer-events-none absolute rounded-lg"
+          className="ap-tab-indicator ap-pill-surface ap-glass-pill ap-island-shadow pointer-events-none absolute rounded-lg"
           style={{
             transform: `translateX(${pill.left}px)`,
             top: `${pill.top}px`,
@@ -250,7 +250,7 @@ export function MorphPill<T extends string>({
           data-testid="morph-pill-indicator"
           data-accent-glow={accentGlow ? "true" : undefined}
           data-reduced-motion={reduced ? "true" : undefined}
-          className="ap-tab-indicator ap-pill-surface pointer-events-none absolute rounded-full"
+          className="ap-tab-indicator ap-pill-surface ap-glass-pill ap-island-shadow pointer-events-none absolute rounded-full"
           style={{
             transform: `translateX(${pill.left}px)`,
             top: `${pill.top}px`,

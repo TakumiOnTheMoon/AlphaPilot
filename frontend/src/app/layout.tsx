@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import AuthGate from "@/components/AuthGate";
 import CommandPalette from "@/components/CommandPalette";
 import { Nav } from "@/components/Nav";
+import StatusIsland from "@/components/StatusIsland";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import "./globals.css";
 
@@ -22,6 +23,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-screen bg-[var(--ap-bg)] text-[var(--ap-fg)] antialiased">
         <ThemeProvider>
           <Nav />
+          <StatusIsland />
           <CommandPalette />
           <div className="min-h-[calc(100vh-3.5rem)] lg:pl-60">
             <AuthGate>{children}</AuthGate>

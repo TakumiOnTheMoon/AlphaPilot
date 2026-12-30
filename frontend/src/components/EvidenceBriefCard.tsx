@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import ThinkingPill, { type ThinkingStep } from "@/components/ThinkingPill";
+import InlineActionBar from "@/components/InlineActionBar";
+import LiquidStepper, { type LiquidStep } from "@/components/LiquidStepper";
 import { ErrorState, QualityBadge } from "@/components/StateViews";
 import { ApiError, createAiBrief, type ResearchBrief } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
@@ -33,7 +34,7 @@ export function EvidenceBriefCard({ securityId, asOf }: { securityId: number; as
     }
   }
 
-  const briefSteps: ThinkingStep[] = [
+  const briefSteps: LiquidStep[] = [
     { key: "as-of", label: "校验 as_of 时间点", state: "done" },
     { key: "evidence", label: "汇总本地证据链", state: loading ? "active" : "done" },
     { key: "brief", label: "整理结论与证据引用", state: loading ? "pending" : "done" },
@@ -75,7 +76,7 @@ export function EvidenceBriefCard({ securityId, asOf }: { securityId: number; as
 
       {(loading || brief) && (
         <div className="mb-3">
-          <ThinkingPill
+          <LiquidStepper
             status={loading ? "running" : "done"}
             label="正在汇总证据链…"
             steps={briefSteps}
@@ -94,6 +95,28 @@ export function EvidenceBriefCard({ securityId, asOf }: { securityId: number; as
           <p className="mt-1 font-mono text-xs text-slate-500">
             {brief.provider} · {brief.model} · {brief.prompt_version} · {brief.data_snapshot}
           </p>
+          <div className="mt-3">
+            <InlineActionBar
+              ariaLabel="研究简报快捷操作"
+              data-testid="brief-action-bar"
+              actions={[
+                {
+                  key: "copy",
+                  label: "复制摘要",
+                  doneLabel: "已复制",
+                  onRun: async () => {
+                    await navigator.clipboard?.writeText(brief.summary);
+                  },
+                },
+                {
+                  key: "regenerate",
+                  label: "重新生成",
+                  doneLabel: "已更新",
+                  onRun: () => generate(),
+                },
+              ]}
+            />
+          </div>
 
           <h3 className="mt-4 text-sm font-semibold">结论与证据引用</h3>
           {brief.statements.length === 0 ? (

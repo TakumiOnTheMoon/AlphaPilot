@@ -17,7 +17,8 @@ import StrategyBlendPanel from "@/components/StrategyBlendPanel";
 import StrategyMixPanel from "@/components/StrategyMixPanel";
 import ReturnDistributionChart from "@/components/ReturnDistributionChart";
 import TopDrawdownsTable from "@/components/TopDrawdownsTable";
-import { EmptyState, ErrorState, LoadingState } from "@/components/StateViews";
+import LiquidStepper from "@/components/LiquidStepper";
+import { EmptyState, ErrorState } from "@/components/StateViews";
 import {
   ApiError,
   createBacktestRun,
@@ -519,7 +520,18 @@ export default function BacktestPage() {
         T 日收盘产生信号、T+1 日开盘价成交，计入手续费与滑点；按 disclosed_at 防未来函数，跳过质量异常 bar。仅历史模拟，不构成投资建议，不写真实账本、不接入券商交易。
       </p>
 
-      {state === "loading" && <LoadingState />}
+      {state === "loading" && (
+        <LiquidStepper
+          status="running"
+          label="正在加载回测策略与历史记录…"
+          steps={[
+            { key: "strategies", label: "读取策略白名单", state: "done" },
+            { key: "runs", label: "汇总历史回测", state: "active" },
+          ]}
+          data-testid="backtest-stepper"
+          className="mb-4"
+        />
+      )}
       {state === "error" && <ErrorState message={error ?? "unknown"} onRetry={() => void load()} />}
 
       {state === "ok" && (

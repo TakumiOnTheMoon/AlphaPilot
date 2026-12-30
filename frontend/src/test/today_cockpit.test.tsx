@@ -98,7 +98,7 @@ describe("Today Cockpit", () => {
     render(<TodayCockpit />);
 
     await waitFor(() => expect(screen.getByTestId("today-regime-badge")).toHaveTextContent("低波上涨"));
-    expect(screen.getByTestId("today-thinking-pill")).toHaveClass("ap-pill-surface");
+    expect(screen.getByTestId("today-thinking-pill")).toHaveClass("ap-glass-pill");
     expect(screen.getByTestId("today-thinking-pill-status")).toBeInTheDocument();
     expect(
       ["/research/regime/analyze", "/portfolio/rebalance/plan", "/portfolio/correlation-risk", "/research/digest/preview"].every((p) =>

@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import FactorLabPanel from "@/components/FactorLabPanel";
-import { EmptyState, ErrorState, LoadingState, QualityBadge } from "@/components/StateViews";
+import FactorRadarChart, { type RadarAxis } from "@/components/FactorRadarChart";
+import LeaderboardFlip from "@/components/LeaderboardFlip";
+import LiquidStepper from "@/components/LiquidStepper";
+import { EmptyState, ErrorState, QualityBadge } from "@/components/StateViews";
 import {
   ApiError,
   FACTOR_LABELS,
@@ -316,6 +319,15 @@ export default function ScreenerPage() {
   }
 
   const weightSum = FACTOR_NAMES.reduce((sum, name) => sum + weights[name], 0);
+  const radarAxes: RadarAxis[] = [
+    ...FACTOR_NAMES.map((name) => ({
+      key: name,
+      label: FACTOR_LABELS[name],
+      value: weightSum > 0 ? (weights[name] / weightSum) * 100 : 0,
+      raw: weightSum > 0 ? `${((weights[name] / weightSum) * 100).toFixed(1)}%` : "0%",
+    })),
+    { key: "composite", label: "综合", value: 100, raw: "归一化 100%" },
+  ];
 
   async function onAddToWatchlist(item: ScreenerItem) {
     setNotice(null);
@@ -549,6 +561,14 @@ export default function ScreenerPage() {
               </label>
             ))}
           </div>
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-4">
+            <FactorRadarChart
+              axes={radarAxes}
+              score={100}
+              title="权重雷达"
+              data-testid="screener-factor-radar"
+            />
+          </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <button
@@ -638,7 +658,19 @@ export default function ScreenerPage() {
           )}
         </div>
       </section>
-      {state === "loading" && <LoadingState />}
+      {state === "loading" && (
+        <LiquidStepper
+          status="running"
+          label="正在计算多因子排名…"
+          steps={[
+            { key: "load", label: "读取标准化日线", state: "done" },
+            { key: "score", label: "计算横截面因子分", state: "active" },
+            { key: "rank", label: "按权重重排榜单", state: "pending" },
+          ]}
+          data-testid="screener-stepper"
+          className="mb-3"
+        />
+      )}
       {state === "error" && <ErrorState message={error ?? "unknown"} onRetry={() => void onSearch()} />}
 
       {state === "ok" && data && (
@@ -701,10 +733,15 @@ export default function ScreenerPage() {
                     <th className="px-3 py-2 text-right">操作</th>
                   </tr>
                 </thead>
-                <tbody>
+                <LeaderboardFlip
+                  as="tbody"
+                  orderKey={data.items.map((it) => it.security_id).join(",")}
+                  data-testid="screener-leaderboard"
+                >
                   {data.items.map((it) => (
                     <tr
                       key={it.security_id}
+                      data-flip-key={String(it.security_id)}
                       data-testid={`screener-row-${it.security_id}`}
                       className="border-t border-slate-100 dark:border-white/[0.06]"
                     >
@@ -792,7 +829,7 @@ export default function ScreenerPage() {
                       </td>
                     </tr>
                   ))}
-                </tbody>
+                </LeaderboardFlip>
               </table>
             </div>
             </>
@@ -850,7 +887,7 @@ function ScoreBadge({ item, delta = 0 }: { item: ScreenerScoreItem; delta?: numb
       {Math.abs(delta) >= 0.01 && (
         <span
           data-testid={`score-delta-${item.security_id}`}
-          className={`ml-1 text-[10px] tabular-nums ${
+          className={`ap-glass-pill ml-1 text-[10px] tabular-nums ${
             delta > 0
               ? "text-red-600 dark:text-red-400"
               : "text-emerald-600 dark:text-emerald-400"

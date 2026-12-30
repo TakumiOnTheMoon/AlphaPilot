@@ -15,8 +15,9 @@ import {
   type RebalancePlanResponse,
 } from "@/lib/api";
 import { regimeLabel } from "@/components/RegimeRibbon";
+import LiquidStepper, { type LiquidStep } from "@/components/LiquidStepper";
 import RollingNumber from "@/components/RollingNumber";
-import ThinkingPill, { type ThinkingStepState } from "@/components/ThinkingPill";
+import SplitFlapValue from "@/components/SplitFlapValue";
 import useUserPreferences from "@/hooks/useUserPreferences";
 import useGuestLock from "@/hooks/useGuestLock";
 import { DURATIONS_MS } from "@/lib/motion";
@@ -73,7 +74,7 @@ export default function TodayCockpit() {
   const [digest, setDigest] = useState<DigestPreviewData | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
-  const [stepStates, setStepStates] = useState<Record<string, ThinkingStepState>>({});
+  const [stepStates, setStepStates] = useState<Record<string, LiquidStep["state"]>>({});
   const [loadElapsedMs, setLoadElapsedMs] = useState<number | null>(null);
   const loadStartedRef = useRef<number>(0);
   const [pushNotice, setPushNotice] = useState<string | null>(null);
@@ -186,7 +187,7 @@ export default function TodayCockpit() {
         </p>
       )}
       {locked !== true && (loading || loadElapsedMs !== null) && (
-        <ThinkingPill
+        <LiquidStepper
           status={loading ? "running" : "done"}
           label="正在汇总今日驾驶舱…"
           steps={COCKPIT_STEPS.map((step) => ({ ...step, state: stepStates[step.key] ?? "pending" }))}
@@ -203,7 +204,7 @@ export default function TodayCockpit() {
             {errors.regime ? "暂无数据" : regimeLabel(regime?.current_regime)}
           </span>
           <span data-testid="today-regime-days" className="text-xs tabular-nums text-slate-500">
-            {regimeDays !== null ? <>持续 <RollingNumber value={regimeDays} /> 个交易日</> : "—"}
+            {regimeDays !== null ? <>持续 <SplitFlapValue value={regimeDays} /> 个交易日</> : "—"}
           </span>
         </div>
         {errors.regime && <span className="text-[11px] text-amber-600">局部降级：{errors.regime}</span>}
@@ -229,7 +230,7 @@ export default function TodayCockpit() {
               <div className="flex flex-wrap gap-3">
                 <span className="rounded bg-emerald-500/10 px-2 py-1 text-emerald-700 dark:text-emerald-300">BUY <RollingNumber value={buyCount} /> 笔</span>
                 <span className="rounded bg-rose-500/10 px-2 py-1 text-rose-700 dark:text-rose-300">SELL <RollingNumber value={sellCount} /> 笔</span>
-                <span className="text-slate-500">预计费用 <RollingNumber value={plan.summary.total_estimated_cost.toFixed(2)} /></span>
+                <span className="text-slate-500">预计费用 <SplitFlapValue value={plan.summary.total_estimated_cost.toFixed(2)} /></span>
               </div>
               <p className="text-slate-500">总换手率 <RollingNumber value={(plan.summary.total_turnover * 100).toFixed(2)} />% · 预计剩余现金 {plan.summary.projected_cash.toFixed(2)}</p>
             </div>

@@ -256,3 +256,17 @@ describe("U24 ThinkingPill soft-glass collapse/expand", () => {
     expect(EASINGS.spring(1)).toBeCloseTo(1, 5);
   });
 });
+
+describe("U24 Liquid Glass design tokens", () => {
+  it("defines all four reusable glass/motion classes with reduced-motion guards", () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const css = require("node:fs").readFileSync("src/app/globals.css", "utf8") as string;
+    for (const token of [".ap-glass-pill", ".ap-glow-ring", ".ap-collapse-grid", ".ap-island-shadow"]) {
+      expect(css).toContain(token);
+    }
+    expect(css).toContain("prefers-reduced-motion: reduce");
+    expect(css).toContain("grid-template-rows: 0fr");
+    expect(css).toContain("inset 0 1px 0");
+  });
+});
+
