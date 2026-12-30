@@ -526,6 +526,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Users */
+        get: operations["list_users_api_v1_auth_users_get"];
+        put?: never;
+        /** Create User */
+        post: operations["create_user_api_v1_auth_users_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/users/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update User */
+        patch: operations["update_user_api_v1_auth_users__user_id__patch"];
+        trace?: never;
+    };
     "/api/v1/backtest/blend-strategies": {
         parameters: {
             query?: never;
@@ -5743,6 +5778,27 @@ export interface components {
             /** Tools */
             tools: components["schemas"]["MCPToolDefinition"][];
         };
+        /** ManagedUserOut */
+        ManagedUserOut: {
+            /** Created At */
+            created_at?: string | null;
+            /** Id */
+            id: number;
+            /** Is Active */
+            is_active: boolean;
+            /** Passkey Count */
+            passkey_count: number;
+            /** Recovery Codes Remaining */
+            recovery_codes_remaining: number;
+            /** Role */
+            role: string;
+            /** Totp Enabled */
+            totp_enabled: boolean;
+            /** Updated At */
+            updated_at?: string | null;
+            /** Username */
+            username: string;
+        };
         /** MarketCorrelationRequest */
         MarketCorrelationRequest: {
             /** Symbols */
@@ -8728,6 +8784,52 @@ export interface components {
          * @enum {string}
          */
         TransactionType: "BUY" | "SELL" | "DIVIDEND" | "SPLIT" | "RIGHTS" | "FEE" | "ADJUSTMENT" | "REVERSAL";
+        /** UserCreateIn */
+        UserCreateIn: {
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /** Password */
+            password?: string | null;
+            /**
+             * Role
+             * @default viewer
+             */
+            role: string;
+            /** Username */
+            username: string;
+        };
+        /** UserCreatedOut */
+        UserCreatedOut: {
+            /** Generated Password */
+            generated_password?: string | null;
+            /**
+             * Notice
+             * @default 密码仅以 PBKDF2 哈希保存；自动生成密码仅返回一次，请妥善转交。
+             */
+            notice: string;
+            user: components["schemas"]["ManagedUserOut"];
+        };
+        /** UserListOut */
+        UserListOut: {
+            /** Items */
+            items: components["schemas"]["ManagedUserOut"][];
+            /** Total */
+            total: number;
+        };
+        /** UserUpdateIn */
+        UserUpdateIn: {
+            /** Is Active */
+            is_active?: boolean | null;
+            /** Password */
+            password?: string | null;
+            /** Role */
+            role?: string | null;
+            /** Username */
+            username?: string | null;
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -9953,6 +10055,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RevokeSessionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_users_api_v1_auth_users_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserListOut"];
+                };
+            };
+        };
+    };
+    create_user_api_v1_auth_users_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserCreateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserCreatedOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_user_api_v1_auth_users__user_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedUserOut"];
                 };
             };
             /** @description Validation Error */
