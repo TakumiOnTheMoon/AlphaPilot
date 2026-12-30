@@ -87,7 +87,7 @@ def test_admin_user_management_lifecycle():
     renamed = f"renamed_{tag}"
     _make_admin(client, admin_name, "admin-pass-123")
     try:
-        assert client.get("/api/v1/auth/users").status_code == 401
+        assert TestClient(app).get("/api/v1/auth/users").status_code == 401
         r = client.post("/api/v1/auth/users", json={"username": viewer_name, "role": "viewer"})
         assert r.status_code == 200
         body = r.json()
