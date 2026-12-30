@@ -16,6 +16,7 @@ import {
 } from "@/lib/api";
 import { regimeLabel } from "@/components/RegimeRibbon";
 import RollingNumber from "@/components/RollingNumber";
+import ThinkingPill, { type ThinkingStepState } from "@/components/ThinkingPill";
 import useUserPreferences from "@/hooks/useUserPreferences";
 import useGuestLock from "@/hooks/useGuestLock";
 import { DURATIONS_MS } from "@/lib/motion";
@@ -23,6 +24,12 @@ import { DURATIONS_MS } from "@/lib/motion";
 const PRESET_KEY = "alphapilot.portfolio_studio.presets";
 const DEEP_LINK_CLASS = "text-[11px] text-slate-500 underline hover:text-slate-700 dark:hover:text-slate-300";
 const CARD_CLASS = "rounded-xl border border-slate-200 p-4 dark:border-white/10";
+const COCKPIT_STEPS: Array<{ key: "regime" | "plan" | "risk" | "digest"; label: string }> = [
+  { key: "regime", label: "市场环境分析" },
+  { key: "plan", label: "调仓计划计算" },
+  { key: "risk", label: "风险集中度评估" },
+  { key: "digest", label: "巡检摘要汇总" },
+];
 
 interface PresetInfo {
   name: string;
@@ -66,6 +73,9 @@ export default function TodayCockpit() {
   const [digest, setDigest] = useState<DigestPreviewData | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
+  const [stepStates, setStepStates] = useState<Record<string, ThinkingStepState>>({});
+  const [loadElapsedMs, setLoadElapsedMs] = useState<number | null>(null);
+  const loadStartedRef = useRef<number>(0);
   const [pushNotice, setPushNotice] = useState<string | null>(null);
   const [pushError, setPushError] = useState<string | null>(null);
   const [pushed, setPushed] = useState(false);
@@ -80,25 +90,43 @@ export default function TodayCockpit() {
   const load = useCallback(async () => {
     if (locked === true || locked === null) return;
     setLoading(true);
+    loadStartedRef.current = Date.now();
+    setStepStates({ regime: "active", plan: "pending", risk: "pending", digest: "pending" });
     const latest = readLatestPreset();
     setPreset(latest);
     const syms = latest?.symbols ?? [];
     const nextErrors: Record<string, string> = {};
     const safeMethod = latest?.allocation_method && latest.allocation_method !== "custom_weights" ? latest.allocation_method : "equal_weight";
-    const [regimeRes, planRes, riskRes, digestRes] = await Promise.allSettled([
-      syms.length >= 2 ? postRegimeAnalyze({ symbols: syms }) : Promise.resolve(null),
-      syms.length >= 2
-        ? postRebalancePlan({
-            symbols: syms,
-            positions: [],
-            cash_balance: prefs?.trading_defaults.initial_capital ?? 100000,
-            allocation_method: safeMethod,
-            drift_threshold: prefs?.trading_defaults.drift_threshold ?? 0.02,
-            lot_size: prefs?.trading_defaults.lot_size ?? 100,
-          })
-        : Promise.resolve(null),
-      syms.length >= 2 ? postCorrelationRisk({ symbols: syms, window: 120, allocation_method: "erc" }) : Promise.resolve(null),
-      postDigestPreview({}),
+    const runTask = async <T,>(key: string, promise: Promise<T>) => {
+      try {
+        const value = await promise;
+        setStepStates((prev) => ({ ...prev, [key]: "done" }));
+        return { status: "fulfilled" as const, value };
+      } catch (reason) {
+        setStepStates((prev) => ({ ...prev, [key]: "done" }));
+        return { status: "rejected" as const, reason };
+      }
+    };
+    const [regimeRes, planRes, riskRes, digestRes] = await Promise.all([
+      runTask("regime", syms.length >= 2 ? postRegimeAnalyze({ symbols: syms }) : Promise.resolve(null)),
+      runTask(
+        "plan",
+        syms.length >= 2
+          ? postRebalancePlan({
+              symbols: syms,
+              positions: [],
+              cash_balance: prefs?.trading_defaults.initial_capital ?? 100000,
+              allocation_method: safeMethod,
+              drift_threshold: prefs?.trading_defaults.drift_threshold ?? 0.02,
+              lot_size: prefs?.trading_defaults.lot_size ?? 100,
+            })
+          : Promise.resolve(null),
+      ),
+      runTask(
+        "risk",
+        syms.length >= 2 ? postCorrelationRisk({ symbols: syms, window: 120, allocation_method: "erc" }) : Promise.resolve(null),
+      ),
+      runTask("digest", postDigestPreview({})),
     ]);
     if (regimeRes.status === "fulfilled") setRegime(regimeRes.value);
     else nextErrors.regime = errText(regimeRes.reason);
@@ -109,6 +137,7 @@ export default function TodayCockpit() {
     if (digestRes.status === "fulfilled") setDigest(digestRes.value);
     else nextErrors.digest = errText(digestRes.reason);
     setErrors(nextErrors);
+    setLoadElapsedMs(Date.now() - loadStartedRef.current);
     setLoading(false);
   }, [locked, prefs]);
 
@@ -155,6 +184,15 @@ export default function TodayCockpit() {
         <p data-testid="today-guest-notice" className="rounded-lg border border-amber-300/40 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
           当前为游客模式，请 <Link href="/login?next=/today" className="underline">登录以解锁</Link> 今日驾驶舱（市场环境、调仓计划、风险与巡检摘要）。
         </p>
+      )}
+      {locked !== true && (loading || loadElapsedMs !== null) && (
+        <ThinkingPill
+          status={loading ? "running" : "done"}
+          label="正在汇总今日驾驶舱…"
+          steps={COCKPIT_STEPS.map((step) => ({ ...step, state: stepStates[step.key] ?? "pending" }))}
+          elapsedMs={loadElapsedMs ?? undefined}
+          data-testid="today-thinking-pill"
+        />
       )}
 
       {/* F21: top market regime badge + duration */}

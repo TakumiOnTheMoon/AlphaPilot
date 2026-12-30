@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { ErrorState, LoadingState, QualityBadge } from "@/components/StateViews";
+import { useRef, useState } from "react";
+import ThinkingPill, { type ThinkingStep } from "@/components/ThinkingPill";
+import { ErrorState, QualityBadge } from "@/components/StateViews";
 import { ApiError, createAiBrief, type ResearchBrief } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 
@@ -10,8 +11,12 @@ export function EvidenceBriefCard({ securityId, asOf }: { securityId: number; as
   const [asOfInput, setAsOfInput] = useState(asOf ?? "");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [elapsedMs, setElapsedMs] = useState<number | null>(null);
+  const startedAtRef = useRef<number>(0);
 
   async function generate() {
+    startedAtRef.current = Date.now();
+    setElapsedMs(null);
     setLoading(true);
     setError(null);
     try {
@@ -23,9 +28,16 @@ export function EvidenceBriefCard({ securityId, asOf }: { securityId: number; as
     } catch (err) {
       setError(err instanceof ApiError ? `${err.code}: ${err.message}` : "unknown error");
     } finally {
+      setElapsedMs(Date.now() - startedAtRef.current);
       setLoading(false);
     }
   }
+
+  const briefSteps: ThinkingStep[] = [
+    { key: "as-of", label: "校验 as_of 时间点", state: "done" },
+    { key: "evidence", label: "汇总本地证据链", state: loading ? "active" : "done" },
+    { key: "brief", label: "整理结论与证据引用", state: loading ? "pending" : "done" },
+  ];
 
   return (
     <section data-testid="evidence-brief-card" className="mb-6">
@@ -61,7 +73,17 @@ export function EvidenceBriefCard({ securityId, asOf }: { securityId: number; as
         </p>
       </div>
 
-      {loading && <LoadingState label="正在汇总证据链…" />}
+      {(loading || brief) && (
+        <div className="mb-3">
+          <ThinkingPill
+            status={loading ? "running" : "done"}
+            label="正在汇总证据链…"
+            steps={briefSteps}
+            elapsedMs={elapsedMs ?? undefined}
+            data-testid="brief-thinking-pill"
+          />
+        </div>
+      )}
       {error && <ErrorState message={error} onRetry={() => void generate()} />}
 
       {brief && !loading && (

@@ -55,6 +55,8 @@ describe("EvidenceBriefCard", () => {
     expect(screen.getByText("Deterministic / Mock Data")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "生成研究简报" }));
     await waitFor(() => expect(screen.getByTestId("brief-summary")).toBeInTheDocument());
+    expect(screen.getByTestId("brief-thinking-pill")).toHaveAttribute("data-status", "done");
+    expect(screen.getByTestId("brief-thinking-pill-status")).toHaveTextContent("已完成");
     expect(screen.getByText("最新可用收盘价")).toBeInTheDocument();
     expect(screen.getByText("market_bars#101")).toBeInTheDocument();
     expect(screen.getByText("mock/mock-v1")).toBeInTheDocument();

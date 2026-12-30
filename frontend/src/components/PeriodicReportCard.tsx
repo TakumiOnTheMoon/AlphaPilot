@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DURATIONS_MS } from "@/lib/motion";
+import { MorphPill } from "@/components/Ui";
 import {
   ApiError,
   exportPeriodicReportMd,
@@ -96,20 +97,15 @@ export default function PeriodicReportCard() {
     >
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-medium">周期复盘报告</h2>
-        <div className="flex gap-1 rounded-full border border-slate-200 p-0.5 text-xs dark:border-white/10">
-          {(["weekly", "monthly"] as const).map((p) => (
-            <button
-              key={p}
-              type="button"
-              data-testid={`periodic-report-${p}`}
-              aria-pressed={period === p}
-              onClick={() => setPeriod(p)}
-              className={`rounded-full px-2.5 py-0.5 ${period === p ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" : "text-slate-500"}`}
-            >
-              {p === "weekly" ? "周报" : "月报"}
-            </button>
-          ))}
-        </div>
+        <MorphPill
+          ariaLabel="复盘报告周期"
+          value={period}
+          onChange={setPeriod}
+          options={[
+            { key: "weekly", label: "周报", testId: "periodic-report-weekly" },
+            { key: "monthly", label: "月报", testId: "periodic-report-monthly" },
+          ]}
+        />
         <div className="ml-auto flex flex-wrap gap-1.5 text-xs">
           <button
             type="button"

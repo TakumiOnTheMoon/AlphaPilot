@@ -152,6 +152,13 @@ AlphaPilot 采用「**低噪声深色终端 + 清爽浅色工作台**」双主�
 
 选型排除：`dnd-kit` 需后端持久化排序字段，否则自选重排在刷新后丢失产生误导；`liquid-glass-react` SVG 折射在 Safari/Firefox 部分支持且影响数据可读性；Animate UI / React Bits 全量原语需引入 Radix/Motion 重型栈，与 §8「不引入重型 UI 库」冲突。
 
+### 7.2 U24 软玻璃流光微组件（零依赖延续）
+
+- `.ap-glow-ring`（`--ap-glow-surface` 主题自适应）：1px 渐变流光描边，仅 hover / focus-within / `data-active` 显现，`::before` 以 `translate3d` GPU 友好扫光；应用于 `CommandPalette` 输入行与顶栏 `Search (⌘K)` 输入条，`.ap-glass` 面板文字零折射。
+- `.ap-pill-surface` + `.ap-collapse-grid`（240ms / `--ap-ease-layout`）：`ThinkingPill` 运行态展开步骤清单、完成态平滑收起为 `已完成 · X.Xs` 单行胶囊并可点击重新展开；接入 AI 研究简报与 `TodayCockpit` 加载态（真实进度驱动）。
+- `Ui.tsx`：`TabGroup` 滑块升级软玻璃立体感 + `--ap-ease-spring` 弹性过渡 + `accentGlow`；新增 `MorphPill` 档位切换（`aria-pressed` 语义），接入周期复盘周/月报切换。
+- `prefers-reduced-motion`：CSS 禁用流光/呼吸/折叠过渡，JS `useReducedMotion` 同步降级，全部 `data-testid` / `aria-*` 保持兼容。
+
 ---
 
 ## 8. 可访问性与响应式检查清单

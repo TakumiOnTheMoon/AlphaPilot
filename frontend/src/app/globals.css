@@ -14,6 +14,7 @@
   --ap-up: #dc2626;
   --ap-down: #059669;
   --ap-accent: #2563eb;
+  --ap-glow-surface: rgba(255, 255, 255, 0.96);
 }
 
 html.dark,
@@ -29,6 +30,7 @@ html[data-theme="dark"] {
   --ap-up: #ef4444;
   --ap-down: #10b981;
   --ap-accent: #3b82f6;
+  --ap-glow-surface: rgba(19, 23, 34, 0.94);
 }
 
 html,
@@ -80,6 +82,7 @@ kbd {
   --ap-ease-layout: cubic-bezier(0.22, 1, 0.36, 1);
   --ap-ease-tick: cubic-bezier(0.16, 1, 0.3, 1);
   --ap-ease-reveal: cubic-bezier(0.22, 1, 0.36, 1);
+  --ap-ease-spring: cubic-bezier(0.22, 1.2, 0.36, 1);
   --ap-dur-micro: 160ms;
   --ap-dur-layout: 240ms;
   --ap-dur-tick: 420ms;
@@ -90,10 +93,169 @@ kbd {
 /* Motion-inspired shared-element layout glide for TabGroup's active pill. */
 .ap-tab-indicator {
   transition:
-    transform var(--ap-dur-layout) var(--ap-ease-layout),
+    transform var(--ap-dur-layout) var(--ap-ease-spring),
     width var(--ap-dur-layout) var(--ap-ease-layout),
     opacity var(--ap-dur-micro) var(--ap-ease-snap);
   will-change: transform, width;
+}
+.ap-tab-indicator.ap-pill-surface {
+  border-radius: 0.5rem;
+}
+.ap-tab-indicator[data-accent-glow="true"]::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(105deg, rgba(59, 130, 246, 0.35), rgba(16, 185, 129, 0.22), rgba(59, 130, 246, 0.35));
+  opacity: 0.75;
+}
+.ap-tab-indicator[data-reduced-motion="true"] {
+  transition: none;
+}
+
+/* U24: soft glass flowing rim — transform-only gradient sweep, 1px rim via inner surface cover. */
+.ap-glow-ring {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--ap-border);
+  transition: box-shadow var(--ap-dur-layout) var(--ap-ease-layout);
+}
+.ap-glow-ring::before {
+  content: "";
+  position: absolute;
+  inset: -60%;
+  z-index: -2;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 36%,
+    rgba(59, 130, 246, 0.55) 45%,
+    rgba(14, 165, 233, 0.38) 50%,
+    rgba(59, 130, 246, 0.55) 55%,
+    transparent 64%
+  );
+  opacity: 0;
+  transform: translate3d(-16%, 0, 0);
+  transition: opacity var(--ap-dur-layout) var(--ap-ease-layout);
+  will-change: transform, opacity;
+}
+.ap-glow-ring::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--ap-glow-surface);
+}
+.ap-glow-ring > * {
+  position: relative;
+  z-index: 1;
+}
+.ap-glow-ring:hover::before,
+.ap-glow-ring:focus-within::before,
+.ap-glow-ring[data-active="true"]::before {
+  opacity: 1;
+  animation: ap-glow-flow 4.8s linear infinite;
+}
+.ap-glow-ring:hover,
+.ap-glow-ring:focus-within,
+.ap-glow-ring[data-active="true"] {
+  box-shadow:
+    inset 0 0 0 1px rgba(59, 130, 246, 0.35),
+    0 6px 18px -8px rgba(59, 130, 246, 0.28);
+}
+html.dark .ap-glow-ring::before,
+html[data-theme="dark"] .ap-glow-ring::before {
+  background: linear-gradient(
+    105deg,
+    transparent 36%,
+    rgba(96, 165, 250, 0.45) 45%,
+    rgba(52, 211, 153, 0.22) 50%,
+    rgba(96, 165, 250, 0.45) 55%,
+    transparent 64%
+  );
+}
+html.dark .ap-glow-ring:hover,
+html.dark .ap-glow-ring:focus-within,
+html.dark .ap-glow-ring[data-active="true"],
+html[data-theme="dark"] .ap-glow-ring:hover,
+html[data-theme="dark"] .ap-glow-ring:focus-within,
+html[data-theme="dark"] .ap-glow-ring[data-active="true"] {
+  box-shadow:
+    inset 0 0 0 1px rgba(96, 165, 250, 0.3),
+    0 6px 22px -8px rgba(59, 130, 246, 0.22);
+}
+@keyframes ap-glow-flow {
+  from {
+    transform: translate3d(-16%, 0, 0);
+  }
+  to {
+    transform: translate3d(16%, 0, 0);
+  }
+}
+
+/* U24: capsule soft-glass surface — micro radius, dual soft shadow, hairline stroke. */
+.ap-pill-surface {
+  position: relative;
+  border-radius: 9999px;
+  border: 1px solid var(--ap-border);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(248, 250, 252, 0.9));
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.06),
+    0 8px 22px -10px rgba(15, 23, 42, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+.ap-pill-surface[data-expanded="true"] {
+  border-radius: 16px;
+}
+html.dark .ap-pill-surface,
+html[data-theme="dark"] .ap-pill-surface {
+  border-color: rgba(255, 255, 255, 0.09);
+  background: linear-gradient(180deg, rgba(30, 36, 51, 0.92), rgba(19, 23, 34, 0.88));
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    0 10px 26px -12px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+/* U24: smooth grid-rows collapse/expand (240ms, shared --ap-ease-layout curve). */
+.ap-collapse-grid {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    grid-template-rows var(--ap-dur-layout) var(--ap-ease-layout),
+    opacity var(--ap-dur-layout) var(--ap-ease-layout);
+}
+.ap-collapse-grid[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  pointer-events: auto;
+}
+.ap-collapse-grid > * {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* U24: low-noise active step indicator (transform/opacity only). */
+@keyframes ap-thinking-dot-kf {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.7);
+  }
+}
+.ap-thinking-dot {
+  animation: ap-thinking-dot-kf 1.2s var(--ap-ease-layout) infinite;
 }
 
 /* Liquid Glass (restrained, no text distortion): layered highlight + blur + pointer specular. */
@@ -242,10 +404,19 @@ html[data-theme="dark"] .ap-glass {
   .ap-palette-enter,
   .ap-pop,
   .rolling-digit-in,
-  .rolling-digit-out {
+  .rolling-digit-out,
+  .ap-glow-ring::before,
+  .ap-thinking-dot {
     animation: none !important;
     opacity: 1 !important;
     transform: none !important;
+  }
+  .ap-glow-ring::before {
+    opacity: 0 !important;
+  }
+  .ap-collapse-grid,
+  .ap-tab-indicator {
+    transition: none !important;
   }
 }
 

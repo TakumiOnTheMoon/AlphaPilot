@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import useReducedMotion from "@/hooks/useReducedMotion";
 import { clamp01, cubicBezier, DURATIONS_MS, EASINGS, EASING_CSS } from "@/lib/motion";
 import RollingNumber from "@/components/RollingNumber";
-import { TabGroup } from "@/components/Ui";
+import ThinkingPill from "@/components/ThinkingPill";
+import { MorphPill, TabGroup } from "@/components/Ui";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -120,5 +121,138 @@ describe("U23 TabGroup shared-element pill (Motion-inspired)", () => {
     expect(screen.getByTestId("tab-b")).toHaveAttribute("aria-selected", "true");
     expect(screen.getByTestId("tab-a")).toHaveAttribute("aria-selected", "false");
     expect(screen.getByTestId("tab-active-pill")).toHaveStyle({ transform: "translateX(84px)", width: "72px" });
+  });
+
+  it("supports accentGlow on the soft-glass pill and reduced-motion opt-out", () => {
+    stubMatchMedia(true);
+    vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockReturnValue(0);
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(60);
+    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockReturnValue(4);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(30);
+    render(
+      <TabGroup
+        tabs={[{ key: "a", label: "甲" }, { key: "b", label: "乙" }]}
+        value="a"
+        onChange={() => undefined}
+        ariaLabel="重点切换"
+        accentGlow
+      />,
+    );
+    const pill = screen.getByTestId("tab-active-pill");
+    expect(pill).toHaveClass("ap-pill-surface");
+    expect(pill).toHaveAttribute("data-accent-glow", "true");
+    expect(pill).toHaveAttribute("data-reduced-motion", "true");
+  });
+});
+
+describe("U24 MorphPill soft-glass segmented toggle", () => {
+  it("slides one accent pill and preserves aria-pressed semantics", () => {
+    vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) {
+      return this.dataset.testid === "level-high" ? 56 : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(48);
+    vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockReturnValue(2);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(24);
+
+    function Harness() {
+      const [level, setLevel] = useState<"low" | "high">("low");
+      return (
+        <MorphPill
+          ariaLabel="风险档位"
+          value={level}
+          onChange={setLevel}
+          options={[
+            { key: "low", label: "稳健", testId: "level-low" },
+            { key: "high", label: "进取", testId: "level-high" },
+          ]}
+        />
+      );
+    }
+    render(<Harness />);
+    expect(screen.getByTestId("level-low")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("morph-pill-indicator")).toHaveClass("ap-pill-surface");
+    expect(screen.getByTestId("morph-pill-indicator")).toHaveAttribute("data-accent-glow", "true");
+    expect(screen.getByTestId("morph-pill-indicator")).toHaveStyle({ transform: "translateX(0px)" });
+
+    fireEvent.click(screen.getByTestId("level-high"));
+    expect(screen.getByTestId("level-high")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("level-low")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTestId("morph-pill-indicator")).toHaveStyle({ transform: "translateX(56px)" });
+  });
+});
+
+describe("U24 ThinkingPill soft-glass collapse/expand", () => {
+  it("shows expandable step checklist while running with done/active states", () => {
+    stubMatchMedia(false);
+    render(
+      <ThinkingPill
+        label="正在汇总证据链…"
+        steps={[
+          { key: "fetch", label: "请求行情", state: "done" },
+          { key: "evidence", label: "汇总证据链", state: "active" },
+          { key: "brief", label: "整理结论", state: "pending" },
+        ]}
+      />,
+    );
+    const pill = screen.getByTestId("thinking-pill");
+    expect(pill).toHaveClass("ap-pill-surface");
+    expect(pill).toHaveAttribute("data-status", "running");
+    expect(pill).toHaveAttribute("data-expanded", "true");
+    expect(screen.getByTestId("thinking-pill-status")).toHaveTextContent("正在汇总证据链…");
+    expect(screen.getByTestId("thinking-pill-toggle")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTestId("thinking-pill-steps")).toHaveAttribute("data-open", "true");
+    expect(screen.getByTestId("thinking-pill-step-fetch")).toHaveAttribute("data-step-state", "done");
+    expect(screen.getByTestId("thinking-pill-step-evidence")).toHaveAttribute("data-step-state", "active");
+    expect(screen.getByTestId("thinking-pill-step-brief")).toHaveAttribute("data-step-state", "pending");
+    expect(pill.querySelectorAll(".ap-thinking-dot").length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByTestId("thinking-pill-toggle"));
+    expect(pill).toHaveAttribute("data-expanded", "false");
+    expect(screen.getByTestId("thinking-pill-steps")).toHaveAttribute("data-open", "false");
+    expect(screen.getByTestId("thinking-pill-toggle")).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("collapses to a single-line done pill and re-expands on click", () => {
+    stubMatchMedia(false);
+    const { rerender } = render(
+      <ThinkingPill status="running" label="正在分析…" steps={[{ key: "a", label: "加载数据" }]} />,
+    );
+    expect(screen.getByTestId("thinking-pill")).toHaveAttribute("data-status", "running");
+    rerender(
+      <ThinkingPill status="done" elapsedMs={2800} steps={[{ key: "a", label: "加载数据" }]} />,
+    );
+    expect(screen.getByTestId("thinking-pill")).toHaveAttribute("data-status", "done");
+    expect(screen.getByTestId("thinking-pill")).toHaveAttribute("data-expanded", "false");
+    expect(screen.getByTestId("thinking-pill-status")).toHaveTextContent("已完成 · 2.8s");
+    expect(screen.getByTestId("thinking-pill-steps")).toHaveAttribute("data-open", "false");
+    expect(screen.getByTestId("thinking-pill-step-a")).toHaveAttribute("data-step-state", "done");
+
+    fireEvent.click(screen.getByTestId("thinking-pill-toggle"));
+    expect(screen.getByTestId("thinking-pill")).toHaveAttribute("data-expanded", "true");
+    expect(screen.getByTestId("thinking-pill-steps")).toHaveAttribute("data-open", "true");
+    expect(screen.getByText("加载数据")).toBeInTheDocument();
+  });
+
+  it("disables flowing/dot animations under prefers-reduced-motion", () => {
+    stubMatchMedia(true);
+    render(
+      <ThinkingPill
+        status="running"
+        label="正在分析…"
+        steps={[{ key: "a", label: "加载数据", state: "active" }]}
+      />,
+    );
+    const pill = screen.getByTestId("thinking-pill");
+    expect(pill).toHaveAttribute("data-reduced-motion", "true");
+    expect(pill.querySelectorAll(".ap-thinking-dot")).toHaveLength(0);
+    fireEvent.click(screen.getByTestId("thinking-pill-toggle"));
+    expect(pill).toHaveAttribute("data-expanded", "false");
+    expect(screen.getByTestId("thinking-pill-steps")).toHaveAttribute("data-open", "false");
+  });
+
+  it("uses slightly overshooting spring curve for elastic pill glide", () => {
+    expect(EASINGS.spring(0.35)).toBeGreaterThan(0.35);
+    expect(EASING_CSS.spring).toBe("cubic-bezier(0.22, 1.2, 0.36, 1)");
+    expect(EASINGS.spring(1)).toBeCloseTo(1, 5);
   });
 });

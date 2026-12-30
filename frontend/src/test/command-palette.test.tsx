@@ -82,6 +82,7 @@ describe("Phase S command palette", () => {
     await waitFor(() => expect(screen.getByTestId("command-palette")).toBeInTheDocument());
     const glassPanel = screen.getByTestId("command-palette").querySelector(".ap-glass") as HTMLElement;
     expect(glassPanel).not.toBeNull();
+    expect(screen.getByTestId("command-input").closest(".ap-glow-ring")).not.toBeNull();
     fireEvent.mouseMove(glassPanel, { clientX: 120, clientY: 40 });
     expect(glassPanel.style.getPropertyValue("--ap-glass-x")).toBe("120px");
     expect(screen.getByTestId("command-item-page-watchlist")).toBeInTheDocument();

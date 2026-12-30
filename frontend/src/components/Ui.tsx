@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import RollingNumber from "@/components/RollingNumber";
+import useReducedMotion from "@/hooks/useReducedMotion";
 
 export const surfaceClass =
   "rounded-xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-[#131722]";
@@ -104,25 +105,19 @@ export function StatCard({
   );
 }
 
-export function TabGroup<T extends string>({
-  tabs,
-  value,
-  onChange,
-  ariaLabel,
-}: {
-  tabs: Array<{ key: T; label: string }>;
-  value: T;
-  onChange: (key: T) => void;
-  ariaLabel?: string;
-}) {
-  const listRef = useRef<HTMLDivElement | null>(null);
-  const buttonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-  const [pill, setPill] = useState<{ left: number; top: number; width: number; height: number } | null>(
-    null,
-  );
+type PillBox = { left: number; top: number; width: number; height: number };
+
+function useMorphIndicator<T extends string>(
+  value: T,
+  keys: readonly T[],
+  listRef: React.RefObject<HTMLDivElement>,
+  buttonRefs: React.MutableRefObject<Record<string, HTMLButtonElement | null>>,
+): PillBox | null {
+  const [pill, setPill] = useState<PillBox | null>(null);
+  const keySignature = keys.join("|");
 
   // Motion-inspired FLIP measurement: animate one shared pill via transform/width
-  // on the --ap-ease-layout curve instead of per-button background jumps.
+  // on the --ap-ease-layout / --ap-ease-spring curves instead of per-button jumps.
   useEffect(() => {
     const measure = () => {
       const btn = buttonRefs.current[value];
@@ -139,7 +134,33 @@ export function TabGroup<T extends string>({
     const observer = new ResizeObserver(measure);
     if (listRef.current) observer.observe(listRef.current);
     return () => observer.disconnect();
-  }, [value, tabs]);
+  }, [value, keySignature, listRef, buttonRefs]);
+
+  return pill;
+}
+
+export function TabGroup<T extends string>({
+  tabs,
+  value,
+  onChange,
+  ariaLabel,
+  accentGlow = false,
+}: {
+  tabs: Array<{ key: T; label: string }>;
+  value: T;
+  onChange: (key: T) => void;
+  ariaLabel?: string;
+  accentGlow?: boolean;
+}) {
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const buttonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const reduced = useReducedMotion();
+  const pill = useMorphIndicator(
+    value,
+    tabs.map((tab) => tab.key),
+    listRef,
+    buttonRefs,
+  );
 
   return (
     <div
@@ -152,7 +173,9 @@ export function TabGroup<T extends string>({
         <span
           aria-hidden="true"
           data-testid="tab-active-pill"
-          className="ap-tab-indicator pointer-events-none absolute rounded-lg bg-white shadow-sm dark:bg-white/10"
+          data-accent-glow={accentGlow ? "true" : undefined}
+          data-reduced-motion={reduced ? "true" : undefined}
+          className="ap-tab-indicator ap-pill-surface pointer-events-none absolute rounded-lg"
           style={{
             transform: `translateX(${pill.left}px)`,
             top: `${pill.top}px`,
@@ -181,6 +204,80 @@ export function TabGroup<T extends string>({
             }`}
           >
             {tab.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** U24: Morph Pill for compact level/range toggles; preserves aria-pressed semantics. */
+export function MorphPill<T extends string>({
+  options,
+  value,
+  onChange,
+  ariaLabel,
+  accentGlow = true,
+  className = "",
+}: {
+  options: Array<{ key: T; label: string; testId?: string }>;
+  value: T;
+  onChange: (key: T) => void;
+  ariaLabel?: string;
+  accentGlow?: boolean;
+  className?: string;
+}) {
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const buttonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const reduced = useReducedMotion();
+  const pill = useMorphIndicator(
+    value,
+    options.map((option) => option.key),
+    listRef,
+    buttonRefs,
+  );
+
+  return (
+    <div
+      ref={listRef}
+      role="group"
+      aria-label={ariaLabel}
+      className={`relative inline-flex items-center gap-0.5 rounded-full border border-slate-200 bg-slate-100/70 p-0.5 dark:border-white/10 dark:bg-white/[0.04] ${className}`}
+    >
+      {pill && pill.width > 0 && (
+        <span
+          aria-hidden="true"
+          data-testid="morph-pill-indicator"
+          data-accent-glow={accentGlow ? "true" : undefined}
+          data-reduced-motion={reduced ? "true" : undefined}
+          className="ap-tab-indicator ap-pill-surface pointer-events-none absolute rounded-full"
+          style={{
+            transform: `translateX(${pill.left}px)`,
+            top: `${pill.top}px`,
+            width: `${pill.width}px`,
+            height: `${pill.height}px`,
+          }}
+        />
+      )}
+      {options.map((option) => {
+        const active = option.key === value;
+        return (
+          <button
+            key={option.key}
+            ref={(el) => {
+              buttonRefs.current[option.key] = el;
+            }}
+            type="button"
+            data-testid={option.testId}
+            aria-pressed={active}
+            onClick={() => onChange(option.key)}
+            className={`relative z-10 rounded-full px-2.5 py-0.5 text-xs transition-colors ${
+              active
+                ? "text-slate-900 dark:text-white"
+                : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+            }`}
+          >
+            {option.label}
           </button>
         );
       })}

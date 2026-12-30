@@ -83,6 +83,7 @@ export const EASINGS = {
   layout: cubicBezier(0.22, 1, 0.36, 1),
   tick: cubicBezier(0.16, 1, 0.3, 1),
   reveal: cubicBezier(0.22, 1, 0.36, 1),
+  spring: cubicBezier(0.22, 1.2, 0.36, 1),
 } as const;
 
 export const EASING_CSS = {
@@ -90,6 +91,7 @@ export const EASING_CSS = {
   layout: "cubic-bezier(0.22, 1, 0.36, 1)",
   tick: "cubic-bezier(0.16, 1, 0.3, 1)",
   reveal: "cubic-bezier(0.22, 1, 0.36, 1)",
+  spring: "cubic-bezier(0.22, 1.2, 0.36, 1)",
 } as const;
 
 export const DURATIONS_MS = {
