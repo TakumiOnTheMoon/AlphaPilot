@@ -24,13 +24,30 @@ check_http() {
 
 echo "== AlphaPilot smoke test =="
 check_http "${BACKEND}/health" "backend /health"
-check_http "${BACKEND}/ready" "backend /ready"
-grep -q '"database_reachable":true' /tmp/smoke_body.$$ \
-  || fail "/ready did not report database_reachable=true"
+check_http "${BACKEND}/api/v1/health" "backend /api/v1/health"
 
-check_http "${BACKEND}/api/v1/market/overview" "backend /api/v1/market/overview"
-grep -q '"mock_data":true' /tmp/smoke_body.$$ \
-  || fail "/market/overview did not report mock_data=true"
+# When AUTH_REQUIRED=true, detailed /ready and /api/v1/market/overview are protected
+# (401 by design). Verify auth state and database reachability without credentials.
+CODE="$(curl -s -o /tmp/smoke_body.$$ -w '%{http_code}' --max-time 10 "${BACKEND}/api/v1/auth/me" || true)"
+if [ "$CODE" != "200" ]; then
+  echo "FAIL: backend /api/v1/auth/me -> HTTP ${CODE}"
+  exit 1
+fi
+echo "OK: backend /api/v1/auth/me -> HTTP 200"
+if grep -q '"auth_required":true' /tmp/smoke_body.$$; then
+  echo "OK: auth required (protected probes intentionally skipped for anonymous smoke test)"
+  docker compose -p "${COMPOSE_PROJECT:-alphapilot}" --env-file .env.production \
+    -f docker-compose.prod.yml exec -T backend python -c \
+    "from app.db.session import get_engine; conn = get_engine().connect(); conn.exec_driver_sql('SELECT 1'); conn.close(); print('db reachable')" \
+    || fail "database unreachable from backend container"
+else
+  check_http "${BACKEND}/ready" "backend /ready"
+  grep -q '"database_reachable":true' /tmp/smoke_body.$$ \
+    || fail "/ready did not report database_reachable=true"
+  check_http "${BACKEND}/api/v1/market/overview" "backend /api/v1/market/overview"
+  grep -q '"mock_data":true' /tmp/smoke_body.$$ \
+    || fail "/market/overview did not report mock_data=true"
+fi
 
 check_http "${FRONTEND}/" "frontend /"
 
