@@ -63,12 +63,14 @@ def _make_admin(client, username: str, password: str):
 def _cleanup_users(*usernames: str) -> None:
     from sqlalchemy import delete, select
 
-    from app.db.models import User, UserPasskey
+    from app.db.models import AuthAuditLog, AuthSession, User, UserPasskey
     from app.db.session import session_scope
 
     with session_scope() as session:
         ids = session.execute(select(User.id).where(User.username.in_(usernames))).scalars().all()
         if ids:
+            session.execute(delete(AuthAuditLog).where(AuthAuditLog.user_id.in_(ids)))
+            session.execute(delete(AuthSession).where(AuthSession.user_id.in_(ids)))
             session.execute(delete(UserPasskey).where(UserPasskey.user_id.in_(ids)))
             session.execute(delete(User).where(User.id.in_(ids)))
 
